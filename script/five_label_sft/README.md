@@ -101,3 +101,32 @@ CUDA_VISIBLE_DEVICES="" /home/liuyang/miniconda3/envs/vlm-sft/bin/python -m scri
   --output-dir trains/sft-fold0-video16f/contact_sheets \
   --sample-count 6 --ncc-mode all --ncc-threshold 0.80
 ```
+
+---
+
+## 5. Google Colab A100 Pro+ 便携训练与隔离评测工作流（`script/five_label_sft/colab/`）
+
+在保留 RTX 4090 训练机默认路径 100% 不变的前提下，本模块支持通过环境变量（`TAF_BASE_MODEL_PATH`、`TAF_SFT_PYTHON_BIN`、`TAF_SFT_LLAMAFACTORY_CLI`、`TAF_EVAL_VLLM_BIN`）或 `render_config.py` CLI 参数（`--model-name-or-path`、`--sft-python-bin`、`--llamafactory-cli`、`--vllm-bin`、`--max-steps`、`--disable-shuffling`）在 Google Colab A100 复用同一套防泄漏构造、纯 CPU 运行时验真与 `--run-verified-train` 封签流程：
+
+### 5.1 本机安全打包 L3 帧（强制 DEC-007 + DEC-008 §5 零泄漏守卫）
+
+```bash
+# 打包 Fold 0 干净训练集 L3 PNG（任何 eval-test-v1 / fold_0_val / DEC-007 混入即 fail-closed 报错）
+.venv/bin/python -m script.five_label_sft.colab.pack_colab_frames \
+  --fold 0 --pack-kind train --num-frames 16 \
+  --frames-manifest /path/to/fold0_train_16f/records_16f.jsonl \
+  --frames-dir /path/to/fold0_train_16f \
+  --output /tmp/colab_fold0_train_16f.tar.gz
+
+# 可选：打包 Fold 0 验证集 L3 PNG（严格限定 eval-dev-v1 ∩ fold_0_val，绝不触碰 eval-test-v1）
+.venv/bin/python -m script.five_label_sft.colab.pack_colab_frames \
+  --fold 0 --pack-kind eval-dev-val --num-frames 8 \
+  --frames-manifest /path/to/eval_dev_8f/records_8f.jsonl \
+  --frames-dir /path/to/eval_dev_8f \
+  --output /tmp/colab_fold0_eval_dev_val_8f.tar.gz
+```
+
+上传 `.tar.gz` 到 Google Drive 后：
+
+1. **训练 Notebook**：[`script/five_label_sft/colab/colab_sft_train.ipynb`](colab/colab_sft_train.ipynb) — 在独立 Colab A100 运行时安装 `DEC-008 §2` 锁定 `vlm-sft` 软件栈与 `LlamaFactory` 锁定提交（`4447137e`），解包并校验 SHA-256，运行 `build_dataset.py`、`render_config.py`（支持 `SMOKE_MAX_STEPS=2` 与 `DISABLE_SHUFFLING=True` 做 2-step 对齐冒烟，或 `SMOKE_MAX_STEPS=None` 做完整轮次）、纯 CPU `verify_runtime_input.py` 与 `--run-verified-train`，最后将 `adapter_model.safetensors`、`adapter_config.json`、`sft_adapter_provenance.json` 与日志同步回 Google Drive。
+2. **评测 Notebook**：[`script/five_label_sft/colab/colab_sft_eval.ipynb`](colab/colab_sft_eval.ipynb) — **独立 Colab 运行时**运行 `vLLM --enable-lora`（不与 `vlm-sft` 环境混装），从 Google Drive 加载并核验 Adapter `sft_adapter_provenance.json`，严格只在 `eval-dev-v1 ∩ fold_{k}_val`（每折 29 个干净验证源）运行 `script.five_label_eval.infer` + `script.five_label_eval.score`，绝不触碰 `eval-test-v1.json`。
