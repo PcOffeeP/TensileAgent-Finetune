@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +14,9 @@ FRAME_LINEAGE_SCHEMA = "five-label-sft-frame-lineage/1"
 RUNTIME_VERIFY_SCHEMA = "five-label-sft-runtime-verify/1"
 CORRESPONDENCE_AUDIT_SCHEMA = "five-label-sft-correspondence-audit/1"
 ADAPTER_PROVENANCE_SCHEMA = "five-label-sft-adapter-provenance/1"
+COLAB_PACK_MANIFEST_SCHEMA = "five-label-sft-colab-pack/1"
+
+LLAMAFACTORY_PINNED_COMMIT = "4447137e08c172d7701594b4d1695a6d4a869cbd"
 
 SUPPORTED_FOLDS = (0, 1, 2)
 SUPPORTED_MODALITIES = ("images", "video")
@@ -62,6 +66,50 @@ VLM_EVAL_VLLM_BIN = "/home/liuyang/miniconda3/envs/vlm-eval/bin/vllm"
 VLM_SFT_PYTHON_BIN = "/home/liuyang/miniconda3/envs/vlm-sft/bin/python"
 VLM_SFT_LLAMAFACTORY_CLI = "/home/liuyang/miniconda3/envs/vlm-sft/bin/llamafactory-cli"
 CUDA_ALLOC_CONF = "expandable_segments:True"
+
+# Portable runtime environment-variable overrides (e.g. Google Colab A100).
+# When unset or blank, callers fall back to the exact RTX 4090 defaults above.
+ENV_BASE_MODEL_PATH = "TAF_BASE_MODEL_PATH"
+ENV_SFT_PYTHON_BIN = "TAF_SFT_PYTHON_BIN"
+ENV_SFT_LLAMAFACTORY_CLI = "TAF_SFT_LLAMAFACTORY_CLI"
+ENV_EVAL_VLLM_BIN = "TAF_EVAL_VLLM_BIN"
+
+
+def _validate_runtime_value(value: str, label: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} must be a non-empty string, got {value!r}")
+    if any(ch in value for ch in ("\n", "\r", "\x00")):
+        raise ValueError(f"{label} must not contain control characters (newline/NUL): {value!r}")
+    return value.strip()
+
+
+def _resolve_runtime_path(explicit: str | None, env_var: str, default: str, *, label: str) -> str:
+    if explicit is not None:
+        return _validate_runtime_value(explicit, label)
+    env_val = os.environ.get(env_var)
+    if env_val is not None and env_val.strip():
+        return _validate_runtime_value(env_val, f"{label} ({env_var})")
+    return default
+
+
+def resolve_base_model_path(explicit: str | None = None) -> str:
+    """Resolve base model path/ID: explicit arg -> TAF_BASE_MODEL_PATH -> DEFAULT_BASE_MODEL_PATH."""
+    return _resolve_runtime_path(explicit, ENV_BASE_MODEL_PATH, DEFAULT_BASE_MODEL_PATH, label="model_name_or_path")
+
+
+def resolve_sft_python_bin(explicit: str | None = None) -> str:
+    """Resolve SFT Python executable: explicit arg -> TAF_SFT_PYTHON_BIN -> VLM_SFT_PYTHON_BIN."""
+    return _resolve_runtime_path(explicit, ENV_SFT_PYTHON_BIN, VLM_SFT_PYTHON_BIN, label="sft_python_bin")
+
+
+def resolve_llamafactory_cli(explicit: str | None = None) -> str:
+    """Resolve llamafactory-cli executable: explicit arg -> TAF_SFT_LLAMAFACTORY_CLI -> VLM_SFT_LLAMAFACTORY_CLI."""
+    return _resolve_runtime_path(explicit, ENV_SFT_LLAMAFACTORY_CLI, VLM_SFT_LLAMAFACTORY_CLI, label="llamafactory_cli")
+
+
+def resolve_vllm_bin(explicit: str | None = None) -> str:
+    """Resolve vLLM executable: explicit arg -> TAF_EVAL_VLLM_BIN -> VLM_EVAL_VLLM_BIN."""
+    return _resolve_runtime_path(explicit, ENV_EVAL_VLLM_BIN, VLM_EVAL_VLLM_BIN, label="vllm_bin")
 
 
 @dataclass(frozen=True)

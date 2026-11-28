@@ -25,6 +25,7 @@ from .constants import (
     DEFAULT_BASE_MODEL_PATH,
     DEFAULT_SERVED_MODEL_NAME,
     DEFAULT_TEMPLATE,
+    ENV_SFT_LLAMAFACTORY_CLI,
     FRAME_LINEAGE_SCHEMA,
     PURE_SYSTEM_PATH,
     SUPPORTED_FOLDS,
@@ -34,6 +35,10 @@ from .constants import (
     VLM_SFT_LLAMAFACTORY_CLI,
     VLM_SFT_PYTHON_BIN,
     get_channel_preset,
+    resolve_base_model_path,
+    resolve_llamafactory_cli,
+    resolve_sft_python_bin,
+    resolve_vllm_bin,
 )
 from .data_guards import (
     assert_no_input_output_collision,
@@ -562,10 +567,45 @@ def _seal_adapter_provenance_after_verified_run(
     return provenance
 
 
-def _default_llamafactory_train_runner(yaml_path: Path) -> int:
+def _resolve_or_input_error(fn: Callable[[str | None], str], value: str | None) -> str:
+    try:
+        return fn(value)
+    except ValueError as exc:
+        raise InputError(str(exc)) from exc
+
+
+def _resolve_verified_train_llamafactory_cli(
+    commands: dict[str, Any],
+    *,
+    explicit_cli: str | None = None,
+) -> str:
+    """Resolve llamafactory-cli for controlled training launch.
+
+    Precedence: explicit CLI flag -> TAF_SFT_LLAMAFACTORY_CLI env var ->
+    commands.json ``runtime_binaries.llamafactory_cli`` -> ``VLM_SFT_LLAMAFACTORY_CLI``.
+    """
+    if explicit_cli is not None:
+        return _resolve_or_input_error(resolve_llamafactory_cli, explicit_cli)
+    env_val = os.environ.get(ENV_SFT_LLAMAFACTORY_CLI)
+    if env_val is not None and env_val.strip():
+        return _resolve_or_input_error(resolve_llamafactory_cli, None)
+    runtime_bins = commands.get("runtime_binaries")
+    if isinstance(runtime_bins, dict):
+        pinned_cli = runtime_bins.get("llamafactory_cli")
+        if isinstance(pinned_cli, str) and pinned_cli.strip():
+            return _resolve_or_input_error(resolve_llamafactory_cli, pinned_cli)
+    return VLM_SFT_LLAMAFACTORY_CLI
+
+
+def _default_llamafactory_train_runner(
+    yaml_path: Path,
+    *,
+    llamafactory_cli: str | None = None,
+) -> int:
+    resolved_cli = _resolve_or_input_error(resolve_llamafactory_cli, llamafactory_cli)
     env = os.environ.copy()
     env["PYTORCH_CUDA_ALLOC_CONF"] = CUDA_ALLOC_CONF
-    proc = subprocess.run([VLM_SFT_LLAMAFACTORY_CLI, "train", str(yaml_path)], env=env, check=False)
+    proc = subprocess.run([resolved_cli, "train", str(yaml_path)], env=env, check=False)
     return int(proc.returncode)
 
 
@@ -573,6 +613,7 @@ def run_verified_training(
     commands_json_path: Path | str,
     *,
     expected_yaml_path: Path | str | None = None,
+    llamafactory_cli: str | None = None,
     train_runner: Callable[[Path], int] | None = None,
 ) -> dict[str, Any]:
     """Controlled end-to-end training launcher: verify clean dir & bundle -> train -> seal provenance.
@@ -586,8 +627,11 @@ def run_verified_training(
     )
     live_bundle = verify_rendered_launch(cmd_path, expected_yaml_path=yaml_path)
 
-    runner = train_runner if train_runner is not None else _default_llamafactory_train_runner
-    rc = int(runner(yaml_path))
+    if train_runner is not None:
+        rc = int(train_runner(yaml_path))
+    else:
+        resolved_cli = _resolve_verified_train_llamafactory_cli(commands, explicit_cli=llamafactory_cli)
+        rc = _default_llamafactory_train_runner(yaml_path, llamafactory_cli=resolved_cli)
     if rc != 0:
         raise InputError(f"training process failed with exit code {rc}; adapter provenance NOT sealed")
 
@@ -692,7 +736,7 @@ def build_qlora_config(
     dataset_dir: str,
     dataset_name: str,
     train_output_dir: str,
-    model_name_or_path: str = DEFAULT_BASE_MODEL_PATH,
+    model_name_or_path: str | None = None,
     cutoff_len: int | None = None,
     image_max_pixels: int | None = None,
     image_min_pixels: int | None = None,
@@ -704,6 +748,8 @@ def build_qlora_config(
     lora_dropout: float = 0.05,
     learning_rate: float = 1.0e-4,
     num_train_epochs: float = 3.0,
+    max_steps: int | None = None,
+    disable_shuffling: bool = False,
     gradient_accumulation_steps: int = 8,
     logging_steps: int = 5,
     save_strategy: str = "epoch",
@@ -717,8 +763,7 @@ def build_qlora_config(
     if not isinstance(dataset_dir, str) or not dataset_dir.strip():
         raise InputError("dataset_dir must be non-empty")
     dataset_name = validate_dataset_name(dataset_name, label="dataset_name")
-    if not isinstance(model_name_or_path, str) or not model_name_or_path.strip():
-        raise InputError("model_name_or_path must be non-empty")
+    resolved_model = _resolve_or_input_error(resolve_base_model_path, model_name_or_path)
 
     eff_cutoff = _require_pos_int(cutoff_len if cutoff_len is not None else preset.cutoff_len, "cutoff_len")
     _require_pos_int(lora_rank, "lora_rank")
@@ -732,6 +777,10 @@ def build_qlora_config(
         raise InputError(f"lora_dropout must be in [0, 1), got {lora_dropout!r}")
     _require_pos_float(learning_rate, "learning_rate")
     _require_pos_float(num_train_epochs, "num_train_epochs")
+    if max_steps is not None:
+        _require_pos_int(max_steps, "max_steps")
+    if not isinstance(disable_shuffling, bool):
+        raise InputError(f"disable_shuffling must be a bool, got {disable_shuffling!r}")
     _require_pos_int(gradient_accumulation_steps, "gradient_accumulation_steps")
     _require_pos_int(logging_steps, "logging_steps")
 
@@ -742,7 +791,7 @@ def build_qlora_config(
 
     cfg: dict[str, Any] = {
         # Model & template (DEC-008 §1, §3)
-        "model_name_or_path": model_name_or_path,
+        "model_name_or_path": resolved_model,
         "template": DEFAULT_TEMPLATE,
         "quantization_bit": 4,
         "quantization_method": "bnb",
@@ -803,6 +852,10 @@ def build_qlora_config(
             "report_to": "none",
         }
     )
+    if max_steps is not None:
+        cfg["max_steps"] = max_steps
+    if disable_shuffling:
+        cfg["disable_shuffling"] = True
     return cfg
 
 
@@ -814,7 +867,7 @@ def build_runtime_commands(
     yaml_path: str,
     commands_json_path: str | None = None,
     train_output_dir: str,
-    model_name_or_path: str = DEFAULT_BASE_MODEL_PATH,
+    model_name_or_path: str | None = None,
     served_model_name: str = DEFAULT_SERVED_MODEL_NAME,
     lora_module_name: str | None = None,
     lora_rank: int = 16,
@@ -822,6 +875,9 @@ def build_runtime_commands(
     vllm_max_model_len: int | None = None,
     video_fps: float | None = None,
     gpu_memory_utilization: float = 0.88,
+    sft_python_bin: str | None = None,
+    llamafactory_cli: str | None = None,
+    vllm_bin: str | None = None,
 ) -> dict[str, Any]:
     """Build exact manual training & vLLM LoRA serving commands with DEC-008 PATH isolation."""
     fold = validate_fold(fold)
@@ -843,14 +899,18 @@ def build_runtime_commands(
         "vllm_max_model_len",
     )
     eff_fps = _require_pos_float(video_fps if video_fps is not None else (preset.video_fps or 2.0), "video_fps")
+    eff_model = _resolve_or_input_error(resolve_base_model_path, model_name_or_path)
+    eff_sft_python = _resolve_or_input_error(resolve_sft_python_bin, sft_python_bin)
+    eff_lf_cli = _resolve_or_input_error(resolve_llamafactory_cli, llamafactory_cli)
+    eff_vllm_bin = _resolve_or_input_error(resolve_vllm_bin, vllm_bin)
 
     raw_train_cmd = (
         f"PYTORCH_CUDA_ALLOC_CONF={CUDA_ALLOC_CONF} "
-        f"{VLM_SFT_LLAMAFACTORY_CLI} train {shlex.quote(yaml_path)}"
+        f"{shlex.quote(eff_lf_cli)} train {shlex.quote(yaml_path)}"
     )
     if commands_json_path is not None:
         train_cmd = (
-            f"{VLM_SFT_PYTHON_BIN} -m script.five_label_sft.render_config "
+            f"{shlex.quote(eff_sft_python)} -m script.five_label_sft.render_config "
             f"--run-verified-train {shlex.quote(commands_json_path)} "
             f"--verify-yaml {shlex.quote(yaml_path)}"
         )
@@ -859,9 +919,9 @@ def build_runtime_commands(
 
     vllm_parts = [
         f"PATH={shlex.quote(PURE_SYSTEM_PATH)}",
-        VLM_EVAL_VLLM_BIN,
+        shlex.quote(eff_vllm_bin),
         "serve",
-        shlex.quote(model_name_or_path),
+        shlex.quote(eff_model),
         "--served-model-name",
         shlex.quote(served_model_name),
         "--host",
@@ -905,7 +965,7 @@ def build_runtime_commands(
     raw_vllm_serve_cmd = " \\\n  ".join(vllm_parts)
     if commands_json_path is not None:
         verify_serve_cmd = (
-            f"{VLM_SFT_PYTHON_BIN} -m script.five_label_sft.render_config "
+            f"{shlex.quote(eff_sft_python)} -m script.five_label_sft.render_config "
             f"--verify-serve-commands-json {shlex.quote(commands_json_path)} "
             f"--expected-fold {fold} "
             f"--expected-adapter-dir {shlex.quote(train_output_dir)}"
@@ -920,6 +980,11 @@ def build_runtime_commands(
         "modality": modality,
         "num_frames": num_frames,
         "lora_module_name": adapter_name,
+        "runtime_binaries": {
+            "sft_python_bin": eff_sft_python,
+            "llamafactory_cli": eff_lf_cli,
+            "vllm_bin": eff_vllm_bin,
+        },
         "path_isolation_warning": (
             "DEC-008 §2: vLLM in vlm-eval MUST run with pure system PATH (excluding vlm-sft/bin/ninja) "
             "to prevent FlashInfer JIT nvcc --compress-mode=size crashes."
@@ -942,7 +1007,7 @@ def render_config_bundle(
     dataset_name: str,
     train_output_dir: str,
     output_yaml: Path | str,
-    model_name_or_path: str = DEFAULT_BASE_MODEL_PATH,
+    model_name_or_path: str | None = None,
     cutoff_len: int | None = None,
     vllm_max_model_len: int | None = None,
     image_max_pixels: int | None = None,
@@ -954,8 +1019,13 @@ def render_config_bundle(
     lora_alpha: int = 32,
     learning_rate: float = 1.0e-4,
     num_train_epochs: float = 3.0,
+    max_steps: int | None = None,
+    disable_shuffling: bool = False,
     gradient_accumulation_steps: int = 8,
     port: int = 18080,
+    sft_python_bin: str | None = None,
+    llamafactory_cli: str | None = None,
+    vllm_bin: str | None = None,
     allow_remote_dataset_dir: bool = False,
     overwrite: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -978,6 +1048,8 @@ def render_config_bundle(
         lora_alpha=lora_alpha,
         learning_rate=learning_rate,
         num_train_epochs=num_train_epochs,
+        max_steps=max_steps,
+        disable_shuffling=disable_shuffling,
         gradient_accumulation_steps=gradient_accumulation_steps,
     )
     if not allow_remote_dataset_dir:
@@ -1046,11 +1118,14 @@ def render_config_bundle(
         yaml_path=resolved_yaml_str,
         commands_json_path=resolved_commands_str if not allow_remote_dataset_dir else None,
         train_output_dir=effective_train_output_dir,
-        model_name_or_path=model_name_or_path,
+        model_name_or_path=cfg["model_name_or_path"],
         lora_rank=lora_rank,
         port=port,
         vllm_max_model_len=vllm_max_model_len,
         video_fps=video_fps,
+        sft_python_bin=sft_python_bin,
+        llamafactory_cli=llamafactory_cli,
+        vllm_bin=vllm_bin,
     )
     commands["yaml_path"] = resolved_yaml_str
     commands["dataset_bundle_verification"] = bundle_verification
@@ -1089,7 +1164,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dataset-name", help="Dataset key in dataset_info.json (default: tensile_five_label_fold{k}_{modality}_{K}f)")
     parser.add_argument("--train-output-dir", help="Adapter output directory (e.g. trains/sft-fold0-video16f/adapter)")
     parser.add_argument("--output-yaml", help="Target YAML file path (.yaml/.yml; also writes .commands.json)")
-    parser.add_argument("--model-name-or-path", default=DEFAULT_BASE_MODEL_PATH, help="Base model path on training machine")
+    parser.add_argument("--model-name-or-path", default=None, help=f"Base model path/HF ID (default: TAF_BASE_MODEL_PATH or {DEFAULT_BASE_MODEL_PATH})")
+    parser.add_argument("--sft-python-bin", default=None, help=f"SFT Python executable (default: TAF_SFT_PYTHON_BIN or {VLM_SFT_PYTHON_BIN})")
+    parser.add_argument("--llamafactory-cli", default=None, help=f"llamafactory-cli executable (default: TAF_SFT_LLAMAFACTORY_CLI or {VLM_SFT_LLAMAFACTORY_CLI})")
+    parser.add_argument("--vllm-bin", default=None, help=f"vLLM executable (default: TAF_EVAL_VLLM_BIN or {VLM_EVAL_VLLM_BIN})")
     parser.add_argument("--cutoff-len", type=int, help="Override cutoff_len")
     parser.add_argument("--vllm-max-model-len", type=int, help="Override vLLM --max-model-len")
     parser.add_argument("--image-max-pixels", type=int, help="Override image_max_pixels (images mode)")
@@ -1101,6 +1179,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lora-alpha", type=int, default=32, help="LoRA alpha (default 32)")
     parser.add_argument("--learning-rate", type=float, default=1.0e-4, help="Learning rate (default 1e-4)")
     parser.add_argument("--num-train-epochs", type=float, default=3.0, help="Epochs (default 3.0)")
+    parser.add_argument("--max-steps", type=int, default=None, help="Optional positive max_steps cap (e.g. 2 for smoke test; omitted from YAML when unset)")
+    parser.add_argument("--disable-shuffling", action="store_true", help="Emit disable_shuffling: true in YAML (useful for deterministic alignment smoke tests)")
     parser.add_argument("--gradient-accumulation-steps", type=int, default=8, help="Grad accumulation steps (default 8)")
     parser.add_argument("--port", type=int, default=18080, help="Loopback vLLM serving port (default 18080)")
     parser.add_argument(
@@ -1128,7 +1208,11 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
         if args.run_verified_train:
-            prov = run_verified_training(args.run_verified_train, expected_yaml_path=args.verify_yaml)
+            prov = run_verified_training(
+                args.run_verified_train,
+                expected_yaml_path=args.verify_yaml,
+                llamafactory_cli=args.llamafactory_cli,
+            )
             print(
                 f"OK: verified training succeeded and sealed provenance in {prov['adapter_dir']}/{ADAPTER_PROVENANCE_FILENAME} "
                 f"(fold={prov['fold']}, weights={prov['adapter_weights_file']})"
@@ -1180,8 +1264,13 @@ def main(argv: list[str] | None = None) -> int:
             lora_alpha=args.lora_alpha,
             learning_rate=args.learning_rate,
             num_train_epochs=args.num_train_epochs,
+            max_steps=args.max_steps,
+            disable_shuffling=args.disable_shuffling,
             gradient_accumulation_steps=args.gradient_accumulation_steps,
             port=args.port,
+            sft_python_bin=args.sft_python_bin,
+            llamafactory_cli=args.llamafactory_cli,
+            vllm_bin=args.vllm_bin,
             allow_remote_dataset_dir=args.allow_remote_dataset_dir,
             overwrite=args.overwrite,
         )

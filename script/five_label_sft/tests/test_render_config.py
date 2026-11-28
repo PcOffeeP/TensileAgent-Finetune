@@ -733,3 +733,219 @@ def test_frame_lineage_tampering_and_adapter_provenance_serve_guard(tmp_path: Pa
 
     with pytest.raises(InputError, match="adapter rank r=64 != YAML lora_rank=16"):
         run_verified_training(cmd_json2, expected_yaml_path=yaml_path2, train_runner=_bad_rank_train)
+
+
+def test_portable_runtime_overrides_env_cli_and_smoke_flags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds_name = "tensile_five_label_fold0_video_16f"
+    bundle_dir = _create_verified_bundle(
+        tmp_path / "bundle_colab",
+        fold=0,
+        modality="video",
+        num_frames=16,
+        dataset_name=ds_name,
+    )
+
+    # 1. Default behavior stays 100% identical to RTX 4090 (max_steps & disable_shuffling omitted).
+    for env_var in ("TAF_BASE_MODEL_PATH", "TAF_SFT_PYTHON_BIN", "TAF_SFT_LLAMAFACTORY_CLI", "TAF_EVAL_VLLM_BIN"):
+        monkeypatch.delenv(env_var, raising=False)
+    default_yaml = tmp_path / "default_4090.yaml"
+    default_cfg, default_cmds = render_config_bundle(
+        fold=0,
+        modality="video",
+        num_frames=16,
+        dataset_dir=str(bundle_dir),
+        dataset_name=ds_name,
+        train_output_dir=str(tmp_path / "default_adapter"),
+        output_yaml=default_yaml,
+    )
+    assert "max_steps" not in default_cfg
+    assert "disable_shuffling" not in default_cfg
+    assert default_cfg["model_name_or_path"] == "/data/models/Qwen3-VL-8B-Instruct"
+    assert default_cmds["runtime_binaries"]["vllm_bin"] == VLM_EVAL_VLLM_BIN
+
+    # 2. Environment-variable overrides propagate into YAML & commands.json.
+    monkeypatch.setenv("TAF_BASE_MODEL_PATH", "/content/models/Qwen3-VL-8B-Instruct")
+    monkeypatch.setenv("TAF_SFT_PYTHON_BIN", "/usr/bin/python3")
+    monkeypatch.setenv("TAF_SFT_LLAMAFACTORY_CLI", "/usr/local/bin/llamafactory-cli")
+    monkeypatch.setenv("TAF_EVAL_VLLM_BIN", "/usr/local/bin/vllm")
+
+    env_yaml = tmp_path / "env_colab.yaml"
+    env_cfg, env_cmds = render_config_bundle(
+        fold=0,
+        modality="video",
+        num_frames=16,
+        dataset_dir=str(bundle_dir),
+        dataset_name=ds_name,
+        train_output_dir=str(tmp_path / "env_adapter"),
+        output_yaml=env_yaml,
+    )
+    assert env_cfg["model_name_or_path"] == "/content/models/Qwen3-VL-8B-Instruct"
+    assert env_cmds["runtime_binaries"] == {
+        "sft_python_bin": "/usr/bin/python3",
+        "llamafactory_cli": "/usr/local/bin/llamafactory-cli",
+        "vllm_bin": "/usr/local/bin/vllm",
+    }
+    assert env_cmds["train_command_manual_only"].startswith("/usr/bin/python3 -m script.five_label_sft.render_config")
+    assert "/usr/local/bin/vllm \\\n  serve \\\n  /content/models/Qwen3-VL-8B-Instruct" in env_cmds["vllm_serve_lora_command"]
+
+    # 3. CLI flags override env vars AND emit --max-steps + --disable-shuffling for 2-step smoke tests.
+    cli_yaml = tmp_path / "cli_smoke.yaml"
+    cli_adapter = tmp_path / "cli_smoke_adapter"
+    rc = render_main(
+        [
+            "--fold", "0",
+            "--modality", "video",
+            "--num-frames", "16",
+            "--dataset-dir", str(bundle_dir),
+            "--train-output-dir", str(cli_adapter),
+            "--output-yaml", str(cli_yaml),
+            "--model-name-or-path", "Qwen/Qwen3-VL-8B-Instruct",
+            "--sft-python-bin", "/opt/colab/bin/python",
+            "--llamafactory-cli", "/opt/colab/bin/llamafactory-cli",
+            "--vllm-bin", "/opt/colab/bin/vllm",
+            "--max-steps", "2",
+            "--disable-shuffling",
+        ]
+    )
+    assert rc == 0
+    cli_cfg = yaml.safe_load(cli_yaml.read_text(encoding="utf-8"))
+    cli_cmds = json.loads(Path(f"{cli_yaml}.commands.json").read_text(encoding="utf-8"))
+    assert cli_cfg["model_name_or_path"] == "Qwen/Qwen3-VL-8B-Instruct"
+    assert cli_cfg["max_steps"] == 2
+    assert cli_cfg["disable_shuffling"] is True
+    assert cli_cmds["runtime_binaries"] == {
+        "sft_python_bin": "/opt/colab/bin/python",
+        "llamafactory_cli": "/opt/colab/bin/llamafactory-cli",
+        "vllm_bin": "/opt/colab/bin/vllm",
+    }
+    assert cli_cmds["train_command_manual_only"].startswith("/opt/colab/bin/python -m script.five_label_sft.render_config")
+
+    # Invalid max_steps / disable_shuffling / control-char binary paths fail closed.
+    for bad_steps in (0, -2, True):
+        with pytest.raises(InputError, match="max_steps"):
+            build_qlora_config(
+                fold=0, modality="video", num_frames=16, dataset_dir="trains/in",
+                dataset_name="demo", train_output_dir="trains/out", max_steps=bad_steps,  # type: ignore[arg-type]
+            )
+    with pytest.raises(InputError, match="disable_shuffling"):
+        build_qlora_config(
+            fold=0, modality="video", num_frames=16, dataset_dir="trains/in",
+            dataset_name="demo", train_output_dir="trains/out", disable_shuffling="yes",  # type: ignore[arg-type]
+        )
+    with pytest.raises(InputError, match="control characters"):
+        build_runtime_commands(
+            fold=0, modality="video", num_frames=16, yaml_path="trains/a.yaml",
+            train_output_dir="trains/out", llamafactory_cli="/usr/bin/lf\nrm -rf /",
+        )
+
+
+def test_run_verified_training_honors_resolved_llamafactory_cli_precedence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds_name = "tensile_five_label_fold0_video_16f"
+    bundle_dir = _create_verified_bundle(
+        tmp_path / "bundle_cli_prec",
+        fold=0,
+        modality="video",
+        num_frames=16,
+        dataset_name=ds_name,
+    )
+    for env_var in ("TAF_BASE_MODEL_PATH", "TAF_SFT_PYTHON_BIN", "TAF_SFT_LLAMAFACTORY_CLI", "TAF_EVAL_VLLM_BIN"):
+        monkeypatch.delenv(env_var, raising=False)
+
+    launched_cmds: list[list[str]] = []
+
+    def _fake_subprocess_run(cmd: list[str], *, env: dict[str, str], check: bool) -> Any:
+        launched_cmds.append(list(cmd))
+        assert env["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True"
+        assert check is False
+        cfg = yaml.safe_load(Path(cmd[2]).read_text(encoding="utf-8"))
+        out_dir = Path(cfg["output_dir"])
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "adapter_config.json").write_text(json.dumps({"r": 16}), encoding="utf-8")
+        (out_dir / "adapter_model.safetensors").write_bytes(b"ok-weights")
+
+        class _Res:
+            returncode = 0
+
+        return _Res()
+
+    monkeypatch.setattr("script.five_label_sft.render_config.subprocess.run", _fake_subprocess_run)
+
+    # Case A: Resolved from commands.json runtime_binaries when no env var / CLI flag is set.
+    yaml_a = tmp_path / "run_a.yaml"
+    render_config_bundle(
+        fold=0,
+        modality="video",
+        num_frames=16,
+        dataset_dir=str(bundle_dir),
+        dataset_name=ds_name,
+        train_output_dir=str(tmp_path / "adapter_a"),
+        output_yaml=yaml_a,
+        llamafactory_cli="/colab/from_commands/llamafactory-cli",
+        max_steps=2,
+        disable_shuffling=True,
+    )
+    cmd_a = Path(f"{yaml_a}.commands.json")
+    prov_a = run_verified_training(cmd_a, expected_yaml_path=yaml_a)
+    assert prov_a["fold"] == 0
+    assert launched_cmds[-1][0] == "/colab/from_commands/llamafactory-cli"
+    assert launched_cmds[-1][1] == "train"
+
+    # Case B: Env var TAF_SFT_LLAMAFACTORY_CLI overrides commands.json.
+    yaml_b = tmp_path / "run_b.yaml"
+    render_config_bundle(
+        fold=0,
+        modality="video",
+        num_frames=16,
+        dataset_dir=str(bundle_dir),
+        dataset_name=ds_name,
+        train_output_dir=str(tmp_path / "adapter_b"),
+        output_yaml=yaml_b,
+        llamafactory_cli="/colab/from_commands/llamafactory-cli",
+    )
+    monkeypatch.setenv("TAF_SFT_LLAMAFACTORY_CLI", "/colab/from_env/llamafactory-cli")
+    run_verified_training(Path(f"{yaml_b}.commands.json"), expected_yaml_path=yaml_b)
+    assert launched_cmds[-1][0] == "/colab/from_env/llamafactory-cli"
+
+    # Case C: Explicit CLI flag --llamafactory-cli overrides both env var and commands.json.
+    yaml_c = tmp_path / "run_c.yaml"
+    render_config_bundle(
+        fold=0,
+        modality="video",
+        num_frames=16,
+        dataset_dir=str(bundle_dir),
+        dataset_name=ds_name,
+        train_output_dir=str(tmp_path / "adapter_c"),
+        output_yaml=yaml_c,
+    )
+    rc = render_main(
+        [
+            "--run-verified-train", str(Path(f"{yaml_c}.commands.json")),
+            "--verify-yaml", str(yaml_c),
+            "--llamafactory-cli", "/colab/from_cli_flag/llamafactory-cli",
+        ]
+    )
+    assert rc == 0
+    assert launched_cmds[-1][0] == "/colab/from_cli_flag/llamafactory-cli"
+    assert (tmp_path / "adapter_c" / ADAPTER_PROVENANCE_FILENAME).is_file()
+
+    # Case D: Invalid llamafactory_cli string raises InputError consistently for Python callers too.
+    yaml_d = tmp_path / "run_d.yaml"
+    render_config_bundle(
+        fold=0,
+        modality="video",
+        num_frames=16,
+        dataset_dir=str(bundle_dir),
+        dataset_name=ds_name,
+        train_output_dir=str(tmp_path / "adapter_d"),
+        output_yaml=yaml_d,
+    )
+    with pytest.raises(InputError, match="control characters"):
+        run_verified_training(
+            Path(f"{yaml_d}.commands.json"),
+            expected_yaml_path=yaml_d,
+            llamafactory_cli="/bad/cli\nwhoami",
+        )
