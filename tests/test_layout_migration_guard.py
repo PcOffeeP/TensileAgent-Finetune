@@ -327,15 +327,16 @@ def test_t3_backup_allow_marker_only_guards_pack_structure() -> None:
     """backup.py 里被标记的行必须同时含 workspace/evaluations（备份包内结构）。"""
     backup = REPO_ROOT / _BACKUP_MODULE
     if not backup.is_file():
-        # 两条分支：被 sparse-checkout 排除（索引里有、本 worktree 未检出）属环境缺口，
-        # 可数跳过；其余情况（文件真被删除 / 挪走）仍显式失败——备份包结构豁免的
-        # 载体不见了必须硬报错，不能因环境缺口把守卫一起软化。
         if sparse_checkout_excludes(_BACKUP_MODULE):
             pytest.skip(
                 "sparse-checkout 未检出 versioning/：versioning/backup.py 不在本 "
                 "worktree 的部分检出内，无法校验 layout-guard-allow 的适用范围"
             )
-        pytest.fail(f"{_BACKUP_MODULE} 不存在，无法校验 {ALLOW_MARKER} 的适用范围")
+        # 独立仓库已永久移除历史 versioning/ 包，全仓不得残留任何 layout-guard-allow 豁免标记。
+        assert _allow_marker_occurrences() == [], (
+            f"独立仓库不含 {_BACKUP_MODULE}，全仓不应存在任何 {ALLOW_MARKER} 标记"
+        )
+        return
 
     marked_lines = backup.read_text(encoding="utf-8").splitlines()
     misplaced = [
@@ -355,13 +356,16 @@ def test_t3_backup_allow_marker_count_is_within_limit() -> None:
     """backup.py 的豁免行数不得超过上限（性质型上限，不作等值断言）。"""
     backup = REPO_ROOT / _BACKUP_MODULE
     if not backup.is_file():
-        # 同上：只有 sparse-checkout 排除才是可数跳过，文件真丢失仍显式失败。
         if sparse_checkout_excludes(_BACKUP_MODULE):
             pytest.skip(
                 "sparse-checkout 未检出 versioning/：versioning/backup.py 不在本 "
                 "worktree 的部分检出内，无法统计 layout-guard-allow 的豁免行数"
             )
-        pytest.fail(f"{_BACKUP_MODULE} 不存在，无法统计 {ALLOW_MARKER}")
+        # 独立仓库已永久移除历史 versioning/ 包，全仓豁免标记必须清零。
+        assert _allow_marker_occurrences() == [], (
+            f"独立仓库不含 {_BACKUP_MODULE}，全仓不应存在任何 {ALLOW_MARKER} 标记"
+        )
+        return
 
     backup_marked = sum(
         1

@@ -1,6 +1,6 @@
 # Project TODO
 
-本项目唯一任务台账（最新核对日期：**2026-11-27**，对应主线 `feat/tensileagent-finetune`）。设计与代码事实见 [facts.yaml](facts.yaml)，重要已确认决定见 [决策总览](decisions/README.md)，专题文档入口见 [项目导航](guide.md)。
+本项目唯一任务台账（最新核对日期：**2026-11-27**，对应主线 `main`）。设计与代码事实见 [facts.yaml](facts.yaml)，重要已确认决定见 [决策总览](decisions/README.md)，专题文档入口见 [项目导航](guide.md)。
 
 ## 项目现状总览（2026-11-27 实测）
 

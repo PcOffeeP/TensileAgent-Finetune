@@ -2,9 +2,9 @@
 # 同步主线并安全清理已通过 Merge Commit 合并的 work/* worktree 与本地分支。
 #
 # 四重安全锁（全部满足才会清理，否则自动跳过）：
-#   1. 仅处理 work/* 分支（绝不触碰 feat/tensileagent-finetune、main 或其他分支）
+#   1. 仅处理 work/* 分支（绝不触碰 main 或其他分支）
 #   2. 该分支尖端 SHA 必须确已作为某个合并提交的第 2 父提交（^2）进入
-#      github/feat/tensileagent-finetune 的一阶历史（杜绝误删刚从主线切出的新分支！）
+#      github/main 的一阶历史（杜绝误删刚从主线切出的新分支！）
 #   3. 对应 worktree 必须完全干净（无未提交修改、无未跟踪文件）且未被 lock
 #   4. 绝不删除当前命令运行所在的 worktree
 #
@@ -18,7 +18,7 @@
 set -euo pipefail
 
 REMOTE="github"
-MAIN_BRANCH="feat/tensileagent-finetune"
+MAIN_BRANCH="main"
 MAIN_REF="${REMOTE}/${MAIN_BRANCH}"
 DRY_RUN=false
 

@@ -8,10 +8,9 @@
 
 ### 1. 工作区、分支与远程边界
 
-- `TensileAgent-Finetune` 工作区的长期主线分支为 `feat/tensileagent-finetune`，远程 PR 审查主战场为 `github`（`PcOffeeP/mVllm_2`，PR 流程基线 tag：`pr-workflow-baseline-20261120`）；`codeup` 仅在重要节点或定期同步备份。
-- `main` 是原项目 `mVllm_2` 工作区的分支，不是本工作区的长期主线。不要仅凭共享仓库或分支名称将两者等同。
-- **权限红线**：允许 Agent 推送自己的 `work/*` 任务分支并创建/更新 PR；**严禁** push `feat/tensileagent-finetune` 或 `main`，**严禁**自行合并 PR，也不要再本地 `--ff-only` 直接合并回主线。
-- **sparse-checkout 口径**：本工作区未检出 `pipeline/`、`versioning/`，新建 worktree 后须核对 `git sparse-checkout list` 与主工作区一致，避免多检出文件导致测试计数口径漂移。
+- `TensileAgent-Finetune` 是独立 Git 仓库（已与历史 `mVllm_2` 仓库彻底解耦），长期主线分支为 `main`，远程 PR 审查主战场为 `github`（`PcOffeeP/TensileAgent-Finetune`，独立建仓基线 tag：`independent-repo-baseline-20261128`）。
+- 原 `mVllm_2`（`tensile-vlm/v4.1` 历史冻结线）已作为只读冷归档独立存放于 `archive/mVllm_2`，不再与本仓库共享 Git 历史或 worktree。
+- **权限红线**：允许 Agent 推送自己的 `work/*` 任务分支并创建/更新 PR；**严禁**直推 `main`，**严禁**自行合并 PR，也不要在本地 `--ff-only` 直接合并回主线。
 - 不得把备份目录建在仓库内。
 
 ### 2. 路径所有权表与变更窗口声明
@@ -29,7 +28,7 @@
   2. **先占坑再干活（Draft PR）**：确认空闲后，先在自己的 `work/*` 分支新建 `docs/changes/<日期>-<工作线>-<对象>.md`（写明意图、涉及文件/资源、时间窗口、备份位置、回滚方式），立刻提交推送并创建 **Draft PR** 占坑（Draft 状态下合并按钮锁死，同时跨 worktree、跨 Agent、跨本机/训练机实时可见）：
      ```bash
      git push -u github work/<线名>
-     gh pr create --draft --base feat/tensileagent-finetune --title "wip(lock): <简述>" --body-file docs/changes/<日期>-<工作线>-<对象>.md
+     gh pr create --draft --base main --title "wip(lock): <简述>" --body-file docs/changes/<日期>-<工作线>-<对象>.md
      ```
   3. **完工转正与保留期**：完成后在同一分支追加实际改动与「已完成 + 实际结果」并推送，先按 `.github/PULL_REQUEST_TEMPLATE.md` 更新正式标题与 PR 正文（`gh pr edit --title "<正式标题>" --body-file <PR正文文件>`，去掉 `wip(lock):` 前缀以满足 `pr-template-check`），再执行 `gh pr ready` 转为 Ready for review；PR 合并或关闭后占坑自动释放。变更单自「已完成」记录之日起保留 7 天，过期文件可直接删除，不归档。
 
@@ -61,14 +60,14 @@
 
 ### 1. 开工准备与项目资料
 
-- 主 Agent 接手新任务时，先核对当前 worktree、分支、最新主线提交与 `sparse-checkout` 状态，并依次阅读 `docs/facts.yaml`、`docs/TODO.md` 和 `docs/guide.md`。
+- 主 Agent 接手新任务时，先核对当前 worktree、分支与最新主线提交，并依次阅读 `docs/facts.yaml`、`docs/TODO.md` 和 `docs/guide.md`。
 
 ### 2. PR 审查流与独立 worktree
 
-- 每个独立任务开始前先运行 `bash script/sync_and_clean.sh`（自动拉取最新 `github/feat/tensileagent-finetune`、同步主工作区并清理已合并的干净 `work/*` 残留），再使用 `git worktree add --no-track ../TensileAgent-Finetune-<线名> -b work/<线名> github/feat/tensileagent-finetune` 创建独立工作树（同一 worktree 内不得并行两个写入者）。
-- 在任务分支完成工作并跑通准入检查后，将 `work/<线名>` 推送到 `github` 并创建指向 `feat/tensileagent-finetune` 的 PR（`gh pr create --base feat/tensileagent-finetune`，按 `.github/PULL_REQUEST_TEMPLATE.md` 填写）。
+- 每个独立任务开始前先运行 `bash script/sync_and_clean.sh`（自动拉取最新 `github/main`、同步主工作区并清理已合并的干净 `work/*` 残留），再使用 `git worktree add --no-track ../TensileAgent-Finetune-<线名> -b work/<线名> github/main` 创建独立工作树（同一 worktree 内不得并行两个写入者）。
+- 在任务分支完成工作并跑通准入检查后，将 `work/<线名>` 推送到 `github` 并创建指向 `main` 的 PR（`gh pr create --base main`，按 `.github/PULL_REQUEST_TEMPLATE.md` 填写）。
 - **合并与自动清理**：PR 统一由用户在 GitHub 审查后以 **Create a merge commit** 合并，主线保留“任务信封”合并节点（`git log --first-parent` 一任务一行，展开可看分步提交）；远程 `work/*` 分支由 GitHub 仓库的 `Automatically delete head branches` 自动删除。
-- **本地清理预授权**：对已完全合并进 `github/feat/tensileagent-finetune` 且工作树完全干净的本地 `work/*` 分支及对应 worktree，已永久预授权 Agent 通过 `bash script/sync_and_clean.sh` 自动清理，无需逐次请示；主线、未合并、含未提交改动或用途不明的分支严禁删除。
+- **本地清理预授权**：对已完全合并进 `github/main` 且工作树完全干净的本地 `work/*` 分支及对应 worktree，已永久预授权 Agent 通过 `bash script/sync_and_clean.sh` 自动清理，无需逐次请示；主线、未合并、含未提交改动或用途不明的分支严禁删除。
 
 ### 3. 并行冲突与禁止事项
 

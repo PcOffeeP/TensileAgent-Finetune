@@ -43,8 +43,8 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 PIPELINE_SKIP_REASON = (
-    "sparse-checkout 未检出 pipeline/：本 worktree 的部分检出白名单不含 pipeline/，"
-    "该用例依赖 pipeline 包，无法在本机执行"
+    "独立仓库 TensileAgent-Finetune 不包含历史 pipeline/ 包（已随 mVllm_2 归档），"
+    "该用例依赖历史 pipeline 包，按显式可数跳过处理"
 )
 
 

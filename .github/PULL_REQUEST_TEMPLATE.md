@@ -11,7 +11,7 @@
 
 <!-- 贴出实际运行的 pytest 与 script.checks.facts 实测输出（不得凭猜测填写） -->
 - `pytest`:
-- `script.checks.facts` 五类分布（基线要求 `gone <= 4` 且 `ambiguous == 0`）:
+- `script.checks.facts` 五类分布（基线要求 `gone <= 0` 且 `ambiguous == 0`）:
 
 ## 重点审查与风险提示
 

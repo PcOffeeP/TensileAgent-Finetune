@@ -3,7 +3,7 @@ name: PR Checks
 on:
   pull_request:
     branches:
-      - feat/tensileagent-finetune
+      - main
     types: [opened, synchronize, reopened, edited]
 
 concurrency:
@@ -65,29 +65,8 @@ jobs:
     name: facts-baseline
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout (match local sparse-checkout scope)
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /README.md
-            /AGENTS.md
-            /uv.lock
-            /requirements.txt
-            /.gitignore
-            /.gitmodules
-            /docs/
-            !/docs/reports/
-            !/docs/results/
-            /LlamaFactory
-            /script/
-            /pyproject.toml
-            /data/
-            /tests/test_layout_migration_guard.py
-            /tests/test_project_workspace.py
-            /config/
-            /tests/_repo_layout_probe.py
-            /.github/
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -104,9 +83,9 @@ jobs:
           t = json.load(sys.stdin)["totals"]
           summary = {k: t[k] for k in ("evidence", "passed", "gone", "ambiguous", "unverifiable", "structure")}
           print("facts totals:", summary)
-          ok = (t["gone"] <= 4 and t["ambiguous"] == 0 and t["structure"] == 0)
+          ok = (t["gone"] <= 0 and t["ambiguous"] == 0 and t["structure"] == 0)
           if not ok:
-              print("❌ facts 基线校验未通过（要求 gone <= 4, ambiguous == 0, structure == 0）")
+              print("❌ facts 基线校验未通过（要求 gone <= 0, ambiguous == 0, structure == 0）")
               sys.exit(1)
           print("✅ facts 基线校验通过。")
           '
@@ -115,29 +94,8 @@ jobs:
     name: pytest
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout (match local sparse-checkout scope)
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /README.md
-            /AGENTS.md
-            /uv.lock
-            /requirements.txt
-            /.gitignore
-            /.gitmodules
-            /docs/
-            !/docs/reports/
-            !/docs/results/
-            /LlamaFactory
-            /script/
-            /pyproject.toml
-            /data/
-            /tests/test_layout_migration_guard.py
-            /tests/test_project_workspace.py
-            /config/
-            /tests/_repo_layout_probe.py
-            /.github/
 
       - name: Install system libraries for OpenCV and FFmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgl1 libglib2.0-0
