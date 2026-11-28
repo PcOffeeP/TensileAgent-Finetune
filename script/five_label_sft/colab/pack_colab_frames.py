@@ -68,9 +68,59 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 
 
-def _sanitize_record_for_portable_pack(record: dict[str, Any]) -> dict[str, Any]:
-    """Strip host-local directory prefixes from informational media paths while preserving input_id."""
+WHOLE_SUBSET_REBIND_MAP: tuple[tuple[str, str], ...] = (
+    ("eval_subset_id", "derived_from_eval_subset_id"),
+    ("eval_subset_sha256", "derived_from_eval_subset_sha256"),
+    ("candidate_ids_sha256", "derived_from_candidate_ids_sha256"),
+)
+
+
+def _sanitize_record_for_portable_pack(
+    record: dict[str, Any],
+    *,
+    rebind_eval_subset: bool = False,
+    derived_pack_scope: str | None = None,
+) -> dict[str, Any]:
+    """Strip host-local directory prefixes and optionally rebind whole-subset identity on derived fold slices.
+
+    When ``rebind_eval_subset=True`` (used for fold-scoped packs), whole-subset fields such as
+    ``eval_subset_id="eval-dev-v1"`` are removed from the derived record and preserved under
+    ``derived_from_*`` provenance keys so downstream ``infer._resolve_and_verify_frozen_subset``
+    never mistakes a 69/73/68-clip fold-val slice for the full 210-clip frozen subset.
+    """
+    cid = record.get("candidate_id")
     cloned = copy.deepcopy(record)
+
+    # Belt-and-suspenders zero-touch guard against sealed eval-test-v1 metadata on any record.
+    for test_key in ("eval_subset_id", "derived_from_eval_subset_id"):
+        raw_val = cloned.get(test_key)
+        if raw_val is not None:
+            if not isinstance(raw_val, str) or not raw_val.strip():
+                raise InputError(f"{cid!r}: record {test_key} must be a non-empty string when set, got {raw_val!r}")
+            if raw_val.strip() == "eval-test-v1":
+                raise InputError(
+                    f"{cid!r}: LEAKAGE DETECTED — refusing record carrying sealed {test_key}='eval-test-v1'"
+                )
+
+    if rebind_eval_subset:
+        for src_key, dst_key in WHOLE_SUBSET_REBIND_MAP:
+            if src_key not in cloned:
+                continue
+            raw_val = cloned.pop(src_key)
+            if raw_val is None:
+                continue
+            if not isinstance(raw_val, str) or not raw_val.strip():
+                raise InputError(f"{cid!r}: record {src_key} must be a non-empty string when set, got {raw_val!r}")
+            clean_val = raw_val.strip()
+            existing_dst = cloned.get(dst_key)
+            if existing_dst is not None and existing_dst != clean_val:
+                raise InputError(
+                    f"{cid!r}: conflicting provenance {src_key}={clean_val!r} != existing {dst_key}={existing_dst!r}"
+                )
+            cloned[dst_key] = clean_val
+        if derived_pack_scope is not None:
+            cloned["derived_pack_scope"] = derived_pack_scope
+
     media = cloned.get("media")
     if isinstance(media, dict) and isinstance(media.get("path"), str) and media["path"].strip():
         media["path"] = Path(media["path"]).name
@@ -80,11 +130,11 @@ def _sanitize_record_for_portable_pack(record: dict[str, Any]) -> dict[str, Any]
             entry = lineage_media.get(layer)
             if isinstance(entry, dict) and isinstance(entry.get("path"), str) and entry["path"].strip():
                 entry["path"] = Path(entry["path"]).name
-    # Fail-closed invariance proof: stripping host directory prefixes must NEVER alter input_id or lineage.
+    # Fail-closed invariance proof: sanitization/rebinding must NEVER alter input_id or lineage.
     if compute_record_input_id(cloned) != record.get("input_id"):
-        raise InputError(f"{record.get('candidate_id')!r}: internal error — portable path sanitization altered input_id")
+        raise InputError(f"{cid!r}: internal error — portable sanitization altered input_id")
     if failures := verify_lineage(cloned):
-        raise InputError(f"{record.get('candidate_id')!r}: portable sanitization broke verify_lineage: {failures}")
+        raise InputError(f"{cid!r}: portable sanitization broke verify_lineage: {failures}")
     return cloned
 
 
@@ -390,6 +440,11 @@ def pack_colab_frames(
     frame_members: list[tuple[str, bytes]] = []
     frame_sha256s: dict[str, str] = {}
     input_files_for_collision: list[Path] = [rec_path]
+    derived_from_subset_ids: set[str] = set()
+    derived_from_subset_shas: set[str] = set()
+    derived_from_cids_shas: set[str] = set()
+    rebound_any_subset = False
+    derived_scope = f"fold_{fold}_{pack_kind}"
 
     for cid in selected_cids:
         record = by_cid[cid]
@@ -497,7 +552,20 @@ def pack_colab_frames(
             frame_sha256s[arcname] = actual_sha
             input_files_for_collision.append(resolved_img)
 
-        sanitized_records.append(_sanitize_record_for_portable_pack(record))
+        if any(record.get(k) is not None for k, _ in WHOLE_SUBSET_REBIND_MAP):
+            rebound_any_subset = True
+        sanitized = _sanitize_record_for_portable_pack(
+            record,
+            rebind_eval_subset=True,
+            derived_pack_scope=derived_scope,
+        )
+        if isinstance(sanitized.get("derived_from_eval_subset_id"), str):
+            derived_from_subset_ids.add(sanitized["derived_from_eval_subset_id"])
+        if isinstance(sanitized.get("derived_from_eval_subset_sha256"), str):
+            derived_from_subset_shas.add(sanitized["derived_from_eval_subset_sha256"])
+        if isinstance(sanitized.get("derived_from_candidate_ids_sha256"), str):
+            derived_from_cids_shas.add(sanitized["derived_from_candidate_ids_sha256"])
+        sanitized_records.append(sanitized)
 
     assert detected_num_frames is not None
     assert_no_input_output_collision([out_path], input_files_for_collision, context="pack_colab_frames")
@@ -512,6 +580,7 @@ def pack_colab_frames(
         "schema": COLAB_PACK_MANIFEST_SCHEMA,
         "pack_kind": pack_kind,
         "fold": fold,
+        "derived_pack_scope": derived_scope,
         "num_frames": detected_num_frames,
         "manifest_sha256": ctx.manifest_sha256,
         "record_count": len(sanitized_records),
@@ -522,6 +591,12 @@ def pack_colab_frames(
         "records_jsonl_sha256": records_sha,
         "frame_sha256s": dict(sorted(frame_sha256s.items())),
         "isolation_checks": isolation_checks,
+        "source_eval_subset_provenance": {
+            "rebound_whole_subset_identity": rebound_any_subset,
+            "derived_from_eval_subset_ids": sorted(derived_from_subset_ids),
+            "derived_from_eval_subset_sha256s": sorted(derived_from_subset_shas),
+            "derived_from_candidate_ids_sha256s": sorted(derived_from_cids_shas),
+        },
         "layout": {
             "records_jsonl": "records.jsonl",
             "frames_dir": "frames",
@@ -631,8 +706,15 @@ def unpack_colab_pack(
         target = dest / rel_path
         safe_write_bytes(target, extracted_blobs[rel_path], overwrite=overwrite, label=rel_path)
 
-    # Re-verify records.jsonl against unpacked frames/ on disk.
-    rewrite_records_frame_paths(dest / "records.jsonl", dest / "frames")
+    # Re-verify records.jsonl against unpacked frames/ on disk, and verify no stale whole-subset
+    # eval_subset_id remains on fold-scoped records (prevents infer.py 210 vs 69/73/68 rejection).
+    verified_rows = rewrite_records_frame_paths(dest / "records.jsonl", dest / "frames")
+    for row in verified_rows:
+        if row.get("eval_subset_id") is not None:
+            raise InputError(
+                f"{tar_path}: unpacked fold-scoped record {row.get('candidate_id')!r} still carries whole-subset "
+                f"eval_subset_id={row.get('eval_subset_id')!r}; repack with pack_colab_frames.py"
+            )
     return {
         "verified": True,
         "dest_dir": str(dest.resolve()),

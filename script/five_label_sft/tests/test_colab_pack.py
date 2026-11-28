@@ -428,3 +428,178 @@ def test_colab_notebooks_valid_nbformat_v4_syntax_and_dec008_pins() -> None:
         assert required_eval_item in eval_text, f"colab_sft_eval.ipynb missing required item: {required_eval_item!r}"
     # Guard against unreachable video serving flags while infer.py enforces 8f images.
     assert "--media-io-kwargs" not in eval_text
+
+
+def test_rebind_eval_subset_identity_for_fold0_eval_dev_val_and_infer_score_end_to_end(
+    tmp_path: Path,
+) -> None:
+    """Regression test for PR #1 Codex finding: packing fold-val records from eval-dev-v1.json.
+
+    When source records were generated with `frames --candidate-ids data/eval-subsets/eval-dev-v1.json`,
+    every record carries `eval_subset_id="eval-dev-v1"`. Packing Fold 0's 69 validation records MUST
+    rebind the whole-subset identity into `derived_from_*` provenance so `infer.py` and per-bucket
+    `score.py` succeed cleanly instead of failing with `expected 210, got 69`.
+    """
+    from script.five_label_eval import build_manifest, infer, score
+    from script.subvideo_review.server import ReviewApp
+
+    ctx = load_fold_isolation_context(0, repo_root=REPO_ROOT)
+    fold0_val_cids = sorted(ctx.eval_dev_fold_val_cids)
+    assert len(fold0_val_cids) == 69
+
+    # 1. Generate verified 8-frame records for all 69 Fold 0 val clips carrying whole-subset eval_subset_id.
+    src_frames_dir = tmp_path / "src_eval_dev_8f"
+    raw_records: list[dict[str, Any]] = []
+    subset_sha = "c" * 64
+    for cid in fold0_val_cids:
+        rec = _make_verified_record_and_pngs(src_frames_dir, ctx=ctx, cid=cid, num_frames=8)
+        rec["eval_subset_id"] = "eval-dev-v1"
+        rec["eval_subset_sha256"] = subset_sha
+        raw_records.append(rec)
+    raw_jsonl = _write_records_jsonl(tmp_path / "raw_eval_dev_records.jsonl", raw_records)
+
+    # 2. Build the exact 69-clip Fold 0 scoring manifest (mirroring colab_sft_eval.ipynb Cell 4).
+    reviews_jsonl = tmp_path / "current_reviews.jsonl"
+    reviews_jsonl.write_text(ReviewApp(REPO_ROOT).export(all_revisions=False), encoding="utf-8")
+    cids_json = tmp_path / "fold0_val_cids.json"
+    cids_json.write_text(json.dumps(fold0_val_cids, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    manifest_json = tmp_path / "scoring_manifest_fold0_val.json"
+    assert build_manifest.main(
+        [
+            "--reviews", str(reviews_jsonl),
+            "--candidate-ids", str(cids_json),
+            "--manifest-version", "eval-dev-v1-fold0-val",
+            "--output", str(manifest_json),
+        ]
+    ) == 0
+    manifest_obj = json.loads(manifest_json.read_text(encoding="utf-8"))
+    manifest_samples = infer._validate_manifest_samples(manifest_obj)
+
+    # Confirm the bug exists on raw unrebound records: infer._resolve_and_verify_frozen_subset rejects 69 vs 210!
+    with pytest.raises(InputError, match=r"expected count=210.*got count=69"):
+        infer._resolve_and_verify_frozen_subset(raw_records, manifest_samples, manifest_obj)
+
+    # 3. Pack & unpack with pack_colab_frames (eval-dev-val, fold=0, 8f).
+    pack_tar = tmp_path / "colab_fold0_eval_dev_val_8f.tar.gz"
+    pm = pack_colab_frames(
+        fold=0,
+        frames_manifest=raw_jsonl,
+        frames_dir=src_frames_dir,
+        output_tar_gz=pack_tar,
+        pack_kind="eval-dev-val",
+        num_frames=8,
+    )
+    assert pm["record_count"] == 69
+    assert pm["derived_pack_scope"] == "fold_0_eval-dev-val"
+    assert pm["source_eval_subset_provenance"] == {
+        "rebound_whole_subset_identity": True,
+        "derived_from_eval_subset_ids": ["eval-dev-v1"],
+        "derived_from_eval_subset_sha256s": [subset_sha],
+        "derived_from_candidate_ids_sha256s": [],
+    }
+
+    unpack_dir = tmp_path / "unpacked_fold0_val"
+    unpack_res = unpack_colab_pack(
+        pack_tar,
+        unpack_dir,
+        expected_pack_kind="eval-dev-val",
+        expected_fold=0,
+        expected_num_frames=8,
+    )
+    assert unpack_res["verified"] is True
+
+    unpacked_records = [
+        json.loads(line)
+        for line in (unpack_dir / "records.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(unpacked_records) == 69
+    orig_input_ids = {r["candidate_id"]: r["input_id"] for r in raw_records}
+    for urec in unpacked_records:
+        assert "eval_subset_id" not in urec
+        assert "eval_subset_sha256" not in urec
+        assert urec["derived_from_eval_subset_id"] == "eval-dev-v1"
+        assert urec["derived_from_eval_subset_sha256"] == subset_sha
+        assert urec["derived_pack_scope"] == "fold_0_eval-dev-val"
+        assert urec["input_id"] == orig_input_ids[urec["candidate_id"]]
+
+    # 4. Run infer.main (fake backend) on the unpacked 69-clip pack -> MUST SUCCEED!
+    preds_jsonl = tmp_path / "fold0_val_preds.jsonl"
+    rc_infer = infer.main(
+        [
+            "--backend", "fake",
+            "--model-id", "fake",
+            "--run-id", "test-fold0-val-rebind",
+            "--manifest", str(manifest_json),
+            "--candidate-ids", str(cids_json),
+            "--prompt-file", str(REPO_ROOT / "script/five_label_eval/prompts/five_label_v2.txt"),
+            "--input-config", str(unpack_dir / "records.jsonl"),
+            "--frames-dir", str(unpack_dir / "frames"),
+            "--output", str(preds_jsonl),
+        ]
+    )
+    assert rc_infer == 0
+    pred_rows = [json.loads(line) for line in preds_jsonl.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(pred_rows) == 69
+    assert all("eval_subset_id" not in p for p in pred_rows)
+
+    # 5. Per-width-bucket score.main (mirroring colab_sft_eval.ipynb Cell 7) -> MUST SUCCEED!
+    w_le_200_cids = [r["candidate_id"] for r in unpacked_records if r["media"]["size_bucket"] == "w_le_200"]
+    assert w_le_200_cids
+    b_cids_path = tmp_path / "cids_w_le_200.json"
+    b_cids_path.write_text(json.dumps(w_le_200_cids) + "\n", encoding="utf-8")
+    b_manifest_path = tmp_path / "manifest_w_le_200.json"
+    assert build_manifest.main(
+        [
+            "--reviews", str(reviews_jsonl),
+            "--candidate-ids", str(b_cids_path),
+            "--manifest-version", "eval-dev-v1-fold0-val-w_le_200",
+            "--output", str(b_manifest_path),
+        ]
+    ) == 0
+    pred_by_cid = {p["candidate_id"]: json.dumps(p, ensure_ascii=False) for p in pred_rows}
+    b_preds_path = tmp_path / "preds_w_le_200.jsonl"
+    b_preds_path.write_text("\n".join(pred_by_cid[c] for c in w_le_200_cids) + "\n", encoding="utf-8")
+    b_score_dir = tmp_path / "score_w_le_200"
+    assert score.main(
+        [
+            "--manifest", str(b_manifest_path),
+            "--reviews", str(reviews_jsonl),
+            "--predictions", str(b_preds_path),
+            "--output", str(b_score_dir),
+        ]
+    ) == 0
+    assert (b_score_dir / "results.json").is_file()
+
+
+def test_pack_train_rebinds_eval_subset_id_and_rejects_sealed_eval_test_id(tmp_path: Path) -> None:
+    ctx = load_fold_isolation_context(0, repo_root=REPO_ROOT)
+    cids = _pick_representative_cids(ctx)
+    frames_dir = tmp_path / "train_frames"
+
+    # Train record carrying eval_subset_id="eval-dev-v1" (e.g. sliced from shared dev extraction) is rebound cleanly.
+    train_rec = _make_verified_record_and_pngs(frames_dir, ctx=ctx, cid=cids["train"], num_frames=16)
+    train_rec["eval_subset_id"] = "eval-dev-v1"
+    jsonl_ok = _write_records_jsonl(tmp_path / "train_with_dev_sid.jsonl", [train_rec])
+    tar_ok = tmp_path / "train_rebound.tar.gz"
+    pm = pack_colab_frames(
+        fold=0, frames_manifest=jsonl_ok, frames_dir=frames_dir, output_tar_gz=tar_ok, pack_kind="train", num_frames=16
+    )
+    assert pm["source_eval_subset_provenance"]["rebound_whole_subset_identity"] is True
+    assert pm["source_eval_subset_provenance"]["derived_from_eval_subset_ids"] == ["eval-dev-v1"]
+    unpacked = unpack_colab_pack(tar_ok, tmp_path / "unpacked_train_rebound", expected_pack_kind="train", expected_fold=0)
+    urows = [json.loads(l) for l in Path(unpacked["records_jsonl"]).read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert "eval_subset_id" not in urows[0]
+    assert urows[0]["derived_from_eval_subset_id"] == "eval-dev-v1"
+    assert urows[0]["input_id"] == train_rec["input_id"]
+
+    # Record carrying sealed eval_subset_id="eval-test-v1" is unconditionally refused even on a clean candidate ID!
+    spoof_rec = _make_verified_record_and_pngs(frames_dir, ctx=ctx, cid=cids["train"], num_frames=16)
+    spoof_rec["eval_subset_id"] = "eval-test-v1"
+    jsonl_bad = _write_records_jsonl(tmp_path / "train_with_test_sid.jsonl", [spoof_rec])
+    with pytest.raises(InputError, match="eval-test-v1"):
+        pack_colab_frames(
+            fold=0, frames_manifest=jsonl_bad, frames_dir=frames_dir,
+            output_tar_gz=tmp_path / "train_bad_sid.tar.gz", pack_kind="train", num_frames=16,
+        )
+    assert not (tmp_path / "train_bad_sid.tar.gz").exists()
