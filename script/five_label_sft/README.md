@@ -118,7 +118,8 @@ CUDA_VISIBLE_DEVICES="" /home/liuyang/miniconda3/envs/vlm-sft/bin/python -m scri
   --frames-dir /path/to/fold0_train_16f \
   --output /tmp/colab_fold0_train_16f.tar.gz
 
-# 可选：打包 Fold 0 验证集 L3 PNG（严格限定 eval-dev-v1 ∩ fold_0_val，绝不触碰 eval-test-v1）
+# 可选：打包 Fold 0 验证集 L3 PNG（严格限定 eval-dev-v1 ∩ fold_0_val，绝不触碰 eval-test-v1；
+# 若源 records_8f.jsonl 包含全部 210 条 eval-dev-v1，请附带 --candidate-ids 指定 fold_0_val 子集 JSON 数组）
 .venv/bin/python -m script.five_label_sft.colab.pack_colab_frames \
   --fold 0 --pack-kind eval-dev-val --num-frames 8 \
   --frames-manifest /path/to/eval_dev_8f/records_8f.jsonl \

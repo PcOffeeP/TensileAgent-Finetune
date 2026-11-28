@@ -567,6 +567,13 @@ def _seal_adapter_provenance_after_verified_run(
     return provenance
 
 
+def _resolve_or_input_error(fn: Callable[[str | None], str], value: str | None) -> str:
+    try:
+        return fn(value)
+    except ValueError as exc:
+        raise InputError(str(exc)) from exc
+
+
 def _resolve_verified_train_llamafactory_cli(
     commands: dict[str, Any],
     *,
@@ -578,15 +585,15 @@ def _resolve_verified_train_llamafactory_cli(
     commands.json ``runtime_binaries.llamafactory_cli`` -> ``VLM_SFT_LLAMAFACTORY_CLI``.
     """
     if explicit_cli is not None:
-        return resolve_llamafactory_cli(explicit_cli)
+        return _resolve_or_input_error(resolve_llamafactory_cli, explicit_cli)
     env_val = os.environ.get(ENV_SFT_LLAMAFACTORY_CLI)
     if env_val is not None and env_val.strip():
-        return resolve_llamafactory_cli(None)
+        return _resolve_or_input_error(resolve_llamafactory_cli, None)
     runtime_bins = commands.get("runtime_binaries")
     if isinstance(runtime_bins, dict):
         pinned_cli = runtime_bins.get("llamafactory_cli")
         if isinstance(pinned_cli, str) and pinned_cli.strip():
-            return resolve_llamafactory_cli(pinned_cli)
+            return _resolve_or_input_error(resolve_llamafactory_cli, pinned_cli)
     return VLM_SFT_LLAMAFACTORY_CLI
 
 
@@ -595,7 +602,7 @@ def _default_llamafactory_train_runner(
     *,
     llamafactory_cli: str | None = None,
 ) -> int:
-    resolved_cli = resolve_llamafactory_cli(llamafactory_cli)
+    resolved_cli = _resolve_or_input_error(resolve_llamafactory_cli, llamafactory_cli)
     env = os.environ.copy()
     env["PYTORCH_CUDA_ALLOC_CONF"] = CUDA_ALLOC_CONF
     proc = subprocess.run([resolved_cli, "train", str(yaml_path)], env=env, check=False)
@@ -719,13 +726,6 @@ def verify_serve_launch(
         raise InputError(f"{weights_path}: sha256 mismatch against provenance")
 
     return prov
-
-
-def _resolve_or_input_error(fn: Callable[[str | None], str], value: str | None) -> str:
-    try:
-        return fn(value)
-    except ValueError as exc:
-        raise InputError(str(exc)) from exc
 
 
 def build_qlora_config(

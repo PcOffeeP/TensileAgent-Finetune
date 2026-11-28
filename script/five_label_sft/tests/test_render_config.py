@@ -931,3 +931,21 @@ def test_run_verified_training_honors_resolved_llamafactory_cli_precedence(
     assert rc == 0
     assert launched_cmds[-1][0] == "/colab/from_cli_flag/llamafactory-cli"
     assert (tmp_path / "adapter_c" / ADAPTER_PROVENANCE_FILENAME).is_file()
+
+    # Case D: Invalid llamafactory_cli string raises InputError consistently for Python callers too.
+    yaml_d = tmp_path / "run_d.yaml"
+    render_config_bundle(
+        fold=0,
+        modality="video",
+        num_frames=16,
+        dataset_dir=str(bundle_dir),
+        dataset_name=ds_name,
+        train_output_dir=str(tmp_path / "adapter_d"),
+        output_yaml=yaml_d,
+    )
+    with pytest.raises(InputError, match="control characters"):
+        run_verified_training(
+            Path(f"{yaml_d}.commands.json"),
+            expected_yaml_path=yaml_d,
+            llamafactory_cli="/bad/cli\nwhoami",
+        )

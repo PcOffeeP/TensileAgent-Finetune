@@ -408,9 +408,8 @@ def test_colab_notebooks_valid_nbformat_v4_syntax_and_dec008_pins() -> None:
     ):
         assert required_pin in train_text, f"colab_sft_train.ipynb missing required DEC-008 item: {required_pin!r}"
 
-    eval_text = "\n".join(
-        "".join(c["source"]) for c in json.loads(eval_nb_path.read_text(encoding="utf-8"))["cells"]
-    )
+    eval_nb = json.loads(eval_nb_path.read_text(encoding="utf-8"))
+    eval_text = "\n".join("".join(c["source"]) for c in eval_nb["cells"])
     for required_eval_item in (
         "--enable-lora",
         "eval-dev-v1",
@@ -421,5 +420,11 @@ def test_colab_notebooks_valid_nbformat_v4_syntax_and_dec008_pins() -> None:
         "sft_adapter_provenance.json",
         "five_label_v2.txt",
         "PURE_SYSTEM_PATH",
+        "WIDTH_BUCKETS",
+        "size_bucket",
+        "per_width_bucket_summary.json",
+        'MODALITY != "images" or NUM_FRAMES != 8',
     ):
         assert required_eval_item in eval_text, f"colab_sft_eval.ipynb missing required item: {required_eval_item!r}"
+    # Guard against unreachable video serving flags while infer.py enforces 8f images.
+    assert "--media-io-kwargs" not in eval_text
