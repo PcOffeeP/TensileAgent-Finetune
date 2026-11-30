@@ -408,21 +408,19 @@ def test_frozen_v1_verification_survives_appended_b3_reviews(tmp_path: Path) -> 
     assert len(baseline_ids) >= 210
 
     # Pick a clean unreviewed dev candidate (preferring video_0001_pre_01 while unreviewed).
-    if "video_0001_pre_01" not in baseline_ids:
-        b3_cand = app.candidates["video_0001_pre_01"]
-    else:
-        b3_cand = next(
-            (
-                cand
-                for cid, cand in sorted(app.candidates.items())
-                if cand["scope"] == "development"
-                and not app.dec007_exclusion_for(cand["source_id"])
-                and cid not in baseline_ids
-            ),
-            app.candidates["video_0001_pre_01"],
-        )
+    ordered_dev_candidates = [
+        cand
+        for cid, cand in sorted(app.candidates.items())
+        if cand["scope"] == "development" and not app.dec007_exclusion_for(cand)
+    ]
+    unreviewed_dev = [cand for cand in ordered_dev_candidates if cand["candidate_id"] not in baseline_ids]
+    b3_cand = next(
+        (cand for cand in unreviewed_dev if cand["candidate_id"] == "video_0001_pre_01"),
+        unreviewed_dev[0] if unreviewed_dev else app.candidates["video_0001_pre_01"],
+    )
     target_cid = b3_cand["candidate_id"]
     was_new_b3 = target_cid not in baseline_ids
+    simulated_created_at = "2099-01-01T00:00:00+00:00"
 
     reviews_obj = json.loads((REPO_ROOT / "data/subvideo-review/reviews.json").read_text(encoding="utf-8"))
     # Append a ReviewApp.matches-valid B3 confirmed review after v1 freeze cutoff.
@@ -435,7 +433,7 @@ def test_frozen_v1_verification_survives_appended_b3_reviews(tmp_path: Path) -> 
         "manifest_sha256": app.manifest_sha256,
         "review_id": "simulated-b3-rev-1",
         "review_status": "confirmed",
-        "created_at": "2099-01-01T00:00:00+00:00",
+        "created_at": simulated_created_at,
         "labels": {"断裂状态": "未断裂"},
     }
     assert ReviewApp.matches(b3_row, b3_cand)
@@ -465,6 +463,7 @@ def test_frozen_v1_verification_survives_appended_b3_reviews(tmp_path: Path) -> 
     expected_unbounded = len(baseline_ids) + (1 if was_new_b3 else 0)
     assert dev_unbounded["summary"]["candidate_count"] == expected_unbounded
     assert target_cid in dev_unbounded["candidate_ids"]
+    assert dev_unbounded["inputs"]["reviews_cutoff_created_at"] == simulated_created_at
 
 
 def test_empty_custom_exclusions_file_cannot_bypass_official_dec007(tmp_path: Path) -> None:
