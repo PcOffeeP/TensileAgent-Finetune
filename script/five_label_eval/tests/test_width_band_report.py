@@ -161,6 +161,9 @@ def test_real_archived_qwen_runa_vs_runb_reproduces_width_band_breakdown_and_dec
     assert comp["candidate_label"] == "run_a"
     c_bands = comp["source_types"]["real"]["bands"]
     assert all(c_bands[b]["paired_exact"] is True for b in width_band_report.WIDTH_BANDS)
+    assert all(c_bands[b]["clip_identity_aligned"] is True for b in width_band_report.WIDTH_BANDS)
+    assert all(c_bands[b]["clip_identity_mismatch"] == 0 for b in width_band_report.WIDTH_BANDS)
+    assert all(c_bands[b]["clip_identity_mismatch_candidates"] == [] for b in width_band_report.WIDTH_BANDS)
     assert round(c_bands["w_le_200"]["fields"]["断裂状态"]["accuracy"]["delta_pp"], 2) == 38.39
     assert round(c_bands["w_200_400"]["fields"]["断裂状态"]["accuracy"]["delta_pp"], 2) == 50.00
     assert round(c_bands["w_gt_400"]["fields"]["断裂状态"]["accuracy"]["delta_pp"], 2) == 50.00
@@ -409,3 +412,119 @@ def test_cli_outputs_fail_closed_guards_and_unpaired_rejection(tmp_path):
         require_paired=True,
     )
     assert len(ok_payload["comparisons"]) == 1
+
+
+def test_clip_identity_mismatch_rejected_when_strict_and_flagged_when_non_strict(tmp_path):
+    """Regression test for PRRT_kwDOV_Kcts694Rqa: changed or missing clip identity must break pairing."""
+    legal_raw = json.dumps(LEGAL, ensure_ascii=False)
+    base_dir, sub_manifest = _make_synthetic_results_and_manifest(
+        tmp_path,
+        [
+            ("c1", "s1", "real", 500, "success", legal_raw),
+            ("c2", "s2", "real", 520, "success", legal_raw),
+            ("c3", "s3", "real", 540, "success", legal_raw),
+        ],
+        run_id="clip-base",
+    )
+    base_results = json.loads((base_dir / "results.json").read_text(encoding="utf-8"))
+
+    # 1. Regenerated clip bytes (changed clip_sha256 on c2) with identical candidate_id & truth
+    alt_sha_dir = tmp_path / "clip-alt-sha"
+    alt_sha_dir.mkdir()
+    alt_sha_results = json.loads(json.dumps(base_results))
+    alt_sha_results["samples"][1]["sample"]["clip_sha256"] = "f" * 64
+    (alt_sha_dir / "results.json").write_text(
+        json.dumps(alt_sha_results, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(InputError, match=r"clip identity.*c2"):
+        width_band_report.build_width_band_report(
+            [f"base={base_dir}", f"alt={alt_sha_dir}"],
+            subvideo_manifest_path=sub_manifest,
+            compare_pairs=["base:alt"],
+            require_paired=True,
+        )
+
+    non_strict = width_band_report.build_width_band_report(
+        [f"base={base_dir}", f"alt={alt_sha_dir}"],
+        subvideo_manifest_path=sub_manifest,
+        compare_pairs=["base:alt"],
+        require_paired=False,
+    )
+    gt_delta = non_strict["comparisons"][0]["source_types"]["real"]["bands"]["w_gt_400"]
+    assert gt_delta["paired_exact"] is False
+    assert gt_delta["clip_identity_aligned"] is False
+    assert gt_delta["clip_identity_mismatch"] == 1
+    assert gt_delta["clip_identity_mismatch_candidates"] == ["c2"]
+    assert gt_delta["truth_aligned"] is False
+    assert gt_delta["shared_candidates"] == 2
+    md = width_band_report.render_markdown(non_strict)
+    assert "| `w_gt_400` | 宽 ≥ 400 | 否 | 2 |" in md
+    assert "c2" in md
+
+    # 2. Missing clip_sha256 in BOTH runs must still fail closed (None == None is NOT verified pairing)
+    missing_a_dir = tmp_path / "clip-missing-a"
+    missing_b_dir = tmp_path / "clip-missing-b"
+    missing_a_dir.mkdir()
+    missing_b_dir.mkdir()
+    missing_results = json.loads(json.dumps(base_results))
+    del missing_results["samples"][0]["sample"]["clip_sha256"]
+    for d in (missing_a_dir, missing_b_dir):
+        (d / "results.json").write_text(
+            json.dumps(missing_results, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    with pytest.raises(InputError, match=r"clip identity.*c1"):
+        width_band_report.build_width_band_report(
+            [f"ma={missing_a_dir}", f"mb={missing_b_dir}"],
+            subvideo_manifest_path=sub_manifest,
+            compare_pairs=["ma:mb"],
+            require_paired=True,
+        )
+
+    missing_non_strict = width_band_report.build_width_band_report(
+        [f"ma={missing_a_dir}", f"mb={missing_b_dir}"],
+        subvideo_manifest_path=sub_manifest,
+        compare_pairs=["ma:mb"],
+        require_paired=False,
+    )
+    m_gt = missing_non_strict["comparisons"][0]["source_types"]["real"]["bands"]["w_gt_400"]
+    assert m_gt["paired_exact"] is False
+    assert m_gt["clip_identity_aligned"] is False
+    assert m_gt["clip_identity_mismatch"] == 1
+    assert m_gt["clip_identity_mismatch_candidates"] == ["c1"]
+
+    # 3. Changed manifest_sha256 or source_id also fails closed under --require-paired
+    alt_manifest_dir = tmp_path / "clip-alt-manifest"
+    alt_manifest_dir.mkdir()
+    alt_manifest_results = json.loads(json.dumps(base_results))
+    alt_manifest_results["samples"][2]["sample"]["manifest_sha256"] = "e" * 64
+    (alt_manifest_dir / "results.json").write_text(
+        json.dumps(alt_manifest_results, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(InputError, match=r"clip identity.*c3"):
+        width_band_report.build_width_band_report(
+            [f"base={base_dir}", f"altm={alt_manifest_dir}"],
+            subvideo_manifest_path=sub_manifest,
+            compare_pairs=["base:altm"],
+            require_paired=True,
+        )
+
+    alt_source_dir = tmp_path / "clip-alt-source"
+    alt_source_dir.mkdir()
+    alt_source_results = json.loads(json.dumps(base_results))
+    alt_source_results["samples"][0]["sample"]["source_id"] = "s999"
+    (alt_source_dir / "results.json").write_text(
+        json.dumps(alt_source_results, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(InputError, match=r"clip identity.*c1"):
+        width_band_report.build_width_band_report(
+            [f"base={base_dir}", f"alts={alt_source_dir}"],
+            subvideo_manifest_path=sub_manifest,
+            compare_pairs=["base:alts"],
+            require_paired=True,
+        )

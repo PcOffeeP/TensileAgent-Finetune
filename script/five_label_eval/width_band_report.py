@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -34,7 +35,41 @@ SMALL_SAMPLE_MIN_SOURCES = 3
 SMALL_SAMPLE_REASON = "来源数 < 3 或片段数为 0，按 eval-subset.md §3 只报计数与个案、不报比例"
 SUPPORTED_BASES = ("full_clip", "actual_input")
 SOURCE_TYPES = ("real", "virtual")
+CLIP_IDENTITY_FIELDS = ("clip_sha256", "source_id", "manifest_sha256")
+_SHA256_RE = re.compile(r"[a-f0-9]{64}")
 DEFAULT_SUBVIDEO_MANIFEST = Path(__file__).resolve().parents[2] / "data/sub_video/manifest.json"
+
+
+def _is_valid_sha256(value: Any) -> bool:
+    return isinstance(value, str) and bool(_SHA256_RE.fullmatch(value))
+
+
+def _is_valid_nonempty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _extract_clip_identity(sample: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "clip_sha256": sample.get("clip_sha256"),
+        "source_id": sample.get("source_id"),
+        "manifest_sha256": sample.get("manifest_sha256"),
+    }
+
+
+def _is_valid_clip_identity(identity: Any) -> bool:
+    if not isinstance(identity, dict):
+        return False
+    return (
+        _is_valid_sha256(identity.get("clip_sha256"))
+        and _is_valid_nonempty_str(identity.get("source_id"))
+        and _is_valid_sha256(identity.get("manifest_sha256"))
+    )
+
+
+def _clip_identities_match(base_identity: Any, cand_identity: Any) -> bool:
+    if not (_is_valid_clip_identity(base_identity) and _is_valid_clip_identity(cand_identity)):
+        return False
+    return all(base_identity[key] == cand_identity[key] for key in CLIP_IDENTITY_FIELDS)
 
 
 def _sha256_file(path: Path) -> str:
@@ -314,14 +349,33 @@ def summarize_run_by_width_band(
                     }
                 fields_out[field] = field_entry
 
+            sorted_band_rows = sorted(band_rows, key=lambda item: item["sample"]["candidate_id"])
+            clip_identities = {
+                r["sample"]["candidate_id"]: _extract_clip_identity(r["sample"])
+                for r in sorted_band_rows
+            }
+            if all(_is_valid_clip_identity(ident) for ident in clip_identities.values()):
+                clip_identity_rows = [
+                    {"candidate_id": cid, **ident}
+                    for cid, ident in clip_identities.items()
+                ]
+                clip_identity_digest: str | None = hashlib.sha256(
+                    json.dumps(clip_identity_rows, ensure_ascii=False, sort_keys=True).encode("utf-8")
+                ).hexdigest()
+            else:
+                clip_identity_digest = None
+
             truth_fingerprint_rows = [
                 {
                     "candidate_id": r["sample"]["candidate_id"],
+                    "clip_sha256": r["sample"].get("clip_sha256"),
+                    "source_id": r["sample"].get("source_id"),
+                    "manifest_sha256": r["sample"].get("manifest_sha256"),
                     "review_id": r["sample"].get("review_id"),
                     "review_status": r.get(review_status_key),
                     "truth": r.get(truth_key),
                 }
-                for r in sorted(band_rows, key=lambda item: item["sample"]["candidate_id"])
+                for r in sorted_band_rows
             ]
             truth_digest = hashlib.sha256(
                 json.dumps(truth_fingerprint_rows, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -334,8 +388,14 @@ def summarize_run_by_width_band(
                 "clips": agg["clips"],
                 "ratio_reportable": not small_sample_guard,
                 "small_sample_guard": small_sample_guard,
+                "clip_identity_sha256": clip_identity_digest,
+                "clip_identities": clip_identities,
                 "truth_sha256": truth_digest,
-                "source_ids": sorted({r["sample"]["source_id"] for r in band_rows}),
+                "source_ids": sorted({
+                    r["sample"]["source_id"]
+                    for r in band_rows
+                    if _is_valid_nonempty_str(r["sample"].get("source_id"))
+                }),
                 "candidate_ids": sorted(r["sample"]["candidate_id"] for r in band_rows),
                 "request_status_counts": {
                     "success": req_counts.get("success", 0),
@@ -418,12 +478,42 @@ def compare_runs_by_width_band(
             c_band = cand_bands[band]
             b_cids = set(b_band["candidate_ids"])
             c_cids = set(c_band["candidate_ids"])
-            paired_exact = b_cids == c_cids
+            candidate_ids_exact = b_cids == c_cids
+            shared_cids = sorted(b_cids & c_cids)
+            b_identities = b_band.get("clip_identities") if isinstance(b_band.get("clip_identities"), dict) else {}
+            c_identities = c_band.get("clip_identities") if isinstance(c_band.get("clip_identities"), dict) else {}
+            mismatched_cids = [
+                cid
+                for cid in shared_cids
+                if not _clip_identities_match(b_identities.get(cid), c_identities.get(cid))
+            ]
+            b_clip_digest = b_band.get("clip_identity_sha256")
+            c_clip_digest = c_band.get("clip_identity_sha256")
+            clip_identity_aligned = (
+                candidate_ids_exact
+                and not mismatched_cids
+                and _is_valid_sha256(b_clip_digest)
+                and b_clip_digest == c_clip_digest
+            )
+            paired_exact = candidate_ids_exact and clip_identity_aligned
             truth_aligned = paired_exact and (b_band["truth_sha256"] == c_band["truth_sha256"])
-            if require_paired and not paired_exact:
+            if require_paired and not candidate_ids_exact:
                 raise InputError(
                     f"comparison {cand_label!r} vs {base_label!r} ({st}/{band}) is not strictly paired: "
                     f"base_only={len(b_cids - c_cids)}, candidate_only={len(c_cids - b_cids)}"
+                )
+            if require_paired and not clip_identity_aligned:
+                preview = ", ".join(mismatched_cids[:5])
+                if len(mismatched_cids) > 5:
+                    preview += f", ... (+{len(mismatched_cids) - 5} more)"
+                detail = (
+                    f"mismatched/missing clip identity for {len(mismatched_cids)} candidate(s): {preview}"
+                    if mismatched_cids
+                    else "clip_identity_sha256 mismatch or missing"
+                )
+                raise InputError(
+                    f"comparison {cand_label!r} vs {base_label!r} ({st}/{band}) is not strictly paired: "
+                    f"{detail} (clip_sha256/source_id/manifest_sha256 must match across runs)"
                 )
             if require_paired and not truth_aligned:
                 raise InputError(
@@ -445,8 +535,11 @@ def compare_runs_by_width_band(
                 "band": band,
                 "width_range": WIDTH_BAND_RANGES[band],
                 "paired_exact": paired_exact,
+                "clip_identity_aligned": clip_identity_aligned,
+                "clip_identity_mismatch": len(mismatched_cids),
+                "clip_identity_mismatch_candidates": mismatched_cids,
                 "truth_aligned": truth_aligned,
-                "shared_candidates": len(b_cids & c_cids),
+                "shared_candidates": len(shared_cids) - len(mismatched_cids),
                 "base_clips": b_band["clips"],
                 "candidate_clips": c_band["clips"],
                 "base_sources": b_band["sources"],
@@ -609,6 +702,7 @@ def render_markdown(payload: dict[str, Any]) -> str:
                     "| 档位 | 宽度区间 | 严格配对 | 共享片段数 | 格式严格合法 Δ | 五类全对 Δ |",
                     "| --- | --- | --- | ---: | ---: | ---: |",
                 ])
+                mismatch_notes: list[str] = []
                 for band in WIDTH_BANDS:
                     bd = bands[band]
                     lines.append(
@@ -616,7 +710,19 @@ def render_markdown(payload: dict[str, Any]) -> str:
                         f"{bd['shared_candidates']} | {_fmt_delta_pp(bd['strict_format_valid'])} | "
                         f"{_fmt_delta_pp(bd['all_five_correct_supplement'])} |"
                     )
+                    if bd.get("clip_identity_mismatch", 0) > 0:
+                        cands = bd.get("clip_identity_mismatch_candidates") or []
+                        preview = ", ".join(cands[:5])
+                        if len(cands) > 5:
+                            preview += f", ... (+{len(cands) - 5} more)"
+                        mismatch_notes.append(
+                            f"- `{band}` 存在 {bd['clip_identity_mismatch']} 条片段身份不一致或缺失"
+                            f"（`clip_sha256` / `source_id` / `manifest_sha256`）：{preview}"
+                        )
                 lines.append("")
+                if mismatch_notes:
+                    lines.extend(mismatch_notes)
+                    lines.append("")
                 lines.extend([
                     f"### 全 11 叶字段分档增量（`{st}`）",
                     "",
@@ -788,7 +894,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--require-paired",
         action="store_true",
-        help="Fail closed if compared runs do not contain the exact same candidate_ids in each width band",
+        help=(
+            "Fail closed if compared runs do not match on source_types, candidate_ids, "
+            "clip identity (clip_sha256/source_id/manifest_sha256), and ground-truth snapshot in each width band"
+        ),
     )
     parser.add_argument("--json-out", help="Write machine-readable JSON report to this path")
     parser.add_argument("--md-out", help="Write Markdown report to this path")
