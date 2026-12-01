@@ -119,7 +119,15 @@ CUDA_VISIBLE_DEVICES="" /home/liuyang/miniconda3/envs/vlm-sft/bin/python -m scri
   --output /tmp/colab_fold0_train_16f.tar.gz
 
 # 可选：打包 Fold 0 验证集 L3 PNG（严格限定 eval-dev-v1 ∩ fold_0_val，绝不触碰 eval-test-v1；
-# 若源 records_8f.jsonl 包含全部 210 条 eval-dev-v1，请附带 --candidate-ids 指定 fold_0_val 子集 JSON 数组）
+# 若源 records_*.jsonl 包含全部 210 条 eval-dev-v1，请附带 --candidate-ids 指定 fold_0_val 子集 JSON 数组）
+# 默认 16 帧（直接匹配 colab_sft_eval.ipynb 默认配置 MODALITY="video", NUM_FRAMES=16）：
+.venv/bin/python -m script.five_label_sft.colab.pack_colab_frames \
+  --fold 0 --pack-kind eval-dev-val --num-frames 16 \
+  --frames-manifest /path/to/eval_dev_16f/records_16f.jsonl \
+  --frames-dir /path/to/eval_dev_16f \
+  --output /tmp/colab_fold0_eval_dev_val_16f.tar.gz
+
+# 若评测 8 帧通道，请打包 8 帧并在 colab_sft_eval.ipynb Cell 1 将 NUM_FRAMES 改为 8（MODALITY="images" 或 "video"）：
 .venv/bin/python -m script.five_label_sft.colab.pack_colab_frames \
   --fold 0 --pack-kind eval-dev-val --num-frames 8 \
   --frames-manifest /path/to/eval_dev_8f/records_8f.jsonl \
@@ -130,4 +138,4 @@ CUDA_VISIBLE_DEVICES="" /home/liuyang/miniconda3/envs/vlm-sft/bin/python -m scri
 上传 `.tar.gz` 到 Google Drive 后：
 
 1. **训练 Notebook**：[`script/five_label_sft/colab/colab_sft_train.ipynb`](colab/colab_sft_train.ipynb) — 在独立 Colab A100 运行时安装 `DEC-008 §2` 锁定 `vlm-sft` 软件栈与 `LlamaFactory` 锁定提交（`4447137e`），解包并校验 SHA-256，运行 `build_dataset.py`、`render_config.py`（支持 `SMOKE_MAX_STEPS=2` 与 `DISABLE_SHUFFLING=True` 做 2-step 对齐冒烟，或 `SMOKE_MAX_STEPS=None` 做完整轮次）、纯 CPU `verify_runtime_input.py` 与 `--run-verified-train`，最后将 `adapter_model.safetensors`、`adapter_config.json`、`sft_adapter_provenance.json` 与日志同步回 Google Drive。
-2. **评测 Notebook**：[`script/five_label_sft/colab/colab_sft_eval.ipynb`](colab/colab_sft_eval.ipynb) — **独立 Colab 运行时**运行 `vLLM --enable-lora`（不与 `vlm-sft` 环境混装），从 Google Drive 加载并核验 Adapter `sft_adapter_provenance.json`，严格只在 `eval-dev-v1 ∩ fold_{k}_val`（每折 29 个干净验证源）运行 `script.five_label_eval.infer` + `script.five_label_eval.score`，绝不触碰 `eval-test-v1.json`。
+2. **评测 Notebook**：[`script/five_label_sft/colab/colab_sft_eval.ipynb`](colab/colab_sft_eval.ipynb) — **独立 Colab 运行时**运行 `vLLM --enable-lora`（不与 `vlm-sft` 环境混装），默认评测 `video/16f`（亦支持在 Cell 1 将 `MODALITY`/`NUM_FRAMES` 切至 `images/8f` 或 `video/8f`，自动按 `get_channel_preset(MODALITY, NUM_FRAMES)` 装配 `--max-model-len`、`--limit-mm-per-prompt`、`--media-io-kwargs` 与 `--mm-processor-kwargs`），从 Google Drive 加载并核验 Adapter `sft_adapter_provenance.json`，严格只在 `eval-dev-v1 ∩ fold_{k}_val`（每折 29 个干净验证源）运行 `script.five_label_eval.infer --modality <MODALITY> --num-frames <NUM_FRAMES>` + 按三画幅档独立执行 `script.five_label_eval.score`，同时在运行根目录归档不含跨档 `groups` 的逐样本 `results.json`、`run_meta.json`、`predictions.jsonl.meta.json` 与 `width_band_report.{json,md}`（可直接运行 `.venv/bin/python -m script.five_label_eval.width_band_report --run base=<RUN_A_DIR> --run cand=<RUN_B_DIR> --compare base:cand --require-paired` 生成严格配对的三档对比增量），绝不触碰 `eval-test-v1.json`。

@@ -20,11 +20,17 @@ from typing import Any
 from . import paths
 from .exclusions import DevExclusions, load_candidate_selection, load_dev_exclusions, verify_frozen_subset_samples
 from .backends import (
+    INPUT_MODALITY_IMAGES,
+    INPUT_MODALITY_VIDEO,
     InferenceBackend,
     InferenceRequest,
     MODALITY_TEXT_ONLY,
+    SUPPORTED_INPUT_MODALITIES,
+    modality_for_channel,
     modality_for_no_image,
     normalize_result,
+    payload_format_for_channel,
+    validate_modality_and_num_frames,
 )
 from .backends.fake_backend import CATEGORY_ORDER, LEGAL, NON_ANSWERS, FakeBackend, fake_raw_output
 from .backends.transformers_backend import SUPPORTED_MODEL_FAMILIES, TransformersBackend
@@ -118,7 +124,7 @@ def _validate_record_against_manifest(record: Any, samples: dict[str, dict]) -> 
     return cid
 
 
-def _record_sampling_policy(record: dict) -> dict[str, Any]:
+def _record_sampling_policy(record: dict, *, num_frames: int = DEFAULT_CLIPS_PER_RECORD) -> dict[str, Any]:
     cid = record.get("candidate_id", "<unknown>")
     sampling = record.get("sampling")
     if isinstance(sampling, dict):
@@ -136,7 +142,7 @@ def _record_sampling_policy(record: dict) -> dict[str, Any]:
             else None
         )
         if not isinstance(c2m, dict):
-            raise InputError(f"{cid}: missing sampling metadata; re-extract with 8-frame frames.py")
+            raise InputError(f"{cid}: missing sampling metadata; re-extract with {num_frames}-frame frames.py")
         policy = {
             "sampling_rule": c2m.get("sampling_rule"),
             "target_frame_count": c2m.get("target_frame_count"),
@@ -145,34 +151,48 @@ def _record_sampling_policy(record: dict) -> dict[str, Any]:
         }
     expected = {
         "sampling_rule": SAMPLING_RULE,
-        "target_frame_count": DEFAULT_CLIPS_PER_RECORD,
+        "target_frame_count": num_frames,
         "short_clip_policy": SHORT_CLIP_POLICY,
         "resize": DEFAULT_RESIZE,
     }
     if policy != expected:
         raise InputError(
-            f"{cid}: sampling policy {policy!r} != required 8-frame contract {expected!r}; "
-            "re-extract records with frames.py default 8-frame settings"
+            f"{cid}: sampling policy {policy!r} != required {num_frames}-frame contract {expected!r}; "
+            f"re-extract records with frames.py --clips-per-record {num_frames}"
         )
     return policy
 
 
-def _effective_input_id(record: dict, *, no_image: bool) -> str:
-    """Return canonical prediction input_id: paired record input_id for Run A, prefixed for Run B."""
+def _effective_input_id(
+    record: dict,
+    *,
+    no_image: bool,
+    modality: str = INPUT_MODALITY_IMAGES,
+    num_frames: int = DEFAULT_CLIPS_PER_RECORD,
+) -> str:
+    """Return canonical prediction input_id distinguishing Run B, video channels, and default images."""
     base_id = record["input_id"]
-    return f"no_image:{base_id}" if no_image else base_id
+    if no_image:
+        return f"no_image:{base_id}"
+    if modality == INPUT_MODALITY_VIDEO:
+        return f"video:{num_frames}f:{base_id}"
+    return base_id
 
 
-def _validate_record_frame_metadata(record: dict) -> list[dict]:
-    """Validate ordered 8-frame record metadata without reading PNG bytes from disk."""
+def _validate_record_frame_metadata(
+    record: dict,
+    *,
+    num_frames: int = DEFAULT_CLIPS_PER_RECORD,
+) -> list[dict]:
+    """Validate ordered K-frame record metadata without reading PNG bytes from disk."""
     cid = record["candidate_id"]
     _validate_safe_component(cid, "candidate_id")
     raw_frames = record.get("frames")
-    if not isinstance(raw_frames, list) or len(raw_frames) != DEFAULT_CLIPS_PER_RECORD:
+    if not isinstance(raw_frames, list) or len(raw_frames) != num_frames:
         got = len(raw_frames) if isinstance(raw_frames, list) else type(raw_frames).__name__
         raise InputError(
-            f"{cid}: real inference requires exactly {DEFAULT_CLIPS_PER_RECORD} frames "
-            f"(got {got}); re-extract records with frames.py default 8-frame settings"
+            f"{cid}: real inference requires exactly {num_frames} frames "
+            f"(got {got}); re-extract records with frames.py --clips-per-record {num_frames}"
         )
     ordered = sorted(
         raw_frames,
@@ -218,10 +238,13 @@ def _validate_record_frame_metadata(record: dict) -> list[dict]:
 
 
 def _resolve_record_frames(
-    record: dict, frames_dir: Path
+    record: dict,
+    frames_dir: Path,
+    *,
+    num_frames: int = DEFAULT_CLIPS_PER_RECORD,
 ) -> tuple[tuple[Path, ...], tuple[float, ...], tuple[bytes, ...]]:
     cid = record["candidate_id"]
-    ordered = _validate_record_frame_metadata(record)
+    ordered = _validate_record_frame_metadata(record, num_frames=num_frames)
     root_dir = frames_dir.resolve()
     raw_clip_dir = frames_dir / cid
     if raw_clip_dir.is_symlink():
@@ -308,10 +331,13 @@ def plan_predictions(
     exclusions: DevExclusions | None = None,
     enforce_exclusions: bool = True,
     eval_subset_id: str | None = None,
+    modality: str = INPUT_MODALITY_IMAGES,
+    num_frames: int = DEFAULT_CLIPS_PER_RECORD,
 ) -> list[dict]:
     """Deterministic fake prediction planner (kept pure & backward compatible)."""
     require_text({"run_id": run_id}, "run_id", "run")
     require_text({"prompt_id": prompt_id}, "prompt_id", "run")
+    modality, num_frames = validate_modality_and_num_frames(modality, num_frames)
     samples = _validate_manifest_samples(manifest, exclusions=exclusions, enforce_exclusions=enforce_exclusions)
     effective_subset_id = _resolve_and_verify_frozen_subset(
         records, samples, manifest, eval_subset_id=eval_subset_id
@@ -326,7 +352,7 @@ def plan_predictions(
             "run_id": run_id,
             "model_id": model_id,
             "prompt_id": prompt_id,
-            "input_id": record["input_id"],
+            "input_id": _effective_input_id(record, no_image=False, modality=modality, num_frames=num_frames),
             "request_id": f"{run_id}/{cid}",
             "raw_output": fake_raw_output(category),
             "status": category if category in NON_ANSWERS else "success",
@@ -371,12 +397,16 @@ def _validate_decode_config(decode_config: dict[str, Any] | None) -> None:
         raise InputError(f"decode_config must be strictly JSON-serializable without NaN/Infinity: {exc}") from exc
 
 
-def _extract_sampling_policy(records: list[dict]) -> dict[str, Any] | None:
+def _extract_sampling_policy(
+    records: list[dict],
+    *,
+    num_frames: int = DEFAULT_CLIPS_PER_RECORD,
+) -> dict[str, Any] | None:
     if not records:
         return None
-    first_policy = _record_sampling_policy(records[0])
+    first_policy = _record_sampling_policy(records[0], num_frames=num_frames)
     for rec in records[1:]:
-        _record_sampling_policy(rec)
+        _record_sampling_policy(rec, num_frames=num_frames)
     return first_policy
 
 
@@ -399,6 +429,8 @@ def run_inference(
     enforce_exclusions: bool = True,
     eval_subset_id: str | None = None,
     no_image: bool = False,
+    modality: str = INPUT_MODALITY_IMAGES,
+    num_frames: int = DEFAULT_CLIPS_PER_RECORD,
 ) -> tuple[list[dict], dict[str, Any]]:
     """Validate all inputs up-front, reserve outputs exclusively, run backend, and stream predictions."""
     require_text({"run_id": run_id}, "run_id", "run")
@@ -406,8 +438,25 @@ def run_inference(
     require_text({"model_id": model_id}, "model_id", "run")
     if not isinstance(no_image, bool):
         raise InputError(f"no_image must be a boolean, got {no_image!r}")
+    modality, num_frames = validate_modality_and_num_frames(modality, num_frames)
     if not no_image and getattr(backend, "no_image", False):
         raise InputError("backend has no_image=True but run_inference was called with no_image=False")
+    if not no_image:
+        if getattr(backend, "backend_name", None) == "transformers" and modality == INPUT_MODALITY_VIDEO:
+            raise InputError(
+                "transformers backend does not support modality='video'; "
+                "use --backend http for video evaluation (or --modality images)"
+            )
+        backend_input_mod = getattr(backend, "input_modality", None)
+        if backend_input_mod is not None and backend_input_mod != modality:
+            raise InputError(
+                f"backend has input_modality={backend_input_mod!r} but run_inference was called with modality={modality!r}"
+            )
+        backend_num_frames = getattr(backend, "num_frames", None)
+        if backend_num_frames is not None and backend_num_frames != num_frames:
+            raise InputError(
+                f"backend has num_frames={backend_num_frames!r} but run_inference was called with num_frames={num_frames!r}"
+            )
     if not no_image and frames_dir is None:
         raise InputError("frames_dir is required when no_image=False")
     if backend.backend_name != "fake" and model_id.strip() == "fake":
@@ -436,13 +485,13 @@ def run_inference(
         if verify_record_lineage:
             if failures := verify_lineage(record):
                 raise InputError(f"{cid}: lineage check failed before inference: {' | '.join(failures)}")
-        policy = _record_sampling_policy(record)
+        policy = _record_sampling_policy(record, num_frames=num_frames)
         if batch_sampling_policy is None:
             batch_sampling_policy = policy
         if no_image:
-            # Strictly pair Run B against the validated 8-frame record metadata and input_id
+            # Strictly pair Run B against the validated K-frame record metadata and input_id
             # without reading PNG pixels from disk.
-            _validate_record_frame_metadata(record)
+            _validate_record_frame_metadata(record, num_frames=num_frames)
             expected_input_id = compute_record_input_id(record)
             if record.get("input_id") != expected_input_id:
                 raise InputError(
@@ -452,7 +501,9 @@ def run_inference(
             prepared.append((cid, record, (), ()))
         else:
             assert frames_dir is not None
-            frame_paths, frame_pts, frame_bytes = _resolve_record_frames(record, frames_dir)
+            frame_paths, frame_pts, frame_bytes = _resolve_record_frames(
+                record, frames_dir, num_frames=num_frames
+            )
             actual_frame_shas = [hashlib.sha256(raw).hexdigest() for raw in frame_bytes]
             expected_input_id = compute_record_input_id(record, frame_sha256s=actual_frame_shas)
             if record.get("input_id") != expected_input_id:
@@ -461,7 +512,7 @@ def run_inference(
                     f"(expected {expected_input_id}, got {record.get('input_id')!r})"
                 )
             # Do not retain raw PNG bytes across the entire batch (prevents OOM on large sets);
-            # each candidate's 8 PNGs are re-read and digest-verified right before its infer_one().
+            # each candidate's K PNGs are re-read and digest-verified right before its infer_one().
             prepared.append((cid, record, frame_paths, frame_pts))
 
     predictions: list[dict] = []
@@ -489,6 +540,8 @@ def run_inference(
         if no_image and isinstance(backend_identity, dict):
             backend_identity["no_image"] = True
             backend_identity["modality"] = MODALITY_TEXT_ONLY
+            if "payload_format" in backend_identity:
+                backend_identity["payload_format"] = payload_format_for_channel(modality, no_image=True)
             if "max_pixels" in backend_identity:
                 backend_identity["max_pixels"] = None
             if "max_pixels_scope" in backend_identity:
@@ -499,13 +552,21 @@ def run_inference(
                 backend_identity["temporal_ids_grid_seconds"] = None
             if "max_slice_nums" in backend_identity:
                 backend_identity["max_slice_nums"] = None
+        resolved_payload_format = (
+            backend_identity["payload_format"]
+            if isinstance(backend_identity, dict) and "payload_format" in backend_identity
+            else payload_format_for_channel(modality, no_image=no_image)
+        )
         meta: dict[str, Any] = {
             "run_id": run_id,
             "model_id": model_id,
             "prompt_id": prompt_id,
             "run_status": run_status,
             "no_image": no_image,
-            "modality": modality_for_no_image(no_image),
+            "modality": modality_for_channel(modality, no_image=no_image),
+            "input_modality": modality,
+            "num_frames": num_frames,
+            "payload_format": resolved_payload_format,
             "decode_config": _effective_decode_config(backend_identity),
             "sampling_policy": batch_sampling_policy,
             "backend_identity": backend_identity,
@@ -590,7 +651,9 @@ def run_inference(
                 frame_bytes: tuple[bytes, ...] = ()
             else:
                 assert frames_dir is not None
-                frame_paths, frame_pts, frame_bytes = _resolve_record_frames(record, frames_dir)
+                frame_paths, frame_pts, frame_bytes = _resolve_record_frames(
+                    record, frames_dir, num_frames=num_frames
+                )
             req = InferenceRequest(
                 candidate_id=cid,
                 record=record,
@@ -601,15 +664,19 @@ def run_inference(
                 decode_config=dict(raw_decode),
                 frame_bytes=frame_bytes,
                 no_image=no_image,
+                modality=modality,
             )
             result = normalize_result(backend.infer_one(req))
+            effective_input_id = _effective_input_id(
+                record, no_image=no_image, modality=modality, num_frames=num_frames
+            )
             row = {
                 "candidate_id": cid,
                 "clip_sha256": record["clip_sha256"],
                 "run_id": run_id,
                 "model_id": model_id,
                 "prompt_id": prompt_id,
-                "input_id": _effective_input_id(record, no_image=no_image),
+                "input_id": effective_input_id,
                 "request_id": f"{run_id}/{cid}",
                 "raw_output": result.raw_output,
                 "status": result.status,
@@ -631,7 +698,7 @@ def run_inference(
                 "reasoning_content": result.reasoning_content,
                 "extra_meta": result.extra_meta,
             }
-            if no_image:
+            if effective_input_id != record["input_id"]:
                 req_meta["paired_record_input_id"] = record["input_id"]
             request_metas.append(req_meta)
             run_meta = _checkpoint_meta("running")
@@ -664,6 +731,21 @@ def main(argv=None) -> int:
     parser.add_argument("--meta-output", help="Optional run metadata JSON path (defaults to <output>.meta.json for real backends or --no-image)")
     parser.add_argument("--backend", default="fake", choices=("fake", "http", "transformers"))
     parser.add_argument(
+        "--modality",
+        default=INPUT_MODALITY_IMAGES,
+        choices=SUPPORTED_INPUT_MODALITIES,
+        help=(
+            "Visual input channel: 'images' (default, K sequential image_url PNG blocks) or "
+            "'video' (single vLLM video_url comma-separated lossless PNG sequence)"
+        ),
+    )
+    parser.add_argument(
+        "--num-frames",
+        type=int,
+        default=DEFAULT_CLIPS_PER_RECORD,
+        help="Expected L3 pre-extracted frame count per clip (supported: 8, 16; default: 8)",
+    )
+    parser.add_argument(
         "--no-image",
         action="store_true",
         help="Run B pure-text prior control: keep full paired validation, send zero images to the model",
@@ -694,6 +776,7 @@ def main(argv=None) -> int:
     parser.add_argument("--allow-excluded", action="store_true", help="Disable DEC-007 exclusion guard (forensic use only)")
     args = parser.parse_args(argv)
     try:
+        input_modality, num_frames = validate_modality_and_num_frames(args.modality, args.num_frames)
         profiles = paths.load_profile(args.profile) if args.profile else None
         if not args.input_config and profiles is None:
             raise InputError("provide --input-config or --profile")
@@ -792,6 +875,8 @@ def main(argv=None) -> int:
                         enforce_exclusions=not args.allow_excluded,
                         eval_subset_id=effective_subset_id,
                         no_image=True,
+                        modality=input_modality,
+                        num_frames=num_frames,
                     )
                 finally:
                     fake_backend.close()
@@ -809,6 +894,8 @@ def main(argv=None) -> int:
                 exclusions=exclusions,
                 enforce_exclusions=not args.allow_excluded,
                 eval_subset_id=effective_subset_id,
+                modality=input_modality,
+                num_frames=num_frames,
             )
             out_path = Path(args.output)
             meta_stream = None
@@ -827,7 +914,10 @@ def main(argv=None) -> int:
                         "prompt_id": prompt_identity,
                         "run_status": "completed",
                         "no_image": False,
-                        "modality": modality_for_no_image(False),
+                        "modality": modality_for_channel(input_modality, no_image=False),
+                        "input_modality": input_modality,
+                        "num_frames": num_frames,
+                        "payload_format": payload_format_for_channel(input_modality, no_image=False),
                         "decode_config": decode_config,
                         "sampling_policy": None,
                         "backend_identity": fake_backend.run_identity(),
@@ -873,7 +963,7 @@ def main(argv=None) -> int:
 
         frames_dir = Path(args.frames_dir) if args.frames_dir else input_config.parent
         meta_output = Path(args.meta_output) if args.meta_output else Path(f"{args.output}.meta.json")
-        sampling_policy = _extract_sampling_policy(records)
+        sampling_policy = _extract_sampling_policy(records, num_frames=num_frames)
 
         backend: InferenceBackend
         if args.backend == "http":
@@ -896,8 +986,15 @@ def main(argv=None) -> int:
                 max_pixels=args.max_pixels,
                 sampling_policy=sampling_policy,
                 no_image=args.no_image,
+                modality=input_modality,
+                num_frames=num_frames,
             )
         else:
+            if input_modality == INPUT_MODALITY_VIDEO and not args.no_image:
+                raise InputError(
+                    "--modality video is supported with --backend http (or --backend fake / --no-image); "
+                    "local --backend transformers currently supports --modality images only"
+                )
             if not args.model_path:
                 raise InputError("--model-path is required for --backend transformers")
             trusted_sha = read_json(args.trusted_sha256_file) if args.trusted_sha256_file else None
@@ -935,10 +1032,17 @@ def main(argv=None) -> int:
                 enforce_exclusions=not args.allow_excluded,
                 eval_subset_id=effective_subset_id,
                 no_image=args.no_image,
+                modality=input_modality,
+                num_frames=num_frames,
             )
         finally:
             backend.close()
-        modality_suffix = f"; modality={MODALITY_TEXT_ONLY}" if args.no_image else ""
+        if args.no_image:
+            modality_suffix = f"; modality={MODALITY_TEXT_ONLY}"
+        elif input_modality == INPUT_MODALITY_VIDEO or num_frames != DEFAULT_CLIPS_PER_RECORD:
+            modality_suffix = f"; modality={modality_for_channel(input_modality)}; num_frames={num_frames}"
+        else:
+            modality_suffix = ""
         print(
             f"Wrote {len(predictions)} predictions to {args.output}; backend={args.backend}; "
             f"prompt_id={prompt_identity}; meta={meta_output}{modality_suffix}"

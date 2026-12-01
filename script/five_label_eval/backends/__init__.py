@@ -6,14 +6,72 @@ from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit, urlunsplit
 
+from ..errors import InputError
+
 VALID_BACKEND_STATUSES = ("success", "request_failed", "timeout")
 MODALITY_VISION_TEXT = "vision_text"
+MODALITY_VIDEO_TEXT = "video_text"
 MODALITY_TEXT_ONLY = "text_only"
+
+INPUT_MODALITY_IMAGES = "images"
+INPUT_MODALITY_VIDEO = "video"
+SUPPORTED_INPUT_MODALITIES = (INPUT_MODALITY_IMAGES, INPUT_MODALITY_VIDEO)
+SUPPORTED_INFER_NUM_FRAMES = (8, 16)
+
+PAYLOAD_FORMAT_IMAGES_DATA_URL = "openai_image_url_png_list"
+PAYLOAD_FORMAT_VIDEO_DATA_URL = "vllm_video_url_jpeg_seq_png_bytes"
+PAYLOAD_FORMAT_TEXT_ONLY = "openai_text_only"
+
+
+def validate_modality_and_num_frames(modality: str, num_frames: int) -> tuple[str, int]:
+    """Validate requested input modality and L3 frame count fail-closed."""
+    if not isinstance(modality, str) or modality not in SUPPORTED_INPUT_MODALITIES:
+        raise InputError(
+            f"unsupported modality {modality!r}; supported: {list(SUPPORTED_INPUT_MODALITIES)}"
+        )
+    if isinstance(num_frames, bool) or not isinstance(num_frames, int) or num_frames <= 0:
+        raise InputError(f"num_frames must be a positive integer, got {num_frames!r}")
+    if modality == INPUT_MODALITY_VIDEO and num_frames % 2 != 0:
+        raise InputError(
+            f"video modality requires an even num_frames (temporal_patch_size=2); got {num_frames!r}"
+        )
+    if num_frames not in SUPPORTED_INFER_NUM_FRAMES:
+        raise InputError(
+            f"unsupported num_frames {num_frames!r} for modality {modality!r}; "
+            f"supported: {list(SUPPORTED_INFER_NUM_FRAMES)}"
+        )
+    return modality, num_frames
 
 
 def modality_for_no_image(no_image: bool) -> str:
     """Return canonical modality string for Run A (vision_text) vs Run B (text_only)."""
     return MODALITY_TEXT_ONLY if no_image else MODALITY_VISION_TEXT
+
+
+def modality_for_channel(input_modality: str, *, no_image: bool = False) -> str:
+    """Return canonical run-level modality string distinguishing images, video, and text_only."""
+    if no_image:
+        return MODALITY_TEXT_ONLY
+    if input_modality == INPUT_MODALITY_VIDEO:
+        return MODALITY_VIDEO_TEXT
+    if input_modality == INPUT_MODALITY_IMAGES:
+        return MODALITY_VISION_TEXT
+    raise InputError(
+        f"unsupported modality {input_modality!r}; supported: {list(SUPPORTED_INPUT_MODALITIES)}"
+    )
+
+
+def payload_format_for_channel(input_modality: str, *, no_image: bool = False) -> str:
+    """Return canonical wire payload format identifier for OpenAI-compatible HTTP requests."""
+    if no_image:
+        return PAYLOAD_FORMAT_TEXT_ONLY
+    if input_modality == INPUT_MODALITY_VIDEO:
+        return PAYLOAD_FORMAT_VIDEO_DATA_URL
+    if input_modality == INPUT_MODALITY_IMAGES:
+        return PAYLOAD_FORMAT_IMAGES_DATA_URL
+    raise InputError(
+        f"unsupported modality {input_modality!r}; supported: {list(SUPPORTED_INPUT_MODALITIES)}"
+    )
 
 
 @dataclass(frozen=True)
@@ -29,6 +87,7 @@ class InferenceRequest:
     decode_config: dict[str, Any] = field(default_factory=dict)
     frame_bytes: tuple[bytes, ...] | None = None
     no_image: bool = False
+    modality: str | None = None
 
 
 @dataclass(frozen=True)
