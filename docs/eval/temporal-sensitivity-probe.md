@@ -1,0 +1,74 @@
+# 时序敏感度诊断工具（Temporal Sensitivity Probe）
+
+**失效条件：** `five-label-input-record/3` 帧记录结构或采样帧数集合（8 / 16 帧）改变；`docs/eval/eval-subset.md` 画幅三档边界（`w_le_200` / `w_200_400` / `w_gt_400`）或最小来源数阈值（3）改变；`eval-test-v1` 封存终测集清单或 `DEC-007` 排除集口径改变；五类标签词表或 `script/five_label_eval/score.py` 评分结构改变。以上任一发生时，本工具与本文档须同步复核。
+
+## 1. 定位与防污染边界
+
+[`script/five_label_eval/temporal_probe.py`](../../script/five_label_eval/temporal_probe.py) 用于诊断基座或微调 VLM 是否真正利用了跨帧时序演化（如 `未断裂 → 发生断裂 → 已断裂`、伸长、颈缩），还是只依赖单帧静态外观捷径。
+
+- **源 L3 帧严格只读**：只读取已落盘的 `manifest.json`、`records.jsonl`（支持 **8 帧与 16 帧**）和 `frames_dir` PNG，在内存中重排或重复帧序列，永不改写磁盘上的原始 PNG。
+- **输入安全守卫**：沿用 `infer.py` 的符号链接/路径逃逸拦截、PNG 魔数校验、逐帧 SHA-256 核验、`verify_lineage()` 与 `compute_record_input_id()` 一致性校验，以及 `DEC-007` 排除守卫（`load_dev_exclusions()`）。
+- **封存终测集硬拒绝（Fail-Closed）**：在 `plan`、`run`、`compare` 三个子命令中无条件拒绝 `eval-test-v1`（无论通过子集 ID、`split="test_B1"`、314 条候选 ID、21 个来源 ID 还是来源前缀传入），不提供绕过开关。
+- **预测身份防混用**：所有探针预测强制使用独立前缀 `input_id = temporal_probe:<mode>:<seed_or_none>:<base_input_id>`，并在同名 `.meta.json` 中记录 `probe_mode`、`probe_seed`、`source_num_frames`、`num_frames` 及每条样本的 `frame_permutation`，确保绝不会与正式 Run A / Run B 产物混淆。
+
+## 2. 支持的 7 种确定性扰动模式
+
+| 模式 | 帧索引序列（基于 0..K-1） | 送入帧数 | 诊断目标 |
+| --- | --- | --- | --- |
+| `original` | `[0, 1, ..., K-1]` | `K` | 探针基线（与原序一致，但带 `temporal_probe:original:none:` 前缀） |
+| `reverse` | `[K-1, ..., 1, 0]` | `K` | 检验时序方向敏感性（时间倒放是否翻转 `发生断裂`） |
+| `shuffle` | 确定性有种子错排（derangement，无不动点，且对 `K >= 3` 保证 `!= original` 且 `!= reverse`） | `K` | 检验顺序破坏下的稳健性与时序依赖 |
+| `repeat_first` | `[0] * K` | `K` | 仅保留首帧的静态重复坍缩探针 |
+| `repeat_mid` | `[K // 2] * K` | `K` | 仅保留中帧的静态重复坍缩探针 |
+| `repeat_last` | `[K - 1] * K` | `K` | 仅保留末帧的静态重复坍缩探针 |
+| `single_mid` | `[K // 2]` | `1` | 显式标注 `num_frames=1` 的单帧静态探针 |
+
+## 3. 子命令用法
+
+### 3.1 `plan`（零后端干跑，检查扰动计划与帧排列）
+
+```bash
+.venv/bin/python -m script.five_label_eval.temporal_probe plan \
+  --manifest <scoring_manifest.json> \
+  --input-config <records.jsonl> \
+  --mode all \
+  --probe-seed 42 \
+  --verify-frames \
+  --output <probe_plan.json>
+```
+
+### 3.2 `run`（复用 `FakeBackend` 或 `HttpBackend` 执行探针推理）
+
+```bash
+.venv/bin/python -m script.five_label_eval.temporal_probe run \
+  --manifest <scoring_manifest.json> \
+  --input-config <records.jsonl> \
+  --frames-dir <frames_dir> \
+  --mode reverse \
+  --run-id probe-qwen3-reverse-01 \
+  --model-id qwen3-vl-8b \
+  --prompt-file <prompt.txt> \
+  --backend http \
+  --endpoint http://127.0.0.1:8000 \
+  --output <preds_reverse.jsonl>
+```
+
+输出文件均为独占写入（`open("x")`），绝不覆盖已有产物，并原子更新 `<output>.meta.json`。
+
+### 3.3 `compare`（严格按画幅三档分档对比）
+
+支持直接读取已评分的 `results.json`（`--baseline-results` + `--perturbed-results`），或直接从 `predictions.jsonl` + `--manifest` + `--reviews` 调用官方 `script.five_label_eval.score` 计分后对比：
+
+```bash
+.venv/bin/python -m script.five_label_eval.temporal_probe compare \
+  --baseline-results <score_original/results.json> \
+  --perturbed-results <score_reverse/results.json> <score_repeat_first/results.json> <score_single_mid/results.json> \
+  --records <records.jsonl> \
+  --output <compare_out_dir>
+```
+
+输出 `<compare_out_dir>/comparison.json` 与 `<compare_out_dir>/report.md`，严格按 `(source_type, w_le_200 | w_200_400 | w_gt_400)` 独立报告（不跨档合并准确率、无法判断率或翻转率；某档来源数 `< 3` 时仅报计数与个案）：
+
+- 11 个叶字段逐项的准确率变化（`perturbed - original`）、`无法判断` 率变化与预测翻转率（`flip_rate`）；
+- 真值 `断裂状态 = 发生断裂` 片段的定向翻转明细（`发生断裂 → 未断裂 / 已断裂 / 无法判断 / 非法输出`）；
+- 静态重复/单帧下的全档坍缩率与动态现象（`伸长`、`颈缩`、`开裂`）由 `是` 坍缩为 `否` / `无法判断` 的统计。
