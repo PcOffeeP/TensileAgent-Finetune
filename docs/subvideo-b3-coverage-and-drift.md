@@ -8,11 +8,11 @@
 
 [`script/subvideo_review/b3_coverage.py`](../script/subvideo_review/b3_coverage.py) 是面向 B3 人工审核推进阶段的**严格只读**分析与队列辅助 CLI，承接 [`docs/TODO.md`](TODO.md) §6 的分层覆盖监控、`pre` 片段分层审核排期与「建立防漂移抽检记录」需求。
 
-- **严格只读 `data/`**：不写任何锁文件、不改写 `reviews.json` / `manifest.json` / 划分文件 / `docs/label.md`。输出守卫默认拒绝：
+- **严格只读 `data/`**：单次字节读取计算摘要与解析（防并发替换导致摘要与统计错位），不写任何锁文件、不改写 `reviews.json` / `manifest.json` / 划分文件 / `docs/label.md`。输出守卫默认拒绝：
   - 写入项目 `data/` 目录（含相对/绝对路径解析）；
-  - 任何符号链接目标或符号链接祖先目录；
-  - 覆盖任一已读取输入文件（即使传入 `--overwrite` 也拒绝）；
-  - 未传 `--overwrite` 时覆盖已存在文件。
+  - 含 `..` 路径回溯分量、符号链接目标或符号链接祖先目录；
+  - 覆盖任一已读取输入文件或与其共享 inode 的硬链接（即使传入 `--overwrite` 也拒绝）；
+  - 未传 `--overwrite` 时覆盖已存在文件（启用 `--overwrite` 时在已验证目录内经原子临时文件 `os.replace` 替换，不原地 `O_TRUNC` 截断）。
 - **权威身份复用**：直接复用 [`script/subvideo_review/server.py`](../script/subvideo_review/server.py) 的 `ReviewApp` 与 `ReviewApp.matches()`（联合核验 `revision_sha256`、`review_subject_sha256`、`manifest_sha256`、`clip_sha256`、`source_id`、`source_type`、`split_identity_sha256`、`label_rules_sha256`），明确分列 `confirmed` / `unreviewed` / `draft` / `question` / `returned`，将历史批次或身份不符的修订单列隔离、绝不计入有效进度。
 - **DEC-007 零双计**：通过 [`script/five_label_eval/exclusions.py`](../script/five_label_eval/exclusions.py) 的 `load_dev_exclusions()` 加载 `data/splits/dev-exclusions.json`，严格将排除源（`video_0006`、`video_0079` 及其 20 条衍生子视频）与干净开发集分离统计，确保 `clean_dev + dec007_excluded_dev + sealed_test == all_manifest_active`。
 - **封存测试集隔离**：加载 `data/splits/three-fold/*.json` 与 `data/eval-subsets/eval-test-v1.json`，确保固定封存测试集（`test` / `eval-test-v1`）绝不混入开发覆盖率统计或 `recommend-pre` 训练队列推荐。
@@ -52,7 +52,7 @@
 
 1. **最大化干净来源覆盖**：优先从「已确认 + 已分配 `pre` 最少」的来源轮转抽取；
 2. **均衡画幅三档**：在同梯队来源中优先补齐当前 `pre` 计数最低的画幅档（`w_le_200` / `w_200_400` / `w_gt_400`）；
-3. **同源时间跨度分散**：同源按时间序（`start_frame` / `start_time` / `pre_01..pre_N`）均匀覆盖首/中/尾，若该源已有已确认 `pre`，按最大最小距离远离已确认片段，避免扎堆相邻滑窗；
+3. **同源时间跨度分散**：同源按 `(start_frame, end_frame, start_time, end_time, sequence)` 排序，基于窗口时间区间重叠与中点距离 `(1 - IoU) + |mid_a - mid_b| / span`（无时间戳时回退到归一化序位差）做最大最小分散挑选，优先覆盖非重叠且远离已确认片段的时间窗口；
 4. **按来源聚簇输出**：最终队列按 `source_id` 分组、同源按时间序排列，贴合审核 UI 连续看片流程。
 
 ```bash
@@ -72,8 +72,8 @@
 承接 [`docs/TODO.md`](TODO.md) §6「建立防漂移抽检记录」：
 
 - **`drift-sample`**：从当前 `confirmed` 片段按 `role × width_band` 分层并最大化来源多样性确定性抽取复核样本（默认 `--scope dev_clean`、`--count 24`、`--seed 20261201`、`--blind`）。所有 scope 严禁包含 DEC-007 排除源；`test` 默认排除，仅在显式指定 `--scope all_confirmed` 时纳入。默认 `--blind` 模式在 `drift_sample.json` 与 `drift_sample.md` 中**完全隐藏原始基线标签**，仅记录 `baseline_review_id` 与 `baseline_revision_sha256` 以防锚定。
-- **`drift-diff`**：将抽检基线（来自 `--baseline-reviews`、当前 `reviews.json` 精确 `baseline_review_id` 回查，或 `--no-blind` 内嵌快照）与复核结果 `--rereview-json` 逐字段比对。`--rereview-json` 同时兼容：
-  1. 完整 `reviews.json`（`schema == tensile-subvideo-human-review/2`）：严格通过 `ReviewApp.matches` 仅采信**晚于 `baseline_review_id` 的最新已确认修订**（未重审或仅保存草稿的样本记入 `missing_rereview_ids`，绝不拿基线和自己比出假 100%）；
+- **`drift-diff`**：先强制核验抽检样本的 `review_subject_sha256`、`clip_sha256`、`source_id`、`source_type` 与当前清单/规则一致，再将抽检基线（来自 `--baseline-reviews`、单次读取的 `reviews.json` 精确 `baseline_review_id` 回查，或 `--no-blind` 内嵌快照）与复核结果 `--rereview-json` 逐字段比对。严守 `docs/eval/eval-subset.md` §3：**总览仅报计数、不跨画幅档合并计算一致率**；一致率仅在来源数 `≥ 3` 的单个画幅档内给出，来源数 `< 3` 或片段数为 `0` 时 JSON 置 `null`、Markdown 不出现百分比。`--rereview-json` 同时兼容：
+  1. 完整 `reviews.json`（`schema == tensile-subvideo-human-review/2`）：严格通过 `ReviewApp.matches` 在**晚于 `baseline_review_id` 的同身份修订**中取最新一条 `confirmed` 修订（后续保存的 `draft` 不会掩盖已完成的复核确认；若基线之后从未再次 `confirmed`，则记入 `missing_rereview_ids`，绝不拿基线和自己比出假 100%）；
   2. 轻量复核 JSON（`[{"candidate_id": ..., "labels": {...}}]` 或 `{candidate_id: labels}`，同样执行 11 项完整合法性校验）。
 
 ```bash

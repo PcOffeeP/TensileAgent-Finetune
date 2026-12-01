@@ -8,10 +8,12 @@ import copy
 import datetime as dt
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest import mock
 import uuid
 
 from script.five_label_eval.errors import InputError
@@ -608,10 +610,17 @@ class B3CoverageTests(unittest.TestCase):
         self.assertEqual(diff_store["mismatches"][0]["baseline_value"], "脆性断裂")
         self.assertEqual(diff_store["mismatches"][0]["rereview_value"], "半脆半韧断裂")
 
-        # Overall (4 sources >= 3) & w_le_200 (3 sources >= 3) compute ratios.
-        self.assertFalse(diff_store["overall"]["ratio_suppressed"])
-        self.assertAlmostEqual(diff_store["overall"]["all_11_exact_match_rate"], 0.75)
+        # Overall MUST NEVER pool ratios across width bands (eval-subset.md §3 counts-only)!
+        self.assertTrue(diff_store["overall"]["ratio_suppressed"])
+        self.assertEqual(diff_store["overall"]["suppression_kind"], "cross_band_pooling_forbidden")
+        self.assertIsNone(diff_store["overall"]["all_11_exact_match_rate"])
+        self.assertEqual(diff_store["overall"]["all_11_exact_match_count"], 3)
+        for field in FIELDS:
+            self.assertIsNone(diff_store["overall"]["per_field"][field]["agreement_rate"])
+
+        # Qualified single width band w_le_200 (3 sources >= 3) reports exact ratios.
         self.assertFalse(diff_store["by_width_band"]["w_le_200"]["ratio_suppressed"])
+        self.assertAlmostEqual(diff_store["by_width_band"]["w_le_200"]["all_11_exact_match_rate"], round(2 / 3, 6))
         self.assertAlmostEqual(diff_store["by_width_band"]["w_le_200"]["per_field"]["断裂模式"]["agreement_rate"], round(2 / 3, 6))
 
         # w_200_400 (1 source < 3) & w_gt_400 (0 clips) MUST suppress ratios to None in JSON!
@@ -623,10 +632,15 @@ class B3CoverageTests(unittest.TestCase):
                 self.assertIsNone(band["per_field"][field]["agreement_rate"])
                 self.assertTrue(band["per_field"][field]["ratio_suppressed"])
 
-        # Markdown MUST NOT show any '%' in suppressed width-band sections!
+        # Markdown MUST NOT show any '%' in overall or suppressed width-band sections,
+        # while showing '%' in the qualified w_le_200 band!
         md = cov.render_drift_diff_markdown(diff_store)
+        sec_overall = md.split("## 2. 分画幅档一致率")[0]
+        sec_lo = md.split("### `w_le_200`")[1].split("### `w_200_400`")[0]
         sec_md = md.split("### `w_200_400`")[1].split("### `w_gt_400`")[0]
         sec_hi = md.split("### `w_gt_400`")[1].split("## 3. 逐条分歧明细")[0]
+        self.assertNotIn("%", sec_overall)
+        self.assertIn("66.67%", sec_lo)
         self.assertNotIn("%", sec_md)
         self.assertNotIn("%", sec_hi)
         self.assertIn("不报比例", sec_md)
@@ -960,6 +974,282 @@ class B3CoverageTests(unittest.TestCase):
         self.assertEqual(f1_val["progress"]["clean"]["total_sources"], 3)
         f2_all = cov.build_coverage_report(ctx, fold=2, split="all")
         self.assertEqual(f2_all["progress"]["clean"]["total_sources"], 12)
+
+    def test_drift_diff_no_cross_band_pooling_with_one_source_per_band(self) -> None:
+        # Exactly 1 source in each of the 3 width bands (total 3 sources, but <3 in every band).
+        cids = ["s_tr_lo1_fracture_01", "s_tr_md1_fracture_01", "s_tr_hi1_fracture_01"]
+        for cid in cids:
+            self.ws.append_revision(cid, status="confirmed", labels=make_labels(**{"断裂状态": "发生断裂"}))
+
+        ctx = cov.load_snapshot(self.root)
+        sample_doc = cov.build_drift_sample(ctx, scope="fold_0_train", count=3, seed=20261201, blind=True)
+        sample_path = self.out_root / "one_per_band_sample.json"
+        sample_path.write_text(json.dumps(sample_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        rr_path = self.out_root / "one_per_band_rr.json"
+        rr_path.write_text(
+            json.dumps({cid: make_labels(**{"断裂状态": "发生断裂"}) for cid in cids}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        diff = cov.build_drift_diff(ctx, sample_path=sample_path, rereview_path=rr_path)
+        self.assertEqual(diff["coverage"]["compared_sources"], 3)
+        self.assertTrue(diff["overall"]["ratio_suppressed"])
+        self.assertIsNone(diff["overall"]["all_11_exact_match_rate"])
+        for field in FIELDS:
+            self.assertIsNone(diff["overall"]["per_field"][field]["agreement_rate"])
+        for wb in cov.WIDTH_BANDS:
+            self.assertEqual(diff["by_width_band"][wb]["compared_sources"], 1)
+            self.assertTrue(diff["by_width_band"][wb]["ratio_suppressed"])
+            self.assertIsNone(diff["by_width_band"][wb]["all_11_exact_match_rate"])
+        md = cov.render_drift_diff_markdown(diff)
+        self.assertNotIn("%", md)
+
+    def test_drift_diff_embedded_baseline_rejects_subject_and_clip_identity_drift(self) -> None:
+        for sid in ("s_tr_lo1", "s_tr_lo2", "s_tr_lo3"):
+            self.ws.append_revision(f"{sid}_fracture_01", status="confirmed", labels=make_labels(**{"断裂状态": "发生断裂"}))
+
+        ctx = cov.load_snapshot(self.root)
+        sample_unblind = cov.build_drift_sample(ctx, scope="fold_0_train", count=3, seed=20261201, blind=False)
+        sample_path = self.out_root / "embedded_ok.json"
+        sample_path.write_text(json.dumps(sample_unblind, ensure_ascii=False, indent=2), encoding="utf-8")
+        rr_path = self.out_root / "embedded_rr.json"
+        rr_path.write_text(
+            json.dumps(
+                {s["candidate_id"]: make_labels(**{"断裂状态": "发生断裂"}) for s in sample_unblind["samples"]},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        # Unchanged identity succeeds cleanly without --baseline-reviews.
+        diff_ok = cov.build_drift_diff(ctx, sample_path=sample_path, rereview_path=rr_path)
+        self.assertEqual(diff_ok["inputs"]["baseline_source"], "drift_sample_embedded")
+        self.assertEqual(diff_ok["mismatch_count"], 0)
+
+        # Mutating clip_sha256 in the embedded sample MUST be rejected fail-closed.
+        bad_clip = copy.deepcopy(sample_unblind)
+        bad_clip["samples"][0]["clip_sha256"] = "a" * 64
+        bad_clip_path = self.out_root / "embedded_bad_clip.json"
+        bad_clip_path.write_text(json.dumps(bad_clip, ensure_ascii=False), encoding="utf-8")
+        with self.assertRaisesRegex(InputError, "clip_sha256"):
+            cov.build_drift_diff(ctx, sample_path=bad_clip_path, rereview_path=rr_path)
+
+        # Modifying docs/label.md changes review_subject_sha256 -> old --no-blind sample MUST be rejected!
+        (self.root / "docs/label.md").write_text("# modified label rules v2\n", encoding="utf-8")
+        ctx_after_rule_change = cov.load_snapshot(self.root)
+        with self.assertRaisesRegex(InputError, "review_subject_sha256"):
+            cov.build_drift_diff(ctx_after_rule_change, sample_path=sample_path, rereview_path=rr_path)
+
+    def test_drift_diff_later_draft_does_not_mask_confirmed_rereview(self) -> None:
+        self.ws.append_revision(
+            "s_tr_lo1_fracture_01",
+            status="confirmed",
+            labels=make_labels(**{"断裂状态": "发生断裂", "断裂模式": "脆性断裂"}),
+        )
+        self.ws.append_revision(
+            "s_tr_lo2_fracture_01",
+            status="confirmed",
+            labels=make_labels(**{"断裂状态": "发生断裂", "断裂模式": "脆性断裂"}),
+        )
+
+        ctx = cov.load_snapshot(self.root)
+        baseline_backup = self.out_root / "base_draft_test.json"
+        baseline_backup.write_bytes((self.root / "data/subvideo-review/reviews.json").read_bytes())
+
+        sample_doc = cov.build_drift_sample(ctx, scope="fold_0_train", count=2, seed=20261201, blind=True)
+        sample_path = self.out_root / "sample_draft_test.json"
+        sample_path.write_text(json.dumps(sample_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        rr_store = self.out_root / "rr_draft_test.json"
+        # Candidate A: baseline_confirmed -> rereview_confirmed (with diff) -> subsequent draft
+        self.ws.append_revision(
+            "s_tr_lo1_fracture_01",
+            status="confirmed",
+            labels=make_labels(**{"断裂状态": "发生断裂", "断裂模式": "韧性断裂"}),
+            reason="drift confirmed",
+            target_path=rr_store,
+        )
+        self.ws.append_revision(
+            "s_tr_lo1_fracture_01",
+            status="draft",
+            labels={},
+            reason="later note draft",
+            target_path=rr_store,
+        )
+        # Candidate B: baseline_confirmed -> only draft (no confirmed rereview)
+        self.ws.append_revision(
+            "s_tr_lo2_fracture_01",
+            status="draft",
+            labels={},
+            target_path=rr_store,
+        )
+
+        diff = cov.build_drift_diff(
+            ctx,
+            sample_path=sample_path,
+            rereview_path=rr_store,
+            baseline_reviews_path=baseline_backup,
+        )
+        self.assertEqual(diff["coverage"]["compared_clips"], 1)
+        self.assertEqual(diff["coverage"]["missing_rereview_ids"], ["s_tr_lo2_fracture_01"])
+        self.assertEqual(diff["mismatch_count"], 1)
+        self.assertEqual(diff["mismatches"][0]["candidate_id"], "s_tr_lo1_fracture_01")
+        self.assertEqual(diff["mismatches"][0]["field"], "断裂模式")
+        self.assertEqual(diff["mismatches"][0]["rereview_value"], "韧性断裂")
+
+    def test_single_read_snapshot_consistency_across_atomic_replace(self) -> None:
+        # Version 1: only s_tr_lo1_fracture_01 confirmed.
+        self.ws.append_revision("s_tr_lo1_fracture_01", status="confirmed")
+        reviews_path = (self.root / "data/subvideo-review/reviews.json").resolve()
+        v1_bytes = reviews_path.read_bytes()
+        v1_sha = hashlib.sha256(v1_bytes).hexdigest()
+
+        # Prepare version 2 bytes (adding s_tr_lo2_fracture_01) in a separate temp file.
+        v2_file = self.out_root / "reviews_v2.json"
+        self.ws.append_revision("s_tr_lo2_fracture_01", status="confirmed", target_path=v2_file)
+        v2_bytes = v2_file.read_bytes()
+        # Restore disk to version 1 before calling load_snapshot.
+        reviews_path.write_bytes(v1_bytes)
+
+        read_count = 0
+        orig_read_bytes = Path.read_bytes
+
+        def hooked_read_bytes(p: Path) -> bytes:
+            nonlocal read_count
+            data = orig_read_bytes(p)
+            if p.resolve() == reviews_path:
+                read_count += 1
+                # Atomically swap reviews.json to version 2 right after the first read!
+                tmp_swap = reviews_path.with_suffix(".swap")
+                tmp_swap.write_bytes(v2_bytes)
+                os.replace(tmp_swap, reviews_path)
+            return data
+
+        with mock.patch.object(Path, "read_bytes", hooked_read_bytes):
+            ctx = cov.load_snapshot(self.root)
+
+        self.assertEqual(read_count, 1)
+        self.assertEqual(ctx.reviews_sha256, v1_sha)
+        self.assertEqual(ctx.total_revisions, 1)
+        self.assertEqual(ctx.records["s_tr_lo1_fracture_01"].review_status, "confirmed")
+        self.assertEqual(ctx.records["s_tr_lo2_fracture_01"].review_status, "unreviewed")
+
+        # Default baseline resolution in build_drift_diff reuses ctx.revisions without re-reading disk!
+        sample_doc = cov.build_drift_sample(ctx, scope="fold_0_train", count=1, seed=20261201, blind=True)
+        sample_path = self.out_root / "snap_sample.json"
+        sample_path.write_text(json.dumps(sample_doc, ensure_ascii=False), encoding="utf-8")
+        rr_path = self.out_root / "snap_rr.json"
+        rr_path.write_text(json.dumps({"s_tr_lo1_fracture_01": make_labels()}, ensure_ascii=False), encoding="utf-8")
+        diff = cov.build_drift_diff(ctx, sample_path=sample_path, rereview_path=rr_path)
+        self.assertEqual(diff["inputs"]["baseline_reviews_sha256"], v1_sha)
+        self.assertEqual(diff["coverage"]["compared_clips"], 1)
+
+    def test_output_guard_rejects_hardlink_and_symlink_dotdot_traversal(self) -> None:
+        self.ws.append_revision("s_tr_lo1_fracture_01", status="confirmed")
+        reviews_path = self.root / "data/subvideo-review/reviews.json"
+        orig_bytes = reviews_path.read_bytes()
+
+        # 1) Hard link to reviews.json placed outside data/ MUST be refused even with --overwrite!
+        hl_path = self.out_root / "hardlink_reviews.json"
+        os.link(reviews_path, hl_path)
+        rc_hl = cov.main(
+            [
+                "coverage",
+                "--project-root",
+                str(self.root),
+                "--output-json",
+                str(hl_path),
+                "--overwrite",
+            ]
+        )
+        self.assertEqual(rc_hl, 2)
+        self.assertEqual(reviews_path.read_bytes(), orig_bytes)
+
+        # 2) Symlink ancestor + '..' traversal escaping into data/ MUST be refused even with --overwrite!
+        sym_sub = self.out_root / "sym_to_review_dir"
+        sym_sub.symlink_to(self.root / "data/subvideo-review")
+        traversal_path = f"{sym_sub}/../subvideo-review/reviews.json"
+        rc_trav = cov.main(
+            [
+                "coverage",
+                "--project-root",
+                str(self.root),
+                "--output-json",
+                traversal_path,
+                "--overwrite",
+            ]
+        )
+        self.assertEqual(rc_trav, 2)
+        self.assertEqual(reviews_path.read_bytes(), orig_bytes)
+
+        # 3) Any '..' component in output path is refused fail-closed.
+        plain_dotdot = f"{self.out_root}/sub/../escaped.json"
+        rc_dd = cov.main(
+            [
+                "coverage",
+                "--project-root",
+                str(self.root),
+                "--output-json",
+                plain_dotdot,
+            ]
+        )
+        self.assertEqual(rc_dd, 2)
+        self.assertFalse((self.out_root / "escaped.json").exists())
+
+    def test_recommend_pre_same_start_varying_end_real_manifest_shape(self) -> None:
+        # Build a realistic source whose first 5 pre windows share start_time=0.0 with growing end_time
+        # (matching real manifest video_0001_pre_01..05) plus two distinct later windows.
+        windows = [
+            ("v_real_pre_01", 0.0, 2.0),
+            ("v_real_pre_02", 0.0, 3.0),
+            ("v_real_pre_03", 0.0, 5.0),
+            ("v_real_pre_04", 0.0, 10.0),
+            ("v_real_pre_05", 0.0, 20.0),
+            ("v_real_pre_06", 25.0, 35.0),
+            ("v_real_pre_07", 40.0, 42.0),
+        ]
+
+        def make_rec(cid: str, st: float, et: float, seq: int, status: str = "unreviewed") -> cov.CandidateRecord:
+            return cov.CandidateRecord(
+                candidate_id=cid,
+                source_id="v_real",
+                source_type="real",
+                scope="development",
+                folds={"0": "train", "1": "train", "2": "val"},
+                role="pre",
+                width=222,
+                height=296,
+                width_band="w_200_400",
+                clip_sha256="0" * 64,
+                manifest_sha256="1" * 64,
+                review_subject_sha256="2" * 64,
+                sequence=seq,
+                start_frame=int(st * 30),
+                end_frame=int(et * 30),
+                start_time=st,
+                end_time=et,
+                duration=et - st,
+                is_dec007_excluded=False,
+                is_test=False,
+                review_status=status,
+                latest_revision=None,
+                matched_revision_count=0,
+                isolated_revision_count=0,
+                flat_labels=None,
+            )
+
+        # Case A: 0 confirmed, k=3 -> picks earliest (0-2s), non-overlapping mid (25-35s), latest (40-42s).
+        recs_empty = [make_rec(cid, st, et, i + 1) for i, (cid, st, et) in enumerate(windows)]
+        picked_3 = [r.candidate_id for _, r in cov._select_temporally_spread(recs_empty, 3)]
+        self.assertEqual(picked_3, ["v_real_pre_01", "v_real_pre_06", "v_real_pre_07"])
+
+        # Case B: 0-2s already confirmed, k=2 -> prefers non-overlapping 25-35s & 40-42s over 0-3s/0-5s!
+        recs_conf = [
+            make_rec(cid, st, et, i + 1, status="confirmed" if i == 0 else "unreviewed")
+            for i, (cid, st, et) in enumerate(windows)
+        ]
+        picked_2 = [r.candidate_id for _, r in cov._select_temporally_spread(recs_conf, 2)]
+        self.assertEqual(picked_2, ["v_real_pre_06", "v_real_pre_07"])
 
 
 if __name__ == "__main__":

@@ -30,6 +30,7 @@ import os
 from pathlib import Path
 import random
 import re
+import secrets
 import stat
 import sys
 from typing import Any
@@ -43,7 +44,7 @@ from script.five_label_eval.exclusions import (
 from script.five_label_eval.frames import SIZE_BUCKET_SOURCE, size_bucket
 from script.five_label_eval.score import FIELDS, MULTIS, SINGLES, allowed, decode_file, flatten
 from script.subvideo_review.errors import ReviewError
-from script.subvideo_review.server import ReviewApp, STORE_SCHEMA
+from script.subvideo_review.server import ReviewApp, STORE_SCHEMA, canonical, digest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COVERAGE_SCHEMA = "subvideo-b3-coverage-report/1"
@@ -61,6 +62,7 @@ CANONICAL_ROLES = ("pre", "fracture", "post", "coverage", "no_fracture", "unclam
 REVIEW_STATUSES = ("confirmed", "unreviewed", "draft", "question", "returned")
 SMALL_SAMPLE_MIN_SOURCES = 3
 SMALL_SAMPLE_REASON = "来源数 < 3 或片段数为 0，按 eval-subset.md §3 只报计数与个案、不报比例"
+CROSS_BAND_POOLING_REASON = "按 eval-subset.md §3 禁止跨画幅档合并计算一致率；总览仅报计数，一致率仅在来源数 ≥ 3 的单个画幅档内报告"
 DEFAULT_SEED = 20261201
 DEFAULT_DRIFT_COUNT = 24
 _OS_ROOT_SYMLINKS = frozenset({"/var", "/tmp", "/etc"})
@@ -110,6 +112,7 @@ class SnapshotContext:
     total_revisions: int
     active_matching_revisions: int
     historical_or_mismatched_revisions: int
+    revisions: tuple[dict[str, Any], ...]
     records: dict[str, CandidateRecord]
     protected_inputs: frozenset[Path]
 
@@ -184,19 +187,71 @@ def _positive_int(value: int, name: str) -> int:
     return value
 
 
-def _check_no_symlink_components(path: Path) -> None:
-    """Refuse symlinks on the target path or any ancestor (allowing OS root links /var, /tmp, /etc)."""
-    abs_path = Path(os.path.abspath(str(path)))
-    for candidate in (abs_path, *abs_path.parents):
-        if str(candidate) in _OS_ROOT_SYMLINKS:
+def _parse_review_store_bytes(raw: bytes) -> tuple[list[dict[str, Any]], str]:
+    """Validate and parse a ``reviews.json`` byte snapshot with exact ``ReviewApp.read_store`` rules."""
+    sha = hashlib.sha256(raw).hexdigest()
+    try:
+        value = json.loads(raw.decode("utf-8"))
+        if not isinstance(value, dict) or value.get("schema") != STORE_SCHEMA or not isinstance(value.get("revisions"), list):
+            raise ValueError("schema mismatch")
+        revisions = value["revisions"]
+        ids: set[str] = set()
+        for row in revisions:
+            if not isinstance(row, dict):
+                raise ValueError("revision row must be object")
+            recorded = row.get("revision_sha256")
+            if (
+                not recorded
+                or recorded != digest(canonical({k: v for k, v in row.items() if k != "revision_sha256"}))
+                or row.get("review_id") in ids
+            ):
+                raise ValueError("revision integrity mismatch")
+            ids.add(row["review_id"])
+        return revisions, sha
+    except (ValueError, TypeError, KeyError, AttributeError, UnicodeDecodeError) as error:
+        raise ReviewError("审核记录格式或修订完整性异常；拒绝覆盖", 409) from error
+
+
+def _read_review_store_snapshot(path: Path) -> tuple[list[dict[str, Any]], str | None]:
+    """Single-read atomic snapshot of ``reviews.json`` returning ``(revisions, sha256)``."""
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return [], None
+    return _parse_review_store_bytes(raw)
+
+
+def _raw_anchored_path(path: Path) -> Path:
+    """Reject ``..`` traversal components and anchor relative paths onto CWD without collapsing links."""
+    raw = Path(path)
+    if ".." in raw.parts:
+        raise InputError(f"refusing output path containing '..' component: {path}")
+    if raw.is_absolute():
+        return raw
+    cwd = Path.cwd()
+    if ".." in cwd.parts:
+        raise InputError(f"refusing working directory containing '..' component: {cwd}")
+    return cwd.joinpath(*raw.parts)
+
+
+def _check_no_symlink_components(path: Path) -> Path:
+    """Walk every raw component (never collapsing ``..``) and refuse symlinks on target or ancestors."""
+    anchored = _raw_anchored_path(path)
+    current = Path(anchored.anchor)
+    for part in anchored.parts[1:]:
+        if part in ("", "."):
             continue
-        if candidate.is_symlink():
-            raise InputError(f"refusing symlink path or ancestor: {candidate}")
+        current = current / part
+        if str(current) in _OS_ROOT_SYMLINKS:
+            continue
+        if current.is_symlink():
+            raise InputError(f"refusing symlink path or ancestor: {current}")
+    return anchored
 
 
 def _resolve_without_creating(path: Path) -> Path:
-    abs_path = Path(os.path.abspath(str(path)))
-    existing = abs_path
+    anchored = _check_no_symlink_components(path)
+    existing = anchored
     tail: list[str] = []
     while not existing.exists() and existing != existing.parent:
         tail.append(existing.name)
@@ -216,11 +271,23 @@ def _assert_not_in_data_dir(path: Path, *, project_root: Path) -> Path:
     return resolved
 
 
+def _protected_inodes(protected_inputs: frozenset[Path]) -> set[tuple[int, int]]:
+    inodes: set[tuple[int, int]] = set()
+    for inp in protected_inputs:
+        try:
+            st = inp.stat()
+        except OSError:
+            continue
+        inodes.add((st.st_dev, st.st_ino))
+    return inodes
+
+
 def _assert_safe_output_path(
     path: Path,
     *,
     project_root: Path,
     protected_inputs: frozenset[Path],
+    protected_inode_set: set[tuple[int, int]] | None = None,
 ) -> Path:
     _check_no_symlink_components(path)
     resolved = _assert_not_in_data_dir(path, project_root=project_root)
@@ -232,19 +299,23 @@ def _assert_safe_output_path(
         lst = path.lstat()
     except FileNotFoundError:
         lst = None
-    if lst is not None and not stat.S_ISREG(lst.st_mode):
-        raise InputError(f"output path exists and is not a regular file: {path}")
+    if lst is not None:
+        if not stat.S_ISREG(lst.st_mode):
+            raise InputError(f"output path exists and is not a regular file: {path}")
+        inodes = protected_inode_set if protected_inode_set is not None else _protected_inodes(protected_inputs)
+        if (lst.st_dev, lst.st_ino) in inodes:
+            raise InputError(f"refusing to write output sharing inode (hard link) with protected input: {path}")
     return resolved
 
 
-def _safe_mkdir(directory: Path, *, project_root: Path) -> None:
+def _safe_mkdir(directory: Path, *, project_root: Path) -> Path:
     _check_no_symlink_components(directory)
-    _assert_not_in_data_dir(directory, project_root=project_root)
+    resolved = _assert_not_in_data_dir(directory, project_root=project_root)
     if directory.exists() and not directory.is_dir():
         raise InputError(f"output directory path exists and is not a directory: {directory}")
     directory.mkdir(parents=True, exist_ok=True)
     _check_no_symlink_components(directory)
-    _assert_not_in_data_dir(directory, project_root=project_root)
+    return _assert_not_in_data_dir(directory, project_root=project_root)
 
 
 def safe_write_text(
@@ -256,28 +327,93 @@ def safe_write_text(
     overwrite: bool = False,
 ) -> Path:
     target = Path(path)
-    _assert_safe_output_path(target, project_root=project_root, protected_inputs=protected_inputs)
-    _safe_mkdir(target.parent, project_root=project_root)
-    _assert_safe_output_path(target, project_root=project_root, protected_inputs=protected_inputs)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW
-    flags |= os.O_TRUNC if overwrite else os.O_EXCL
+    inodes = _protected_inodes(protected_inputs)
+    _assert_safe_output_path(
+        target,
+        project_root=project_root,
+        protected_inputs=protected_inputs,
+        protected_inode_set=inodes,
+    )
+    resolved_parent = _safe_mkdir(target.parent, project_root=project_root)
+    resolved_target = _assert_safe_output_path(
+        target,
+        project_root=project_root,
+        protected_inputs=protected_inputs,
+        protected_inode_set=inodes,
+    )
+    if resolved_target.parent != resolved_parent or not resolved_target.name or resolved_target.name in (".", ".."):
+        raise InputError(f"refusing ambiguous output path: {target}")
+
+    dir_fd = os.open(str(resolved_parent), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        fd = os.open(str(target), flags, 0o644)
-    except FileExistsError as exc:
-        raise InputError(f"output file already exists (pass --overwrite to replace): {target}") from exc
-    except OSError as exc:
-        raise InputError(f"cannot safely open output file {target}: {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise InputError(f"output path is not a regular file: {target}")
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            fd = -1
-            stream.write(content)
+        try:
+            existing_st = os.lstat(resolved_target.name, dir_fd=dir_fd)
+        except FileNotFoundError:
+            existing_st = None
+        if existing_st is not None:
+            if not stat.S_ISREG(existing_st.st_mode):
+                raise InputError(f"output path exists and is not a regular file: {target}")
+            if (existing_st.st_dev, existing_st.st_ino) in inodes:
+                raise InputError(f"refusing to write output sharing inode (hard link) with protected input: {target}")
+            if not overwrite:
+                raise InputError(f"output file already exists (pass --overwrite to replace): {target}")
+
+        if not overwrite:
+            try:
+                fd = os.open(
+                    resolved_target.name,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                    0o644,
+                    dir_fd=dir_fd,
+                )
+            except FileExistsError as exc:
+                raise InputError(f"output file already exists (pass --overwrite to replace): {target}") from exc
+            except OSError as exc:
+                raise InputError(f"cannot safely open output file {target}: {exc}") from exc
+            try:
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode):
+                    raise InputError(f"output path is not a regular file: {target}")
+                with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                    fd = -1
+                    stream.write(content)
+            finally:
+                if fd >= 0:
+                    os.close(fd)
+            return resolved_target
+
+        # Overwrite via atomic temp file + os.replace inside verified dir_fd (never O_TRUNC existing inode).
+        tmp_name = f".{resolved_target.name}.tmp-{secrets.token_hex(8)}"
+        tmp_created = False
+        fd = -1
+        try:
+            fd = os.open(
+                tmp_name,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                0o644,
+                dir_fd=dir_fd,
+            )
+            tmp_created = True
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                fd = -1
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(tmp_name, resolved_target.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+            tmp_created = False
+        except OSError as exc:
+            raise InputError(f"cannot safely write output file {target}: {exc}") from exc
+        finally:
+            if fd >= 0:
+                os.close(fd)
+            if tmp_created:
+                try:
+                    os.unlink(tmp_name, dir_fd=dir_fd)
+                except OSError:
+                    pass
     finally:
-        if fd >= 0:
-            os.close(fd)
-    return target
+        os.close(dir_fd)
+    return resolved_target
 
 
 def _load_eval_test_isolation(
@@ -330,7 +466,7 @@ def load_snapshot(
 
     app = ReviewApp(root, manifest=resolved_manifest, records=resolved_reviews)
     app.assert_manifest()
-    revisions = app.read_store()
+    revisions, reviews_sha = _read_review_store_snapshot(app.records_path)
 
     if exclusions_path is not None:
         epath = Path(exclusions_path)
@@ -464,7 +600,6 @@ def load_snapshot(
     if et_path is not None:
         protected.add(et_path)
 
-    reviews_sha = _sha256_file(app.records_path) if app.records_path.is_file() else None
     return SnapshotContext(
         app=app,
         exclusions=exclusions,
@@ -477,6 +612,7 @@ def load_snapshot(
         total_revisions=len(revisions),
         active_matching_revisions=active_matching_revisions,
         historical_or_mismatched_revisions=historical_or_mismatched_revisions,
+        revisions=tuple(revisions),
         records=records,
         protected_inputs=frozenset(protected),
     )
@@ -933,11 +1069,47 @@ def _temporal_sort_key(rec: CandidateRecord) -> tuple[Any, ...]:
     idx = int(m.group(1)) if m else 10**9
     return (
         rec.start_frame if rec.start_frame is not None else 10**9,
+        rec.end_frame if rec.end_frame is not None else 10**9,
         rec.start_time if rec.start_time is not None else float("inf"),
+        rec.end_time if rec.end_time is not None else float("inf"),
         rec.sequence if rec.sequence is not None else 10**9,
         idx,
         rec.candidate_id,
     )
+
+
+def _valid_time_interval(rec: CandidateRecord) -> tuple[float, float] | None:
+    if rec.start_time is not None and rec.end_time is not None and rec.end_time > rec.start_time:
+        return (rec.start_time, rec.end_time)
+    return None
+
+
+def _temporal_distance(
+    pos_a: int,
+    rec_a: CandidateRecord,
+    pos_b: int,
+    rec_b: CandidateRecord,
+    *,
+    total_len: int,
+    time_span: float | None,
+) -> float:
+    """Interval-overlap-aware temporal separation between two ``pre`` clips of the same source.
+
+    When both clips carry valid ``[start_time, end_time]`` intervals over a positive source span,
+    returns ``(1 - IoU) + |mid_a - mid_b| / span`` so non-overlapping windows are strictly
+    preferred over heavily overlapping same-start windows (e.g. ``0-2s`` vs ``0-3s`` vs ``25-35s``).
+    Falls back to normalized ordinal index distance when timestamps are unavailable.
+    """
+    iv_a = _valid_time_interval(rec_a)
+    iv_b = _valid_time_interval(rec_b)
+    if iv_a is not None and iv_b is not None and time_span is not None and time_span > 0.0:
+        inter = max(0.0, min(iv_a[1], iv_b[1]) - max(iv_a[0], iv_b[0]))
+        union = (iv_a[1] - iv_a[0]) + (iv_b[1] - iv_b[0]) - inter
+        iou = inter / union if union > 0.0 else 0.0
+        mid_a = 0.5 * (iv_a[0] + iv_a[1])
+        mid_b = 0.5 * (iv_b[0] + iv_b[1])
+        return (1.0 - iou) + (abs(mid_a - mid_b) / time_span)
+    return abs(pos_a - pos_b) / max(1, total_len - 1)
 
 
 def _select_temporally_spread(
@@ -946,41 +1118,96 @@ def _select_temporally_spread(
 ) -> list[tuple[int, CandidateRecord]]:
     """Pick ``k`` unreviewed ``pre`` clips spread across the source's temporal span.
 
+    Uses interval-overlap-aware maximin temporal distance (``(1 - IoU) + normalized_midpoint_gap``,
+    falling back to normalized ordinal rank when timestamps are absent) so same-start overlapping
+    windows are deprioritized in favor of temporally distinct windows.
+
     Returns ``[(temporal_pos_0_based, CandidateRecord), ...]`` sorted by temporal position.
     """
     ordered = sorted(all_source_pre, key=_temporal_sort_key)
     total_len = len(ordered)
-    confirmed_positions = [i for i, r in enumerate(ordered) if r.review_status == "confirmed"]
+    confirmed = [(i, r) for i, r in enumerate(ordered) if r.review_status == "confirmed"]
     unreviewed = [(i, r) for i, r in enumerate(ordered) if r.review_status == "unreviewed"]
     if k <= 0 or not unreviewed:
         return []
     if k >= len(unreviewed):
         return unreviewed
 
-    if not confirmed_positions:
+    intervals = [iv for r in ordered if (iv := _valid_time_interval(r)) is not None]
+    time_span: float | None = None
+    if len(intervals) == total_len and total_len > 0:
+        span = max(e for _, e in intervals) - min(s for s, _ in intervals)
+        if span > 0.0:
+            time_span = span
+
+    if not confirmed:
         if k == 1:
             return [unreviewed[len(unreviewed) // 2]]
-        n = len(unreviewed)
-        picked_indices = [round(i * (n - 1) / (k - 1)) for i in range(k)]
-        return [unreviewed[idx] for idx in picked_indices]
+        # Seed earliest & latest endpoints, then greedily maximize temporal separation.
+        remaining = list(unreviewed)
+        first = remaining.pop(0)
+        last = remaining.pop(-1)
+        chosen: list[tuple[int, CandidateRecord]] = [first, last]
+        anchors: list[tuple[int, CandidateRecord]] = [first, last]
+        mid_pos = (total_len - 1) / 2.0
+        for _ in range(k - 2):
+            best_idx = max(
+                range(len(remaining)),
+                key=lambda i: (
+                    round(
+                        min(
+                            _temporal_distance(
+                                remaining[i][0],
+                                remaining[i][1],
+                                a_pos,
+                                a_rec,
+                                total_len=total_len,
+                                time_span=time_span,
+                            )
+                            for a_pos, a_rec in anchors
+                        ),
+                        9,
+                    ),
+                    -abs(remaining[i][0] - mid_pos),
+                    -remaining[i][0],
+                ),
+            )
+            picked = remaining.pop(best_idx)
+            anchors.append(picked)
+            chosen.append(picked)
+        chosen.sort(key=lambda pair: pair[0])
+        return chosen
 
-    # Greedy maximin distance from existing confirmed + already-chosen temporal positions.
-    anchors = list(confirmed_positions)
+    # Greedy maximin distance from existing confirmed + already-chosen temporal windows.
+    anchors = list(confirmed)
     remaining = list(unreviewed)
-    chosen: list[tuple[int, CandidateRecord]] = []
-    mid = (total_len - 1) / 2.0
+    chosen = []
+    mid_pos = (total_len - 1) / 2.0
     for _ in range(k):
         best_idx = max(
             range(len(remaining)),
             key=lambda i: (
-                min(abs(remaining[i][0] - a) for a in anchors),
-                -abs(remaining[i][0] - mid),
+                round(
+                    min(
+                        _temporal_distance(
+                            remaining[i][0],
+                            remaining[i][1],
+                            a_pos,
+                            a_rec,
+                            total_len=total_len,
+                            time_span=time_span,
+                        )
+                        for a_pos, a_rec in anchors
+                    ),
+                    9,
+                ),
+                -abs(remaining[i][0] - mid_pos),
                 -remaining[i][0],
             ),
         )
-        pos, rec = remaining.pop(best_idx)
-        anchors.append(pos)
-        chosen.append((pos, rec))
+        picked = remaining.pop(best_idx)
+        anchors.append(picked)
+        chosen.append(picked)
     chosen.sort(key=lambda pair: pair[0])
     return chosen
 
@@ -1488,10 +1715,17 @@ def render_drift_sample_markdown(sample_doc: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _load_sample_file(path: Path) -> dict[str, Any]:
+def _load_sample_file(path: Path) -> tuple[dict[str, Any], str]:
+    """Single-read loader for ``drift_sample.json`` returning ``(obj, sha256)``."""
     if not path.is_file():
         raise InputError(f"drift sample file not found: {path}")
-    obj = decode_file(path.read_text(encoding="utf-8"), str(path))
+    raw = path.read_bytes()
+    sha = hashlib.sha256(raw).hexdigest()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InputError(f"{path}: invalid UTF-8: {exc}") from exc
+    obj = decode_file(text, str(path))
     if not isinstance(obj, dict) or obj.get("schema") != DRIFT_SAMPLE_SCHEMA:
         raise InputError(f"{path}: expected schema {DRIFT_SAMPLE_SCHEMA!r}")
     samples = obj.get("samples")
@@ -1507,25 +1741,34 @@ def _load_sample_file(path: Path) -> dict[str, Any]:
         if cid in seen:
             raise InputError(f"{path}: duplicate candidate_id {cid!r} in drift sample")
         seen.add(cid)
-    return obj
+    return obj, sha
 
 
 def _resolve_baseline_labels(
     sample_doc: dict[str, Any],
     ctx: SnapshotContext,
     baseline_reviews_path: Path | None,
-) -> tuple[dict[str, dict[str, str]], str]:
+) -> tuple[dict[str, dict[str, str]], str, str | None]:
     """Resolve verified 11-field baseline labels for every sampled candidate."""
     if baseline_reviews_path is not None:
         if not baseline_reviews_path.is_file():
             raise InputError(f"baseline reviews file not found: {baseline_reviews_path}")
-        base_app = ReviewApp(ctx.app.root, manifest=ctx.app.manifest_path, records=baseline_reviews_path.resolve())
-        base_revisions = base_app.read_store()
-        baseline_source = str(baseline_reviews_path.resolve())
+        resolved_bp = baseline_reviews_path.resolve()
+        base_revisions, baseline_sha = _read_review_store_snapshot(resolved_bp)
+        baseline_source = str(resolved_bp)
     else:
-        base_app = ctx.app
-        base_revisions = ctx.app.read_store()
+        base_revisions = list(ctx.revisions)
+        baseline_sha = ctx.reviews_sha256
         baseline_source = str(ctx.app.records_path)
+
+    base_app = ctx.app
+    sample_inputs = sample_doc.get("inputs")
+    if isinstance(sample_inputs, dict):
+        sample_manifest_sha = sample_inputs.get("manifest_sha256")
+        if sample_manifest_sha is not None and sample_manifest_sha != base_app.manifest_sha256:
+            raise InputError(
+                f"drift sample manifest_sha256 mismatch: sample={sample_manifest_sha!r} != current={base_app.manifest_sha256!r}"
+            )
 
     rev_by_id: dict[str, dict[str, Any]] = {r["review_id"]: r for r in base_revisions}
     resolved: dict[str, dict[str, str]] = {}
@@ -1542,6 +1785,17 @@ def _resolve_baseline_labels(
             source_type=cand["source_type"],
         ):
             raise InputError(f"drift sample contains DEC-007 excluded candidate {cid!r}")
+
+        # Always verify subject & clip identity hashes before accepting any baseline branch (including embedded labels).
+        for id_key in ("review_subject_sha256", "clip_sha256", "source_id", "source_type"):
+            recorded_val = item.get(id_key)
+            if not isinstance(recorded_val, str) or not recorded_val.strip():
+                raise InputError(f"drift sample {cid!r} missing required identity field {id_key!r}")
+            if recorded_val != cand[id_key]:
+                raise InputError(
+                    f"drift sample {cid!r} identity mismatch on {id_key!r}: "
+                    f"sample={recorded_val!r} != current={cand[id_key]!r}"
+                )
 
         embedded = item.get("baseline_labels")
         embedded_flat = (
@@ -1572,29 +1826,38 @@ def _resolve_baseline_labels(
         else:
             resolved[cid] = embedded_flat
 
-    return resolved, ("drift_sample_embedded" if used_embedded_only else baseline_source)
+    return (
+        resolved,
+        ("drift_sample_embedded" if used_embedded_only else baseline_source),
+        (None if used_embedded_only else baseline_sha),
+    )
 
 
 def _load_rereviews(
     rereview_path: Path,
     sample_doc: dict[str, Any],
     ctx: SnapshotContext,
-) -> tuple[dict[str, dict[str, Any]], str]:
-    """Load re-review labels from either a full ``reviews.json`` or lightweight JSON."""
+) -> tuple[dict[str, dict[str, Any]], str, str]:
+    """Single-read loader for re-review labels (full ``reviews.json`` or lightweight JSON)."""
     if not rereview_path.is_file():
         raise InputError(f"rereview JSON file not found: {rereview_path}")
-    raw = decode_file(rereview_path.read_text(encoding="utf-8"), str(rereview_path))
+    raw_bytes = rereview_path.read_bytes()
+    rr_sha = hashlib.sha256(raw_bytes).hexdigest()
+    try:
+        raw_text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InputError(f"{rereview_path}: invalid UTF-8: {exc}") from exc
+    raw = decode_file(raw_text, str(rereview_path))
     sample_by_cid = {item["candidate_id"]: item for item in sample_doc["samples"]}
 
     # Format 1: Full reviews.json store (schema == tensile-subvideo-human-review/2)
     if isinstance(raw, dict) and raw.get("schema") == STORE_SCHEMA:
-        rr_app = ReviewApp(ctx.app.root, manifest=ctx.app.manifest_path, records=rereview_path.resolve())
-        revisions = rr_app.read_store()
+        revisions, _ = _parse_review_store_bytes(raw_bytes)
         matched_by_cid: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for row in revisions:
             cid = row.get("candidate_id")
-            cand = rr_app.candidates.get(cid) if isinstance(cid, str) else None
-            if cand is not None and ReviewApp.matches(row, cand) and row.get("manifest_sha256") == rr_app.manifest_sha256:
+            cand = ctx.app.candidates.get(cid) if isinstance(cid, str) else None
+            if cand is not None and ReviewApp.matches(row, cand) and row.get("manifest_sha256") == ctx.app.manifest_sha256:
                 matched_by_cid[cid].append(row)
 
         out: dict[str, dict[str, Any]] = {}
@@ -1604,24 +1867,31 @@ def _load_rereviews(
             history = matched_by_cid.get(cid, [])
             if not history:
                 continue
-            latest_rr = history[-1]
-            if latest_rr.get("review_id") == base_rid or latest_rr.get("review_status") != "confirmed":
-                continue
             base_idx = next((idx for idx, row in enumerate(history) if row.get("review_id") == base_rid), None)
             if base_idx is not None:
-                is_newer = (len(history) - 1) > base_idx
+                after_baseline = history[base_idx + 1 :]
             else:
-                created = latest_rr.get("created_at")
-                is_newer = isinstance(created, str) and bool(base_created) and created > base_created
-            if is_newer:
-                out[cid] = {
-                    "flat_labels": _validate_confirmed_labels(
-                        latest_rr.get("labels"), context=f"rereview store {cid}/{latest_rr['review_id']}"
-                    ),
-                    "rereview_id": latest_rr["review_id"],
-                    "rereview_created_at": latest_rr.get("created_at"),
-                }
-        return out, "reviews_store_v2"
+                after_baseline = [
+                    row
+                    for row in history
+                    if row.get("review_id") != base_rid
+                    and isinstance(row.get("created_at"), str)
+                    and bool(base_created)
+                    and row["created_at"] > base_created
+                ]
+            confirmed_after = [row for row in after_baseline if row.get("review_status") == "confirmed"]
+            if not confirmed_after:
+                continue
+            latest_rr = confirmed_after[-1]
+            out[cid] = {
+                "flat_labels": _validate_confirmed_labels(
+                    latest_rr.get("labels"), context=f"rereview store {cid}/{latest_rr['review_id']}"
+                ),
+                "rereview_id": latest_rr["review_id"],
+                "rereview_created_at": latest_rr.get("created_at"),
+                "has_later_non_confirmed_revision": after_baseline[-1]["review_id"] != latest_rr["review_id"],
+            }
+        return out, "reviews_store_v2", rr_sha
 
     # Format 2: Lightweight list or dict of {candidate_id, labels}
     entries: list[tuple[str, Any, str | None]] = []
@@ -1676,16 +1946,30 @@ def _load_rereviews(
             "flat_labels": _validate_confirmed_labels(labels, context=f"rereview {cid}"),
             "rereview_id": rr_id,
             "rereview_created_at": None,
+            "has_later_non_confirmed_revision": False,
         }
-    return out, "lightweight_json"
+    return out, "lightweight_json", rr_sha
 
 
-def _compute_agreement_block(compared: list[dict[str, Any]]) -> dict[str, Any]:
+def _compute_agreement_block(
+    compared: list[dict[str, Any]],
+    *,
+    suppress_cross_band: bool = False,
+) -> dict[str, Any]:
     clips = len(compared)
     source_ids = sorted({row["source_id"] for row in compared})
     sources = len(source_ids)
-    suppressed = clips == 0 or sources < SMALL_SAMPLE_MIN_SOURCES
-    reason = SMALL_SAMPLE_REASON if suppressed else None
+    low_sample = clips == 0 or sources < SMALL_SAMPLE_MIN_SOURCES
+    suppressed = suppress_cross_band or low_sample
+    if suppress_cross_band:
+        reason: str | None = CROSS_BAND_POOLING_REASON
+        suppression_kind: str | None = "cross_band_pooling_forbidden"
+    elif low_sample:
+        reason = SMALL_SAMPLE_REASON
+        suppression_kind = "low_source_or_empty"
+    else:
+        reason = None
+        suppression_kind = None
 
     all_11_matches = sum(row["all_11_exact_match"] for row in compared)
     per_field: dict[str, Any] = {}
@@ -1701,6 +1985,7 @@ def _compute_agreement_block(compared: list[dict[str, Any]]) -> dict[str, Any]:
             "mismatch_count": mismatches,
             "agreement_rate": None if suppressed else round(matches / clips, 6),
             "ratio_suppressed": suppressed,
+            "suppression_kind": suppression_kind,
             "suppression_reason": reason,
             "mismatch_candidate_ids": mm_cids,
             "mismatch_sources": mm_sources,
@@ -1712,6 +1997,7 @@ def _compute_agreement_block(compared: list[dict[str, Any]]) -> dict[str, Any]:
         "compared_source_ids": source_ids,
         "compared_candidate_ids": [row["candidate_id"] for row in compared],
         "ratio_suppressed": suppressed,
+        "suppression_kind": suppression_kind,
         "suppression_reason": reason,
         "all_11_exact_match_count": all_11_matches,
         "all_11_exact_match_rate": None if suppressed else round(all_11_matches / clips, 6),
@@ -1731,9 +2017,9 @@ def build_drift_diff(
     rp = Path(rereview_path)
     bp = Path(baseline_reviews_path) if baseline_reviews_path is not None else None
 
-    sample_doc = _load_sample_file(sp)
-    baseline_map, baseline_source = _resolve_baseline_labels(sample_doc, ctx, bp)
-    rereview_map, rereview_format = _load_rereviews(rp, sample_doc, ctx)
+    sample_doc, sample_sha = _load_sample_file(sp)
+    baseline_map, baseline_source, baseline_sha = _resolve_baseline_labels(sample_doc, ctx, bp)
+    rereview_map, rereview_format, rereview_sha = _load_rereviews(rp, sample_doc, ctx)
 
     sample_cids = [item["candidate_id"] for item in sample_doc["samples"]]
     extra_rereview_ids = sorted(cid for cid in rereview_map if cid not in set(sample_cids))
@@ -1782,9 +2068,11 @@ def build_drift_diff(
             }
         )
 
-    overall = _compute_agreement_block(compared_rows)
+    # Strictly enforce eval-subset.md §3: never pool ratios across width bands in overall;
+    # report ratios ONLY inside individual width bands with sources >= 3.
+    overall = _compute_agreement_block(compared_rows, suppress_cross_band=True)
     by_width_band = {
-        wb: _compute_agreement_block([r for r in compared_rows if r["width_band"] == wb])
+        wb: _compute_agreement_block([r for r in compared_rows if r["width_band"] == wb], suppress_cross_band=False)
         for wb in WIDTH_BANDS
     }
 
@@ -1793,10 +2081,11 @@ def build_drift_diff(
         "inputs": {
             **_inputs_metadata(ctx),
             "sample_path": str(sp.resolve()),
-            "sample_sha256": _sha256_file(sp),
+            "sample_sha256": sample_sha,
             "baseline_source": baseline_source,
+            "baseline_reviews_sha256": baseline_sha,
             "rereview_path": str(rp.resolve()),
-            "rereview_sha256": _sha256_file(rp),
+            "rereview_sha256": rereview_sha,
             "rereview_format": rereview_format,
         },
         "coverage": {
@@ -1812,8 +2101,8 @@ def build_drift_diff(
         "mismatch_count": len(mismatches),
         "mismatches": mismatches,
         "policy_notes": [
-            "Low-source ratio suppression enforced per eval-subset.md §3: sources < 3 or clips == 0 -> null ratio in JSON, counts & cases only in Markdown.",
-            "When rereview_json is a full reviews.json store, only confirmed revisions strictly newer than baseline_review_id are compared.",
+            "Strictly enforces eval-subset.md §3: overall is counts-only (no cross-width-band pooled ratios); per-band ratios are null/suppressed whenever sources < 3 or clips == 0.",
+            "When rereview_json is a full reviews.json store, selects the latest confirmed revision strictly after baseline_review_id (not masked by a subsequent draft).",
         ],
     }
 
@@ -1822,6 +2111,8 @@ def _fmt_agreement_cell(block_or_field: dict[str, Any], *, rate_key: str, match_
     clips = block_or_field["compared_clips"]
     matches = block_or_field[match_key]
     if block_or_field["ratio_suppressed"]:
+        if block_or_field.get("suppression_kind") == "cross_band_pooling_forbidden":
+            return f"{matches}/{clips}（仅报计数，不跨画幅档合并比例）"
         why = "片段数为 0" if clips == 0 else f"来源数 {block_or_field['compared_sources']} < 3"
         return f"{matches}/{clips}（不报比例：{why}）"
     rate = block_or_field[rate_key]
@@ -1839,24 +2130,19 @@ def render_drift_diff_markdown(diff: dict[str, Any]) -> str:
         f"- **基线来源**：`{diff['inputs']['baseline_source']}`",
         f"- **复核来源**：`{diff['inputs']['rereview_path']}`（格式 `{diff['inputs']['rereview_format']}`）",
         f"- **已比对**：`{cov['compared_clips']}/{cov['sampled_clips']}` 片段 / `{cov['compared_sources']}` 来源（缺复核 `{cov['missing_rereview_count']}` 条）",
-        f"- **11 项全一致**：{_fmt_agreement_cell(overall, rate_key='all_11_exact_match_rate', match_key='all_11_exact_match_count')}",
+        f"- **11 项全一致（总览仅计数）**：{_fmt_agreement_cell(overall, rate_key='all_11_exact_match_rate', match_key='all_11_exact_match_count')}",
         f"- **字段级分歧总数**：`{diff['mismatch_count']}`",
+        "- **口径说明（`eval-subset.md` §3）**：总览严禁跨画幅档合并计算一致率；一致率仅在下方来源数 ≥ 3 的单个画幅档内给出。",
     ]
-    if overall["ratio_suppressed"]:
-        lines.append(
-            f"- **小样本个案说明（`eval-subset.md` §3）**：总来源数 `{overall['compared_sources']}` < 3 或片段数为 0，"
-            f"仅报计数与个案（来源：{', '.join(overall['compared_source_ids']) or '无'}；"
-            f"片段：{', '.join(overall['compared_candidate_ids']) or '无'}）。"
-        )
     if cov["missing_rereview_ids"]:
         lines.append(f"- **缺少复核的候选**：`{', '.join(cov['missing_rereview_ids'])}`")
 
     lines.extend(
         [
             "",
-            "## 1. 逐字段一致率（总览）",
+            "## 1. 逐字段计数总览（不跨画幅档合并比例）",
             "",
-            "| 字段 | 一致 / 比对 | 分歧数 | 分歧来源 |",
+            "| 字段 | 一致 / 比对（仅计数） | 分歧数 | 分歧来源 |",
             "| --- | --- | ---: | --- |",
         ]
     )
