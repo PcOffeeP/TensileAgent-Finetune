@@ -395,8 +395,15 @@ def compare_runs_by_width_band(
     """Compare ``candidate_run - base_run`` strictly per ``(source_type, width_band)`` (never pooled)."""
     base_label = base_run["provenance"]["label"]
     cand_label = candidate_run["provenance"]["label"]
+    base_source_types = set(base_run["source_types"])
+    cand_source_types = set(candidate_run["source_types"])
+    if require_paired and base_source_types != cand_source_types:
+        raise InputError(
+            f"comparison {cand_label!r} vs {base_label!r} is not strictly paired: "
+            f"source_types mismatch (base={sorted(base_source_types)}, candidate={sorted(cand_source_types)})"
+        )
     shared_source_types = tuple(
-        st for st in SOURCE_TYPES if st in base_run["source_types"] and st in candidate_run["source_types"]
+        st for st in SOURCE_TYPES if st in base_source_types and st in cand_source_types
     )
     if not shared_source_types:
         raise InputError(f"cannot compare {cand_label!r} vs {base_label!r}: no shared source_types")
@@ -560,13 +567,17 @@ def render_markdown(payload: dict[str, Any]) -> str:
                 f"`{band}`: {bands[band]['fields']['断裂模式']['accuracy']['denominator']}"
                 for band in WIDTH_BANDS
             ]
-            clip_counts = " / ".join(str(bands[band]["clips"]) for band in WIDTH_BANDS)
+            unc_denoms = " / ".join(
+                str(bands[band]["fields"]["断裂状态"]["uncertain_rate"]["model"]["denominator"])
+                for band in WIDTH_BANDS
+            )
             lines.extend([
                 f"### 全 11 叶字段分档准确率与 `无法判断` 比例（`{st} / {basis}`）",
                 "",
                 (
                     f"> 注：`断裂模式` 与 `断裂位置` 的准确率分母为该档内真值 `断裂状态 ∈ {{发生断裂, 已断裂}}` "
-                    f"的片段数（{'，'.join(layered_denoms)}）；`无法判断` 比例分母为该档全部可比片段数（{clip_counts}）。"
+                    f"的已尝试有效片段数（{'，'.join(layered_denoms)}）；`无法判断` 比例分母为各字段该档内已尝试且人工有效片段数"
+                    f"（以 `断裂状态` 为例：{unc_denoms}）。"
                 ),
                 "",
                 "| 叶字段 | `w_le_200` 准确率 | `w_le_200` 模型 `unc`（人工 `unc`） | `w_200_400` 准确率 | `w_200_400` 模型 `unc`（人工 `unc`） | `w_gt_400` 准确率 | `w_gt_400` 模型 `unc`（人工 `unc`） |",
@@ -642,7 +653,7 @@ def build_width_band_report(
 
     runs_out: list[dict[str, Any]] = []
     by_label: dict[str, dict[str, Any]] = {}
-    by_run_id: dict[str, dict[str, Any]] = {}
+    by_run_id: dict[str, list[dict[str, Any]]] = {}
     for spec in run_specs:
         explicit_label, run_path = parse_run_spec(spec)
         results_path, run_meta_path, pred_meta_path = _resolve_results_and_meta_paths(run_path)
@@ -670,14 +681,21 @@ def build_width_band_report(
         )
         runs_out.append(summary)
         by_label[label] = summary
-        by_run_id[str(prov["run_id"])] = summary
+        by_run_id.setdefault(str(prov["run_id"]), []).append(summary)
 
     def _resolve_ref(token: str) -> dict[str, Any]:
         key = token.strip()
         if key in by_label:
             return by_label[key]
         if key in by_run_id:
-            return by_run_id[key]
+            matches = by_run_id[key]
+            if len(matches) > 1:
+                matching_labels = [m["provenance"]["label"] for m in matches]
+                raise InputError(
+                    f"ambiguous run_id reference {token!r} matches multiple runs {matching_labels}; "
+                    "use an explicit run label or 0-based index instead"
+                )
+            return matches[0]
         if key.isdigit():
             idx = int(key)
             if 0 <= idx < len(runs_out):

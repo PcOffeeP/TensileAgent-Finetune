@@ -185,7 +185,7 @@ class HttpBackend:
         sampling_policy: dict[str, Any] | None = None,
         no_image: bool = False,
         modality: str = INPUT_MODALITY_IMAGES,
-        num_frames: int = DEFAULT_CLIPS_PER_RECORD,
+        num_frames: int | None = None,
         extra_body: dict[str, Any] | None = None,
         transport: httpx.BaseTransport | None = None,
         client: httpx.Client | None = None,
@@ -194,14 +194,26 @@ class HttpBackend:
             raise InputError("http backend requires a non-empty model_id")
         if model_id.strip() == "fake":
             raise InputError("http backend refuses --model-id fake")
-        validated_modality, validated_num_frames = validate_modality_and_num_frames(modality, num_frames)
+        policy_num_frames = (
+            sampling_policy.get("target_frame_count")
+            if isinstance(sampling_policy, dict)
+            else None
+        )
+        effective_num_frames = (
+            num_frames
+            if num_frames is not None
+            else (policy_num_frames if policy_num_frames is not None else DEFAULT_CLIPS_PER_RECORD)
+        )
+        validated_modality, validated_num_frames = validate_modality_and_num_frames(
+            modality, effective_num_frames
+        )
         if (
-            isinstance(sampling_policy, dict)
-            and sampling_policy.get("target_frame_count") is not None
-            and sampling_policy.get("target_frame_count") != validated_num_frames
+            num_frames is not None
+            and policy_num_frames is not None
+            and policy_num_frames != validated_num_frames
         ):
             raise InputError(
-                f"sampling_policy target_frame_count ({sampling_policy.get('target_frame_count')!r}) "
+                f"sampling_policy target_frame_count ({policy_num_frames!r}) "
                 f"!= num_frames ({validated_num_frames!r})"
             )
         if (

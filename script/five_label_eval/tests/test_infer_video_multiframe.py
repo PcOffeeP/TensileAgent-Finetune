@@ -572,3 +572,38 @@ def test_video_and_16f_fail_closed_guards_mismatched_frames_symlinks_exclusions_
     assert rc_odd == 2
     assert "even" in err2.getvalue()
     assert not out_odd.exists()
+
+
+def test_http_backend_infers_num_frames_from_sampling_policy_and_rejects_explicit_mismatch():
+    policy_16 = {
+        "sampling_rule": "evenly_spaced_inclusive",
+        "target_frame_count": 16,
+        "short_clip_policy": "fail_closed",
+        "resize": None,
+    }
+    # Legacy callers passing 16f sampling_policy without explicit num_frames (e.g. temporal_probe.py) succeed.
+    inferred_backend = HttpBackend(
+        endpoint="http://127.0.0.1:18080/v1",
+        model_id="Qwen3-VL-8B-Instruct@1",
+        sampling_policy=policy_16,
+    )
+    assert inferred_backend.num_frames == 16
+    assert inferred_backend.run_identity()["num_frames"] == 16
+
+    # Explicit num_frames mismatching sampling_policy still fails closed.
+    with pytest.raises(InputError, match="target_frame_count"):
+        HttpBackend(
+            endpoint="http://127.0.0.1:18080/v1",
+            model_id="Qwen3-VL-8B-Instruct@1",
+            sampling_policy=policy_16,
+            num_frames=8,
+        )
+
+    # Inferred invalid/odd frame count from sampling_policy fails closed.
+    with pytest.raises(InputError, match="even"):
+        HttpBackend(
+            endpoint="http://127.0.0.1:18080/v1",
+            model_id="Qwen3-VL-8B-Instruct@1",
+            modality="video",
+            sampling_policy={**policy_16, "target_frame_count": 15},
+        )

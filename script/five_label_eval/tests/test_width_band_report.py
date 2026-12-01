@@ -253,6 +253,8 @@ def test_small_sample_guard_width_boundaries_request_status_counts_and_real_virt
     assert "来源<3不报比例" in md
     assert "c_le_1, c_le_2" in md
     assert "（`virtual / full_clip`）" in md
+    # Footnote denominator reflects attempted valid denominator (2 / 0 / 3, excluding unprocessed clip in w_gt_400)
+    assert "以 `断裂状态` 为例：2 / 0 / 3" in md
 
 
 def test_cli_outputs_fail_closed_guards_and_unpaired_rejection(tmp_path):
@@ -368,3 +370,42 @@ def test_cli_outputs_fail_closed_guards_and_unpaired_rejection(tmp_path):
             compare_pairs=["r1:alt"],
             require_paired=True,
         )
+
+    # --require-paired fails closed when source_types differ (real+virtual vs real-only)
+    mixed_dir, mixed_manifest = _make_synthetic_results_and_manifest(
+        tmp_path,
+        [
+            ("c1", "s1", "real", 500, "success", legal_raw),
+            ("v1", "vs1", "virtual", 500, "success", legal_raw),
+        ],
+        run_id="mixed-run",
+    )
+    with pytest.raises(InputError, match="source_types mismatch"):
+        width_band_report.build_width_band_report(
+            [f"mixed={mixed_dir}", f"real_only={r1_dir}"],
+            subvideo_manifest_path=mixed_manifest,
+            compare_pairs=["mixed:real_only"],
+            require_paired=True,
+        )
+
+    # Ambiguous run_id across two distinctly labeled runs fails closed when referenced by run_id
+    dup_runid_dir = tmp_path / "dup_runid_copy"
+    dup_runid_dir.mkdir()
+    (dup_runid_dir / "results.json").write_text(
+        (r1_dir / "results.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    with pytest.raises(InputError, match="ambiguous run_id"):
+        width_band_report.build_width_band_report(
+            [f"copy_a={r1_dir}", f"copy_b={dup_runid_dir}"],
+            subvideo_manifest_path=m1,
+            baseline="r1",
+        )
+    # Disambiguating via explicit label succeeds cleanly
+    ok_payload = width_band_report.build_width_band_report(
+        [f"copy_a={r1_dir}", f"copy_b={dup_runid_dir}"],
+        subvideo_manifest_path=m1,
+        compare_pairs=["copy_a:copy_b"],
+        require_paired=True,
+    )
+    assert len(ok_payload["comparisons"]) == 1
