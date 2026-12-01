@@ -399,11 +399,33 @@ def test_frozen_v1_verification_survives_appended_b3_reviews(tmp_path: Path) -> 
     from script.subvideo_review.server import ReviewApp
 
     app = ReviewApp(REPO_ROOT)
-    b3_cand = app.candidates["video_0001_pre_01"]
+    baseline_dev_unbounded, _ = build_frozen_subsets(
+        reviews_path=REPO_ROOT / "data/subvideo-review/reviews.json",
+        reviews_cutoff_created_at=None,
+        enforce_v1_pins=False,
+    )
+    baseline_ids = set(baseline_dev_unbounded["candidate_ids"])
+    assert len(baseline_ids) >= 210
+
+    # Pick a clean unreviewed dev candidate (preferring video_0001_pre_01 while unreviewed).
+    ordered_dev_candidates = [
+        cand
+        for cid, cand in sorted(app.candidates.items())
+        if cand["scope"] == "development" and not app.dec007_exclusion_for(cand)
+    ]
+    unreviewed_dev = [cand for cand in ordered_dev_candidates if cand["candidate_id"] not in baseline_ids]
+    b3_cand = next(
+        (cand for cand in unreviewed_dev if cand["candidate_id"] == "video_0001_pre_01"),
+        unreviewed_dev[0] if unreviewed_dev else app.candidates["video_0001_pre_01"],
+    )
+    target_cid = b3_cand["candidate_id"]
+    was_new_b3 = target_cid not in baseline_ids
+    simulated_created_at = "2099-01-01T00:00:00+00:00"
+
     reviews_obj = json.loads((REPO_ROOT / "data/subvideo-review/reviews.json").read_text(encoding="utf-8"))
-    # Append a ReviewApp.matches-valid B3 confirmed review for video_0001_pre_01 after v1 freeze cutoff.
+    # Append a ReviewApp.matches-valid B3 confirmed review after v1 freeze cutoff.
     b3_row = {
-        "candidate_id": b3_cand["candidate_id"],
+        "candidate_id": target_cid,
         "clip_sha256": b3_cand["clip_sha256"],
         "review_subject_sha256": b3_cand["review_subject_sha256"],
         "source_id": b3_cand["source_id"],
@@ -411,7 +433,7 @@ def test_frozen_v1_verification_survives_appended_b3_reviews(tmp_path: Path) -> 
         "manifest_sha256": app.manifest_sha256,
         "review_id": "simulated-b3-rev-1",
         "review_status": "confirmed",
-        "created_at": "2026-11-26T00:00:00+00:00",
+        "created_at": simulated_created_at,
         "labels": {"断裂状态": "未断裂"},
     }
     assert ReviewApp.matches(b3_row, b3_cand)
@@ -432,14 +454,16 @@ def test_frozen_v1_verification_survives_appended_b3_reviews(tmp_path: Path) -> 
     )
     assert [count for _path, _digest, count in results] == [210, 314]
 
-    # Without cutoff (cutoff=None), the appended ReviewApp-matching B3 revision IS picked up (211 dev clips).
+    # Without cutoff (cutoff=None), the appended ReviewApp-matching B3 revision IS picked up.
     dev_unbounded, _test_unbounded = build_frozen_subsets(
         reviews_path=extended_reviews,
         reviews_cutoff_created_at=None,
         enforce_v1_pins=False,
     )
-    assert dev_unbounded["summary"]["candidate_count"] == 211
-    assert "video_0001_pre_01" in dev_unbounded["candidate_ids"]
+    expected_unbounded = len(baseline_ids) + (1 if was_new_b3 else 0)
+    assert dev_unbounded["summary"]["candidate_count"] == expected_unbounded
+    assert target_cid in dev_unbounded["candidate_ids"]
+    assert dev_unbounded["inputs"]["reviews_cutoff_created_at"] == simulated_created_at
 
 
 def test_empty_custom_exclusions_file_cannot_bypass_official_dec007(tmp_path: Path) -> None:
