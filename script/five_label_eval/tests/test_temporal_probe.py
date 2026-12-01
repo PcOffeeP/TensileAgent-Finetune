@@ -1211,9 +1211,17 @@ def test_compare_accepts_official_run_a_baseline_and_refuses_non_original_baseli
             "probe_mode": "reverse",
             "probe_seed": None,
             "num_frames": 8,
+            "max_pixels": 65536,
         }
         for r in fx["records"]
     ]
+    official_base_meta = {
+        "run_id": "run_official_a",
+        "model_id": "qwen3-vl",
+        "prompt_id": "p1",
+        "run_status": "completed",
+        "backend_identity": {"backend": "http", "max_pixels": 65536},
+    }
 
     cmp_ok = tp.compare_predictions(
         fx["manifest"],
@@ -1221,9 +1229,13 @@ def test_compare_accepts_official_run_a_baseline_and_refuses_non_original_baseli
         official_base,
         [(None, rev_preds)],
         records=fx["records"],
+        baseline_meta=official_base_meta,
     )
     assert cmp_ok["baseline"]["input_id_style"] == "official_or_unprefixed"
     assert cmp_ok["baseline"]["probe_mode"] == "original"
+    assert cmp_ok["baseline"]["max_pixels"] == 65536
+    assert cmp_ok["baseline"]["max_pixels_verified"] is True
+    assert cmp_ok["comparisons"][0]["max_pixels"] == 65536
     gt = cmp_ok["comparisons"][0]["by_source_type"]["real"]["by_band"]["w_gt_400"]
     assert gt["fields"]["断裂状态"]["flip_rate"]["value"] == pytest.approx(1.0)
 
@@ -1263,6 +1275,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "probe_mode": "original",
             "probe_seed": None,
             "num_frames": 8,
+            "max_pixels": 65536,
         }
         for r in fx["records"]
     ]
@@ -1281,6 +1294,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "probe_mode": "reverse",
             "probe_seed": None,
             "num_frames": 8,
+            "max_pixels": 65536,
         },
         {
             "candidate_id": fx["records"][1]["candidate_id"],
@@ -1296,6 +1310,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "probe_mode": "reverse",
             "probe_seed": None,
             "num_frames": 8,
+            "max_pixels": 65536,
         },
         {
             "candidate_id": fx["records"][2]["candidate_id"],
@@ -1311,6 +1326,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "probe_mode": "reverse",
             "probe_seed": None,
             "num_frames": 8,
+            "max_pixels": 65536,
         },
     ]
 
@@ -1330,6 +1346,12 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
     assert fs["flip_rate_including_non_valid"]["numerator"] == 2 and fs["flip_rate_including_non_valid"]["denominator"] == 3
     fb = gt["temporal_directional_diagnostic"]["true_fracturing"]["from_baseline_fracturing"]
     assert fb["to_non_valid"]["numerator"] == 1 and fb["to_non_valid"]["denominator"] == 3
+
+    # Markdown directional diagnostic renders to_non_valid alongside valid destinations so sums reconcile.
+    md = tp.render_comparison_markdown(res)
+    assert "非合法输出 1/3 (0.3333)；脱离 `发生断裂` 合计 2/3 (0.6667)" in md
+    assert "/ 非合法输出 1/3 (0.3333)）" in md
+    assert "max_pixels=65536" in md
 
     # Explicit mode contradicting tagged predictions fails closed.
     with pytest.raises(InputError, match="contradicts"):
@@ -1387,6 +1409,7 @@ def test_compare_refuses_run_b_no_image_duplicate_cids_and_truth_mismatch(tmp_pa
             "probe_mode": "original",
             "probe_seed": None,
             "num_frames": 8,
+            "max_pixels": 65536,
         }
         for r in fx["records"]
     ]
@@ -1571,6 +1594,7 @@ def test_compare_refuses_mismatched_base_input_ids_between_runs_and_records(tmp_
                 "raw_output": raw,
                 "status": "success",
                 "input_review_id": None,
+                "max_pixels": 65536,
             }
             if mode is not None:
                 row["probe_mode"] = mode
@@ -1695,6 +1719,7 @@ def test_compare_json_suppresses_ratios_and_deltas_below_min_sources_and_keeps_a
             "probe_mode": "original",
             "probe_seed": None,
             "num_frames": 8,
+            "max_pixels": 65536,
         }
         for r in fx["records"]
     ]
@@ -1786,6 +1811,442 @@ def test_compare_json_suppresses_ratios_and_deltas_below_min_sources_and_keeps_a
     assert b_ok["temporal_directional_diagnostic"]["band_prediction_collapse"]["predicted_fracturing_delta"] == pytest.approx(-1.0)
     assert b_ok["temporal_directional_diagnostic"]["band_prediction_collapse"]["perturbed_majority_class"]["share"]["value"] == pytest.approx(1.0)
     assert b_ok["temporal_directional_diagnostic"]["dynamic_phenomena_collapse"]["断裂现象.伸长"]["yes_to_no"]["value"] == pytest.approx(1.0)
+
+
+def test_compare_verifies_max_pixels_binding_and_refuses_mismatch_or_unverified(tmp_path: Path):
+    """Verify max_pixels binding across both compare paths per docs/eval/eval-subset.md §4."""
+    specs = [
+        {"candidate_id": "video_9971_f01", "source_id": "video_9971", "width": 480},
+        {"candidate_id": "video_9972_f01", "source_id": "video_9972", "width": 520},
+        {"candidate_id": "video_9973_f01", "source_id": "video_9973", "width": 640},
+    ]
+    fx = _build_fixture(tmp_path, specs, num_frames=8)
+    raw_ok = json.dumps(_make_labels(state="发生断裂"), ensure_ascii=False)
+    raw_flip = json.dumps(_make_labels(state="未断裂"), ensure_ascii=False)
+    prompt_id = "prompt@sha256:" + "5" * 64
+
+    def _run_http_probe(mode: str, *, max_pixels: int | None, run_id: str, raw: str) -> tuple[Path, Path, Path]:
+        def _handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content.decode("utf-8"))
+            if max_pixels is not None:
+                assert body["mm_processor_kwargs"] == {"max_pixels": max_pixels}
+            else:
+                assert "mm_processor_kwargs" not in body
+            return httpx.Response(200, json={"choices": [{"message": {"content": raw}}]})
+
+        backend = HttpBackend(
+            endpoint="http://127.0.0.1:8000",
+            model_id="qwen3-vl-8b-test",
+            max_pixels=max_pixels,
+            transport=httpx.MockTransport(_handler),
+        )
+        preds_path = tmp_path / f"{run_id}.jsonl"
+        meta_path = tmp_path / f"{run_id}.jsonl.meta.json"
+        tp.run_probe_inference(
+            fx["records"],
+            fx["manifest"],
+            backend=backend,
+            mode=mode,
+            run_id=run_id,
+            prompt_id=prompt_id,
+            prompt_text=fx["prompt_text"],
+            model_id="qwen3-vl-8b-test",
+            frames_dir=fx["frames_dir"],
+            output_path=preds_path,
+            meta_output_path=meta_path,
+        )
+        backend.close()
+        score_dir = tmp_path / f"score_{run_id}"
+        assert (
+            score.main(
+                [
+                    "--manifest",
+                    str(fx["manifest_path"]),
+                    "--reviews",
+                    str(fx["reviews_path"]),
+                    "--predictions",
+                    str(preds_path),
+                    "--output",
+                    str(score_dir),
+                ]
+            )
+            == 0
+        )
+        return preds_path, meta_path, score_dir / "results.json"
+
+    orig_65k_p, orig_65k_m, orig_65k_r = _run_http_probe("original", max_pixels=65536, run_id="orig_65k", raw=raw_ok)
+    rev_65k_p, rev_65k_m, rev_65k_r = _run_http_probe("reverse", max_pixels=65536, run_id="rev_65k", raw=raw_flip)
+    rev_262k_p, rev_262k_m, rev_262k_r = _run_http_probe("reverse", max_pixels=262144, run_id="rev_262k", raw=raw_flip)
+    rev_unset_p, _rev_unset_m, rev_unset_r = _run_http_probe("reverse", max_pixels=None, run_id="rev_unset", raw=raw_flip)
+
+    # (1) Matching max_pixels=65536 passes via BOTH results.json and predictions.jsonl CLI paths!
+    out_ok_res = tmp_path / "cmp_65k_res"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(orig_65k_r),
+                "--perturbed-results",
+                str(rev_65k_r),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(out_ok_res),
+            ]
+        )
+        == 0
+    )
+    out_ok_preds = tmp_path / "cmp_65k_preds"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--manifest",
+                str(fx["manifest_path"]),
+                "--reviews",
+                str(fx["reviews_path"]),
+                "--baseline-predictions",
+                str(orig_65k_p),
+                "--perturbed-predictions",
+                str(rev_65k_p),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(out_ok_preds),
+            ]
+        )
+        == 0
+    )
+    cmp_res = json.loads((out_ok_res / "comparison.json").read_text(encoding="utf-8"))
+    cmp_preds = json.loads((out_ok_preds / "comparison.json").read_text(encoding="utf-8"))
+    assert cmp_res == cmp_preds
+    assert cmp_res["baseline"]["max_pixels"] == 65536
+    assert cmp_res["baseline"]["max_pixels_verified"] is True
+    assert cmp_res["comparisons"][0]["max_pixels"] == 65536
+    assert "max_pixels=65536" in (out_ok_res / "report.md").read_text(encoding="utf-8")
+
+    # (2) Mismatched max_pixels (65536 vs 262144, and 65536 vs None) FAILS CLOSED on both CLI paths, even with --allow-cross-model!
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(orig_65k_r),
+                "--perturbed-results",
+                str(rev_262k_r),
+                "--records",
+                str(fx["records_path"]),
+                "--allow-cross-model",
+                "--output",
+                str(tmp_path / "cmp_mismatch_res"),
+            ]
+        )
+        == 2
+    )
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--manifest",
+                str(fx["manifest_path"]),
+                "--reviews",
+                str(fx["reviews_path"]),
+                "--baseline-predictions",
+                str(orig_65k_p),
+                "--perturbed-predictions",
+                str(rev_262k_p),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(tmp_path / "cmp_mismatch_preds"),
+            ]
+        )
+        == 2
+    )
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(orig_65k_r),
+                "--perturbed-results",
+                str(rev_unset_r),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(tmp_path / "cmp_mismatch_unset"),
+            ]
+        )
+        == 2
+    )
+
+    # (3) Official Run A predictions without per-prediction max_pixels rely on sidecar .meta.json:
+    official_preds_path = tmp_path / "official_run_a.jsonl"
+    official_rows = [
+        {
+            "candidate_id": r["candidate_id"],
+            "clip_sha256": r["clip_sha256"],
+            "run_id": "official_run_a",
+            "model_id": "qwen3-vl-8b-test",
+            "prompt_id": prompt_id,
+            "input_id": r["input_id"],
+            "request_id": f"official_run_a/{r['candidate_id']}",
+            "raw_output": raw_ok,
+            "status": "success",
+            "input_review_id": None,
+        }
+        for r in fx["records"]
+    ]
+    official_preds_path.write_text(
+        "\n".join(json.dumps(row, ensure_ascii=False) for row in official_rows) + "\n",
+        encoding="utf-8",
+    )
+    official_score_dir = tmp_path / "score_official_run_a"
+    assert (
+        score.main(
+            [
+                "--manifest",
+                str(fx["manifest_path"]),
+                "--reviews",
+                str(fx["reviews_path"]),
+                "--predictions",
+                str(official_preds_path),
+                "--output",
+                str(official_score_dir),
+            ]
+        )
+        == 0
+    )
+    official_res_path = official_score_dir / "results.json"
+
+    # Without sidecar .meta.json -> unverifiable max_pixels -> FAILS CLOSED!
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(official_res_path),
+                "--perturbed-results",
+                str(rev_65k_r),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(tmp_path / "cmp_unverified"),
+            ]
+        )
+        == 2
+    )
+
+    # Write matching sidecar official_run_a.jsonl.meta.json (max_pixels=65536)
+    official_meta_path = tmp_path / "official_run_a.jsonl.meta.json"
+    official_meta_path.write_text(
+        json.dumps(
+            {
+                "run_id": "official_run_a",
+                "model_id": "qwen3-vl-8b-test",
+                "prompt_id": prompt_id,
+                "run_status": "completed",
+                "backend_identity": {"backend": "http", "max_pixels": 65536},
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    # Auto-discovered sidecar on --baseline-predictions succeeds!
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--manifest",
+                str(fx["manifest_path"]),
+                "--reviews",
+                str(fx["reviews_path"]),
+                "--baseline-predictions",
+                str(official_preds_path),
+                "--perturbed-predictions",
+                str(rev_65k_p),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(tmp_path / "cmp_official_auto_ok"),
+            ]
+        )
+        == 0
+    )
+    # Explicit --baseline-meta on --baseline-results succeeds!
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(official_res_path),
+                "--baseline-meta",
+                str(official_meta_path),
+                "--perturbed-results",
+                str(rev_65k_r),
+                "--perturbed-meta",
+                str(rev_65k_m),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(tmp_path / "cmp_official_explicit_ok"),
+            ]
+        )
+        == 0
+    )
+    # Explicit --baseline-meta from a DIFFERENT run (wrong run_id) is rejected!
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(official_res_path),
+                "--baseline-meta",
+                str(orig_65k_m),
+                "--perturbed-results",
+                str(rev_65k_r),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(tmp_path / "cmp_forged_meta"),
+            ]
+        )
+        == 2
+    )
+    # Official Run A (65536) vs perturbed (262144) via explicit meta is rejected!
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(official_res_path),
+                "--baseline-meta",
+                str(official_meta_path),
+                "--perturbed-results",
+                str(rev_262k_r),
+                "--perturbed-meta",
+                str(rev_262k_m),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(tmp_path / "cmp_official_mismatch"),
+            ]
+        )
+        == 2
+    )
+    # Sidecar with run_status="interrupted" fails closed!
+    interrupted_meta = {
+        "run_id": "official_run_a",
+        "model_id": "qwen3-vl-8b-test",
+        "prompt_id": prompt_id,
+        "run_status": "interrupted",
+        "backend_identity": {"backend": "http", "max_pixels": 65536},
+    }
+    with pytest.raises(InputError, match="run_status"):
+        tp.compare_scored_results(
+            json.loads(official_res_path.read_text(encoding="utf-8")),
+            [(None, json.loads(rev_65k_r.read_text(encoding="utf-8")))],
+            records=fx["records"],
+            baseline_meta=interrupted_meta,
+        )
+
+
+def test_compare_refuses_attempted_unprocessed_coverage_skew(tmp_path: Path):
+    """Reproduce 3/4 baseline vs 3/3 interrupted perturbed run: must fail closed instead of +25pp delta."""
+    specs = [
+        {"candidate_id": "video_9981_f01", "source_id": "video_9981", "width": 480, "labels": _make_labels(state="发生断裂")},
+        {"candidate_id": "video_9982_f01", "source_id": "video_9982", "width": 520, "labels": _make_labels(state="发生断裂")},
+        {"candidate_id": "video_9983_f01", "source_id": "video_9983", "width": 600, "labels": _make_labels(state="发生断裂")},
+        {"candidate_id": "video_9984_f01", "source_id": "video_9984", "width": 640, "labels": _make_labels(state="发生断裂")},
+    ]
+    fx = _build_fixture(tmp_path, specs, num_frames=8)
+    raw_ok = json.dumps(_make_labels(state="发生断裂"), ensure_ascii=False)
+    raw_wrong = json.dumps(_make_labels(state="未断裂"), ensure_ascii=False)
+
+    # Baseline: 3 right + 1 wrong (3/4 = 0.75)
+    base_preds = [
+        {
+            "candidate_id": r["candidate_id"],
+            "clip_sha256": r["clip_sha256"],
+            "run_id": "r_orig",
+            "model_id": "qwen3-vl",
+            "prompt_id": "p1",
+            "input_id": tp.probe_input_id(r["input_id"], mode="original"),
+            "request_id": f"r_orig/{r['candidate_id']}",
+            "raw_output": raw_ok if idx < 3 else raw_wrong,
+            "status": "success",
+            "input_review_id": None,
+            "probe_mode": "original",
+            "probe_seed": None,
+            "num_frames": 8,
+            "max_pixels": 65536,
+        }
+        for idx, r in enumerate(fx["records"])
+    ]
+    # Perturbed: interrupted before the 4th clip; first 3 predictions identical to baseline (3/3 = 1.00, 0 flips!)
+    interrupted_pert_preds = [
+        {
+            **p,
+            "run_id": "r_rev",
+            "input_id": tp.probe_input_id(r["input_id"], mode="reverse"),
+            "request_id": f"r_rev/{r['candidate_id']}",
+            "probe_mode": "reverse",
+        }
+        for p, r in zip(base_preds[:3], fx["records"][:3])
+    ]
+
+    # Must fail closed on BOTH compare_predictions and compare_scored_results!
+    with pytest.raises(InputError, match="attempted/unprocessed coverage does not match baseline"):
+        tp.compare_predictions(
+            fx["manifest"],
+            fx["reviews"],
+            base_preds,
+            [(None, interrupted_pert_preds)],
+            records=fx["records"],
+        )
+
+    scored_base = score._score_impl(fx["manifest"], fx["reviews"], base_preds)
+    scored_pert_interrupted = score._score_impl(fx["manifest"], fx["reviews"], interrupted_pert_preds)
+    with pytest.raises(InputError, match="attempted/unprocessed coverage does not match baseline"):
+        tp.compare_scored_results(scored_base, [(None, scored_pert_interrupted)], records=fx["records"])
+
+    # Reverse direction (unprocessed only in baseline, attempted in perturbed) also fails closed!
+    full_pert_preds = [
+        {
+            **p,
+            "run_id": "r_rev_full",
+            "input_id": tp.probe_input_id(r["input_id"], mode="reverse"),
+            "request_id": f"r_rev_full/{r['candidate_id']}",
+            "probe_mode": "reverse",
+        }
+        for p, r in zip(base_preds, fx["records"])
+    ]
+    with pytest.raises(InputError, match="attempted/unprocessed coverage does not match baseline"):
+        tp.compare_predictions(
+            fx["manifest"],
+            fx["reviews"],
+            base_preds[:3],
+            [(None, full_pert_preds)],
+            records=fx["records"],
+        )
+
+    # Symmetric unprocessed (same 4th clip unprocessed on BOTH sides -> exact same 3 attempted clips) succeeds with delta=0.0!
+    sym_cmp = tp.compare_predictions(
+        fx["manifest"],
+        fx["reviews"],
+        base_preds[:3],
+        [(None, interrupted_pert_preds)],
+        records=fx["records"],
+    )
+    gt = sym_cmp["comparisons"][0]["by_source_type"]["real"]["by_band"]["w_gt_400"]
+    assert gt["baseline_request_status_counts"]["unprocessed"] == 1
+    assert gt["perturbed_request_status_counts"]["unprocessed"] == 1
+    assert gt["fields"]["断裂状态"]["accuracy"]["original"]["denominator"] == 3
+    assert gt["fields"]["断裂状态"]["accuracy"]["perturbed"]["denominator"] == 3
+    assert gt["fields"]["断裂状态"]["accuracy"]["delta"] == pytest.approx(0.0)
+
 
 
 

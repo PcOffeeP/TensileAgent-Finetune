@@ -953,6 +953,14 @@ def run_probe_inference(
                 merged[key] = value
         return merged
 
+    raw_backend_id_init = backend.run_identity()
+    backend_max_pixels: int | None = None
+    if isinstance(raw_backend_id_init, dict) and "max_pixels" in raw_backend_id_init:
+        raw_mp = raw_backend_id_init["max_pixels"]
+        if raw_mp is not None and (isinstance(raw_mp, bool) or not isinstance(raw_mp, int) or raw_mp <= 0):
+            raise InputError(f"backend max_pixels must be a positive integer or None, got {raw_mp!r}")
+        backend_max_pixels = raw_mp
+
     def _build_meta(run_status: str) -> dict[str, Any]:
         raw_backend_id = backend.run_identity()
         backend_identity = dict(raw_backend_id) if isinstance(raw_backend_id, dict) else raw_backend_id
@@ -1081,6 +1089,7 @@ def run_probe_inference(
                 "probe_mode": mode,
                 "probe_seed": effective_seed,
                 "num_frames": len(perm),
+                "max_pixels": backend_max_pixels,
             }
             if effective_subset_id is not None:
                 row["eval_subset_id"] = effective_subset_id
@@ -1161,9 +1170,125 @@ def _delta_or_none(
     return perturbed_val - original_val
 
 
+def _validate_max_pixels_value(value: Any, label: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise InputError(f"{label} max_pixels must be a positive integer or null, got {value!r}")
+    return value
+
+
+def _resolve_run_max_pixels(
+    summary: dict[str, Any],
+    pred_mp_known: bool,
+    pred_mp_val: int | None,
+    run_meta: dict[str, Any] | None,
+    *,
+    label: str,
+) -> int | None:
+    """Bind optional sidecar run metadata to ``summary`` and verify effective ``max_pixels``."""
+    meta_mp_known = False
+    meta_mp_val: int | None = None
+    if run_meta is not None:
+        if not isinstance(run_meta, dict):
+            raise InputError(f"{label} metadata must be a JSON object")
+        backend_id = run_meta.get("backend_identity")
+        if run_meta.get("no_image") is True or (
+            isinstance(backend_id, dict) and backend_id.get("no_image") is True
+        ):
+            raise InputError(f"{label} metadata indicates Run B (no_image=True); refused by temporal_probe compare")
+        meta_status = run_meta.get("run_status")
+        if meta_status is not None and meta_status != "completed":
+            raise InputError(
+                f"{label} metadata has run_status={meta_status!r}; only 'completed' runs may be compared"
+            )
+        if summary["run_id"] is not None:
+            meta_run_id = run_meta.get("run_id")
+            if not isinstance(meta_run_id, str) or not meta_run_id.strip():
+                raise InputError(f"{label} metadata missing valid run_id")
+            if meta_run_id != summary["run_id"]:
+                raise InputError(
+                    f"{label} metadata run_id {meta_run_id!r} != scored result run_id {summary['run_id']!r}"
+                )
+        if (
+            summary["model_id"] is not None
+            and run_meta.get("model_id") is not None
+            and run_meta["model_id"] != summary["model_id"]
+        ):
+            raise InputError(
+                f"{label} metadata model_id {run_meta['model_id']!r} != scored result model_id {summary['model_id']!r}"
+            )
+        if (
+            summary["prompt_id"] is not None
+            and run_meta.get("prompt_id") is not None
+            and run_meta["prompt_id"] != summary["prompt_id"]
+        ):
+            raise InputError(
+                f"{label} metadata prompt_id {run_meta['prompt_id']!r} != scored result prompt_id {summary['prompt_id']!r}"
+            )
+        if (
+            run_meta.get("probe_mode") is not None
+            and summary["probe_mode"] is not None
+            and run_meta["probe_mode"] != summary["probe_mode"]
+        ):
+            raise InputError(
+                f"{label} metadata probe_mode {run_meta['probe_mode']!r} != scored result probe_mode {summary['probe_mode']!r}"
+            )
+        if (
+            "probe_seed" in run_meta
+            and summary["probe_mode"] == "shuffle"
+            and run_meta["probe_seed"] != summary["probe_seed"]
+        ):
+            raise InputError(
+                f"{label} metadata probe_seed {run_meta['probe_seed']!r} != scored result probe_seed {summary['probe_seed']!r}"
+            )
+
+        if isinstance(backend_id, dict) and "max_pixels" in backend_id:
+            meta_mp_val = _validate_max_pixels_value(backend_id["max_pixels"], f"{label} metadata backend_identity")
+            meta_mp_known = True
+        elif "max_pixels" in run_meta:
+            meta_mp_val = _validate_max_pixels_value(run_meta["max_pixels"], f"{label} metadata")
+            meta_mp_known = True
+        elif isinstance(backend_id, dict) and backend_id.get("backend") == "fake":
+            meta_mp_val = None
+            meta_mp_known = True
+
+    if pred_mp_known and meta_mp_known and pred_mp_val != meta_mp_val:
+        raise InputError(
+            f"{label}: prediction max_pixels {pred_mp_val!r} disagrees with run metadata max_pixels {meta_mp_val!r}"
+        )
+    if meta_mp_known:
+        return meta_mp_val
+    if pred_mp_known:
+        return pred_mp_val
+    raise InputError(
+        f"cannot verify {label} effective max_pixels per docs/eval/eval-subset.md §4; "
+        "supply sidecar run metadata (--baseline-meta / --perturbed-meta) or predictions carrying max_pixels"
+    )
+
+
+def _discover_sidecar_meta_path(input_path: Path, *, is_results: bool) -> Path | None:
+    candidates = (
+        [
+            Path(f"{input_path}.meta.json"),
+            input_path.parent / "predictions.jsonl.meta.json",
+            input_path.parent / "run_meta.json",
+        ]
+        if is_results
+        else [Path(f"{input_path}.meta.json")]
+    )
+    found = [p for p in candidates if p.is_file()]
+    if len(found) > 1:
+        raise InputError(
+            f"multiple sidecar metadata files found next to {input_path}: {[str(p) for p in found]}; "
+            "pass explicit --baseline-meta / --perturbed-meta"
+        )
+    return found[0] if found else None
+
+
 def _extract_run_summary(
     scored_result: dict[str, Any], *, explicit_mode: str | None = None
-) -> tuple[dict[str, Any], dict[str, str | None]]:
+) -> tuple[dict[str, Any], dict[str, str | None], tuple[bool, int | None]]:
     if scored_result.get("no_image") is True:
         raise InputError("temporal_probe compare refuses Run B (no_image=True) text-only results")
     rows = scored_result.get("samples")
@@ -1177,6 +1302,9 @@ def _extract_run_summary(
     num_frames_seen: set[int] = set()
     input_prefixes: set[str] = set()
     base_input_ids: dict[str, str | None] = {}
+    pred_max_pixels_seen: set[int | None] = set()
+    pred_has_max_pixels = False
+    pred_missing_max_pixels = False
     for idx, row in enumerate(rows):
         if not isinstance(row, dict) or not isinstance(row.get("sample"), dict):
             raise InputError(f"scored results sample[{idx}] must be an object containing sample metadata")
@@ -1211,6 +1339,11 @@ def _extract_run_summary(
             val = pred.get(key)
             if isinstance(val, str) and val.strip():
                 bucket.add(val)
+        if "max_pixels" in pred:
+            pred_max_pixels_seen.add(_validate_max_pixels_value(pred["max_pixels"], f"prediction {cid}"))
+            pred_has_max_pixels = True
+        else:
+            pred_missing_max_pixels = True
         parsed = parse_probe_input_id(raw_input_id)
         row_mode = pred.get("probe_mode")
         row_seed = pred.get("probe_seed")
@@ -1247,6 +1380,12 @@ def _extract_run_summary(
         raise InputError(f"scored result mixes multiple probe_mode values: {sorted(modes)}")
     if len(seeds) > 1:
         raise InputError(f"scored result mixes multiple probe_seed values: {sorted(seeds, key=str)}")
+    if len(pred_max_pixels_seen) > 1:
+        raise InputError(
+            f"scored result mixes multiple max_pixels values: {sorted(pred_max_pixels_seen, key=str)}"
+        )
+    if pred_has_max_pixels and pred_missing_max_pixels:
+        raise InputError("scored result mixes predictions with and without max_pixels metadata")
 
     detected_mode = next(iter(modes)) if modes else None
     detected_seed = next(iter(seeds)) if seeds else None
@@ -1270,7 +1409,8 @@ def _extract_run_summary(
         "num_frames": next(iter(num_frames_seen)) if len(num_frames_seen) == 1 else None,
         "input_id_style": "temporal_probe" if "temporal_probe" in input_prefixes else "official_or_unprefixed",
     }
-    return summary, base_input_ids
+    pred_mp_info = (pred_has_max_pixels, next(iter(pred_max_pixels_seen)) if pred_has_max_pixels else None)
+    return summary, base_input_ids, pred_mp_info
 
 
 def _index_compare_records(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -1743,6 +1883,8 @@ def compare_scored_results(
     *,
     records: list[dict[str, Any]] | None = None,
     width_map: dict[str, tuple[int | None, str]] | None = None,
+    baseline_meta: dict[str, Any] | None = None,
+    perturbed_metas: list[dict[str, Any] | None] | None = None,
     exclusions: DevExclusions | None = None,
     enforce_exclusions: bool = True,
     sealed_guard: SealedTestGuard | None = None,
@@ -1755,6 +1897,10 @@ def compare_scored_results(
     """
     if not perturbed_results:
         raise InputError("at least one perturbed result is required for compare")
+    if perturbed_metas is not None and len(perturbed_metas) != len(perturbed_results):
+        raise InputError(
+            f"perturbed_metas length ({len(perturbed_metas)}) must match perturbed_results length ({len(perturbed_results)})"
+        )
 
     guard = sealed_guard if sealed_guard is not None else load_sealed_test_guard()
     guard.assert_not_sealed_subset_id(baseline_result.get("eval_subset_id"), context="temporal_probe compare baseline")
@@ -1773,13 +1919,23 @@ def compare_scored_results(
     else:
         active_exclusions = None
 
-    base_summary, base_input_ids = _extract_run_summary(baseline_result)
+    base_summary, base_input_ids, (base_mp_known, base_mp_val) = _extract_run_summary(baseline_result)
     if base_summary["probe_mode"] is not None and base_summary["probe_mode"] != "original":
         raise InputError(
             f"baseline result must be 'original' (or official Run A), got probe_mode={base_summary['probe_mode']!r}"
         )
     if base_summary["probe_mode"] is None:
         base_summary["probe_mode"] = "original"
+
+    base_max_pixels = _resolve_run_max_pixels(
+        base_summary,
+        base_mp_known,
+        base_mp_val,
+        baseline_meta,
+        label="baseline",
+    )
+    base_summary["max_pixels"] = base_max_pixels
+    base_summary["max_pixels_verified"] = True
 
     def _index_scored_rows(
         rows: list[Any], *, label: str
@@ -1801,7 +1957,10 @@ def compare_scored_results(
             truth_map[cid] = (sample.get("review_id"), row.get("review_status"), row.get("truth"))
         return row_by_cid, identity_map, truth_map
 
-    _base_by_cid, base_identity_map, base_truth_map = _index_scored_rows(base_rows, label="baseline result")
+    base_by_cid, base_identity_map, base_truth_map = _index_scored_rows(base_rows, label="baseline result")
+    base_attempted_cids = {
+        cid for cid, row in base_by_cid.items() if row["prediction_status"] != "unprocessed"
+    }
     band_map = _resolve_width_bands(base_rows, records=records, width_map=width_map)
 
     record_input_ids: dict[str, str] | None = None
@@ -1841,7 +2000,8 @@ def compare_scored_results(
 
     comparisons: list[dict[str, Any]] = []
     seen_labels: set[tuple[str, int | None, str | None]] = set()
-    for explicit_mode, pert_result in perturbed_results:
+    for idx_pert, (explicit_mode, pert_result) in enumerate(perturbed_results):
+        pert_meta = perturbed_metas[idx_pert] if perturbed_metas is not None else None
         guard.assert_not_sealed_subset_id(pert_result.get("eval_subset_id"), context="temporal_probe compare perturbed")
         guard.assert_not_sealed_split(pert_result.get("split"), context="temporal_probe compare perturbed")
         pert_rows = pert_result.get("samples")
@@ -1853,10 +2013,24 @@ def compare_scored_results(
                 [r["sample"] for r in pert_rows if isinstance(r, dict) and isinstance(r.get("sample"), dict)],
                 context="temporal_probe compare perturbed",
             )
-        pert_summary, pert_input_ids = _extract_run_summary(pert_result, explicit_mode=explicit_mode)
+        pert_summary, pert_input_ids, (pert_mp_known, pert_mp_val) = _extract_run_summary(
+            pert_result, explicit_mode=explicit_mode
+        )
         if pert_summary["probe_mode"] is None:
             raise InputError(
                 "cannot infer probe_mode for perturbed result; pass mode=<path> or probe-tagged predictions"
+            )
+        pert_max_pixels = _resolve_run_max_pixels(
+            pert_summary,
+            pert_mp_known,
+            pert_mp_val,
+            pert_meta,
+            label=f"perturbed ({pert_summary['probe_mode']})",
+        )
+        if pert_max_pixels != base_max_pixels:
+            raise InputError(
+                f"baseline max_pixels {base_max_pixels!r} != perturbed ({pert_summary['probe_mode']}) "
+                f"max_pixels {pert_max_pixels!r}; cross-max_pixels comparison is forbidden per docs/eval/eval-subset.md §4"
             )
         if not allow_cross_model:
             if (
@@ -1918,6 +2092,18 @@ def compare_scored_results(
                     f"for {len(pert_rec_mismatches)} candidate(s): {pert_rec_mismatches[:5]}"
                 )
 
+        pert_attempted_cids = {
+            cid for cid, row in pert_by_cid.items() if row["prediction_status"] != "unprocessed"
+        }
+        if pert_attempted_cids != base_attempted_cids:
+            unproc_in_pert = sorted(base_attempted_cids - pert_attempted_cids)
+            unproc_in_base = sorted(pert_attempted_cids - base_attempted_cids)
+            raise InputError(
+                f"perturbed result ({pert_summary['probe_mode']}) attempted/unprocessed coverage does not match baseline "
+                f"(baseline_attempted={len(base_attempted_cids)}, perturbed_attempted={len(pert_attempted_cids)}, "
+                f"unprocessed_only_in_perturbed={unproc_in_pert[:5]}, unprocessed_only_in_baseline={unproc_in_base[:5]})"
+            )
+
         label_key = (pert_summary["probe_mode"], pert_summary["probe_seed"], pert_summary["run_id"])
         if label_key in seen_labels:
             raise InputError(f"duplicate perturbed comparison entry: {label_key}")
@@ -1945,6 +2131,8 @@ def compare_scored_results(
                 "model_id": pert_summary["model_id"],
                 "prompt_id": pert_summary["prompt_id"],
                 "num_frames": pert_summary["num_frames"],
+                "max_pixels": pert_max_pixels,
+                "max_pixels_verified": True,
                 "by_source_type": by_source_type,
             }
         )
@@ -1967,6 +2155,8 @@ def compare_predictions(
     *,
     records: list[dict[str, Any]] | None = None,
     width_map: dict[str, tuple[int | None, str]] | None = None,
+    baseline_meta: dict[str, Any] | None = None,
+    perturbed_metas: list[dict[str, Any] | None] | None = None,
     exclusions: DevExclusions | None = None,
     enforce_exclusions: bool = True,
     sealed_guard: SealedTestGuard | None = None,
@@ -2005,6 +2195,8 @@ def compare_predictions(
         pert_scored_list,
         records=records,
         width_map=width_map,
+        baseline_meta=baseline_meta,
+        perturbed_metas=perturbed_metas,
         exclusions=exclusions,
         enforce_exclusions=enforce_exclusions,
         sealed_guard=guard,
@@ -2036,7 +2228,7 @@ def render_comparison_markdown(comparison: dict[str, Any]) -> str:
         "# 时序敏感度诊断报告（Temporal Sensitivity Probe）",
         "",
         f"- 契约版本：`{comparison['schema']}`",
-        f"- 基线（`original`）：`run_id={base.get('run_id')}`，`model_id={base.get('model_id')}`，`prompt_id={base.get('prompt_id')}`",
+        f"- 基线（`original`）：`run_id={base.get('run_id')}`，`model_id={base.get('model_id')}`，`prompt_id={base.get('prompt_id')}`，`max_pixels={base.get('max_pixels')}`",
         "- **硬约束（`docs/eval/eval-subset.md` §3）**：三档画幅（`w_le_200`、`w_200_400`、`w_gt_400`）与 `real`/`virtual` 严格分档独立报告，**严禁跨档合并标签准确率、无法判断率或翻转率**；来源数 `< 3` 时仅报个案与计数、不报比例。",
         "",
     ]
@@ -2047,7 +2239,7 @@ def render_comparison_markdown(comparison: dict[str, Any]) -> str:
             [
                 f"## 扰动模式：`{comp['probe_mode']}`{seed_note}{nf_note}",
                 "",
-                f"- `run_id={comp.get('run_id')}`，`model_id={comp.get('model_id')}`，`prompt_id={comp.get('prompt_id')}`",
+                f"- `run_id={comp.get('run_id')}`，`model_id={comp.get('model_id')}`，`prompt_id={comp.get('prompt_id')}`，`max_pixels={comp.get('max_pixels')}`",
                 "",
             ]
         )
@@ -2115,10 +2307,12 @@ def render_comparison_markdown(comparison: dict[str, Any]) -> str:
                         f"翻为 `未断裂` {_fmt_ratio(fb['to_unfractured'], allow_ratio=allow_ratio)}；"
                         f"翻为 `已断裂` {_fmt_ratio(fb['to_fractured'], allow_ratio=allow_ratio)}；"
                         f"翻为 `无法判断` {_fmt_ratio(fb['to_uncertain'], allow_ratio=allow_ratio)}；"
+                        f"非合法输出 {_fmt_ratio(fb['to_non_valid'], allow_ratio=allow_ratio)}；"
                         f"脱离 `发生断裂` 合计 {_fmt_ratio(fb['flipped_away_from_fracturing'], allow_ratio=allow_ratio)}",
                         f"- 全部真值 `发生断裂` 片段在扰动下坍缩（非 `发生断裂`）："
                         f"{_fmt_ratio(ac['not_fracturing'], allow_ratio=allow_ratio)}（`未断裂` {_fmt_ratio(ac['to_unfractured'], allow_ratio=allow_ratio)} / "
-                        f"`已断裂` {_fmt_ratio(ac['to_fractured'], allow_ratio=allow_ratio)} / `无法判断` {_fmt_ratio(ac['to_uncertain'], allow_ratio=allow_ratio)}）",
+                        f"`已断裂` {_fmt_ratio(ac['to_fractured'], allow_ratio=allow_ratio)} / `无法判断` {_fmt_ratio(ac['to_uncertain'], allow_ratio=allow_ratio)} / "
+                        f"非合法输出 {_fmt_ratio(ac['to_non_valid'], allow_ratio=allow_ratio)}）",
                         f"- 全档 `断裂状态` 坍缩：基线预测 `发生断裂` {_fmt_ratio(bc['predicted_fracturing_original'], allow_ratio=allow_ratio)} → "
                         f"扰动 {_fmt_ratio(bc['predicted_fracturing_perturbed'], allow_ratio=allow_ratio)} "
                         f"（Δ={_fmt_delta(bc['predicted_fracturing_delta'], allow_ratio=allow_ratio)}）；"
@@ -2379,18 +2573,53 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     if not using_results and not using_preds:
         raise InputError("provide either --baseline-results + --perturbed-results or --baseline-predictions + --perturbed-predictions")
 
+    def _load_cli_metas(
+        base_input_path: Path,
+        pert_input_specs: list[tuple[str | None, Path]],
+        *,
+        is_results: bool,
+    ) -> tuple[dict[str, Any] | None, list[dict[str, Any] | None]]:
+        if args.baseline_meta:
+            b_meta = read_json(args.baseline_meta)
+        else:
+            auto_base = _discover_sidecar_meta_path(base_input_path, is_results=is_results)
+            b_meta = read_json(auto_base) if auto_base is not None else None
+
+        p_metas: list[dict[str, Any] | None] = []
+        if args.perturbed_meta:
+            if len(args.perturbed_meta) != len(pert_input_specs):
+                raise InputError(
+                    f"--perturbed-meta count ({len(args.perturbed_meta)}) must match perturbed inputs count ({len(pert_input_specs)})"
+                )
+            for (input_mode, _input_path), meta_spec in zip(pert_input_specs, args.perturbed_meta):
+                meta_mode, meta_path = _parse_mode_path_arg(meta_spec)
+                if meta_mode is not None and input_mode is not None and meta_mode != input_mode:
+                    raise InputError(
+                        f"--perturbed-meta mode {meta_mode!r} disagrees with perturbed input mode {input_mode!r}"
+                    )
+                p_metas.append(read_json(meta_path))
+        else:
+            for _input_mode, input_path in pert_input_specs:
+                auto_pert = _discover_sidecar_meta_path(input_path, is_results=is_results)
+                p_metas.append(read_json(auto_pert) if auto_pert is not None else None)
+        return b_meta, p_metas
+
     if using_results:
         if not args.baseline_results or not args.perturbed_results:
             raise InputError("both --baseline-results and --perturbed-results are required")
-        base_res = read_json(args.baseline_results)
-        pert_list: list[tuple[str | None, dict[str, Any]]] = []
-        for spec in args.perturbed_results:
-            explicit_mode, path = _parse_mode_path_arg(spec)
-            pert_list.append((explicit_mode, read_json(path)))
+        base_res_path = Path(args.baseline_results)
+        base_res = read_json(base_res_path)
+        pert_specs = [_parse_mode_path_arg(spec) for spec in args.perturbed_results]
+        pert_list: list[tuple[str | None, dict[str, Any]]] = [
+            (explicit_mode, read_json(path)) for explicit_mode, path in pert_specs
+        ]
+        baseline_meta, perturbed_metas = _load_cli_metas(base_res_path, pert_specs, is_results=True)
         comparison = compare_scored_results(
             base_res,
             pert_list,
             records=records,
+            baseline_meta=baseline_meta,
+            perturbed_metas=perturbed_metas,
             exclusions=exclusions,
             enforce_exclusions=True,
             sealed_guard=sealed_guard,
@@ -2403,17 +2632,21 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             raise InputError("--manifest and --reviews are required when comparing raw predictions")
         manifest = read_json(args.manifest)
         reviews = read_jsonl(args.reviews)
-        base_preds = read_jsonl(args.baseline_predictions)
-        pert_preds_list: list[tuple[str | None, list[dict[str, Any]]]] = []
-        for spec in args.perturbed_predictions:
-            explicit_mode, path = _parse_mode_path_arg(spec)
-            pert_preds_list.append((explicit_mode, read_jsonl(path)))
+        base_preds_path = Path(args.baseline_predictions)
+        base_preds = read_jsonl(base_preds_path)
+        pert_specs = [_parse_mode_path_arg(spec) for spec in args.perturbed_predictions]
+        pert_preds_list: list[tuple[str | None, list[dict[str, Any]]]] = [
+            (explicit_mode, read_jsonl(path)) for explicit_mode, path in pert_specs
+        ]
+        baseline_meta, perturbed_metas = _load_cli_metas(base_preds_path, pert_specs, is_results=False)
         comparison = compare_predictions(
             manifest,
             reviews,
             base_preds,
             pert_preds_list,
             records=records,
+            baseline_meta=baseline_meta,
+            perturbed_metas=perturbed_metas,
             exclusions=exclusions,
             enforce_exclusions=True,
             sealed_guard=sealed_guard,
@@ -2498,6 +2731,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--perturbed-predictions",
         nargs="+",
         help="One or more perturbed predictions.jsonl (optionally prefixed as mode=path)",
+    )
+    p_cmp.add_argument("--baseline-meta", help="Optional sidecar .meta.json for baseline run (auto-discovered if adjacent)")
+    p_cmp.add_argument(
+        "--perturbed-meta",
+        nargs="+",
+        help="Optional sidecar .meta.json path(s) aligned 1-to-1 with perturbed inputs (auto-discovered if adjacent)",
     )
     p_cmp.add_argument("--records", help="Frames records JSONL providing authoritative media.width / size_bucket")
     p_cmp.add_argument("--output", required=True, help="New output directory for comparison.json and report.md")
