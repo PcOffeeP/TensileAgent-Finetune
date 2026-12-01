@@ -433,6 +433,7 @@ def test_colab_notebooks_valid_nbformat_v4_syntax_and_dec008_pins() -> None:
         "cap_pixels_per_frame",
         "preset.vllm_max_model_len",
         "script.five_label_eval.width_band_report",
+        "write_per_sample_results_archive",
         "FULL_RESULTS_JSON",
         "run_meta.json",
         "width_band_report.json",
@@ -441,6 +442,8 @@ def test_colab_notebooks_valid_nbformat_v4_syntax_and_dec008_pins() -> None:
         assert required_eval_item in eval_text, f"colab_sft_eval.ipynb missing required item: {required_eval_item!r}"
     # Verify the legacy 8f-images-only hard block has been removed now that infer.py supports video/16f.
     assert 'MODALITY != "images" or NUM_FRAMES != 8' not in eval_text
+    # Verify Cell 7 never copies raw full-run results.json (which carries cross-band pooled groups) verbatim.
+    assert 'shutil.copy2(FULL_SCORE_STAGE_DIR / "results.json"' not in eval_text
 
 
 def test_rebind_eval_subset_identity_for_fold0_eval_dev_val_and_infer_score_end_to_end(
@@ -752,10 +755,22 @@ def test_colab_eval_run_dir_layout_directly_consumable_by_width_band_report_vide
                 ]
             ) == 0
 
-            # Mirror exact DRIVE_EVAL_OUT_DIR root layout synced by colab_sft_eval.ipynb Cell 7.
+            # Mirror exact DRIVE_EVAL_OUT_DIR root archiving helper used by colab_sft_eval.ipynb Cell 7.
+            raw_stage_results = json.loads((stage_dir / "results.json").read_text(encoding="utf-8"))
+            assert "groups" in raw_stage_results  # score.py emits cross-band groups in staging output
             drive_dir = tmp_path / "drive_eval_runs" / run_id
             drive_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(stage_dir / "results.json", drive_dir / "results.json")
+            width_band_report.write_per_sample_results_archive(
+                stage_dir / "results.json",
+                drive_dir / "results.json",
+                overwrite=True,
+            )
+            archived_results = json.loads((drive_dir / "results.json").read_text(encoding="utf-8"))
+            assert "groups" not in archived_results
+            assert len(archived_results["samples"]) == 69
+            assert archived_results["scoring_version"] == score.VERSION
+            assert archived_results["manifest_version"] == "eval-dev-v1-fold0-val"
+            assert "groups_omitted_policy" in archived_results
             shutil.copy2(preds_jsonl, drive_dir / "predictions.jsonl")
             shutil.copy2(Path(f"{preds_jsonl}.meta.json"), drive_dir / "predictions.jsonl.meta.json")
             (drive_dir / "run_meta.json").write_text(

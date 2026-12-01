@@ -687,3 +687,76 @@ def test_require_paired_rejects_unprocessed_denominator_skew_but_allows_failed_a
         assert comp_band["attempted_aligned"] is True
         assert comp_band["attempted_mismatch"] == 0
         assert comp_band["fields"]["断裂状态"]["accuracy"]["delta_pp"] == 0.0
+
+
+def test_truth_mismatch_sets_paired_exact_false_and_renders_markdown_note(tmp_path):
+    """Regression test for PRRT_kwDOV_Kcts695zAX: truth-snapshot mismatch must set paired_exact=False in non-strict mode."""
+    legal_raw = json.dumps(LEGAL, ensure_ascii=False)
+    specs = [
+        ("c1", "s1", "real", 500, "success", legal_raw),
+        ("c2", "s2", "real", 520, "success", legal_raw),
+        ("c3", "s3", "real", 540, "success", legal_raw),
+    ]
+    base_dir, sub_manifest = _make_synthetic_results_and_manifest(tmp_path, specs, run_id="truth-base")
+    same_dir, _ = _make_synthetic_results_and_manifest(tmp_path, specs, run_id="truth-same")
+    base_results = json.loads((base_dir / "results.json").read_text(encoding="utf-8"))
+
+    # Case A: identical candidate_ids, clip identity, and attempted set, but changed review_id on c1
+    alt_rev_dir = tmp_path / "truth-alt-rev"
+    alt_rev_dir.mkdir()
+    alt_rev_results = json.loads(json.dumps(base_results))
+    alt_rev_results["samples"][0]["sample"]["review_id"] = "rev-reannotated-999"
+    (alt_rev_dir / "results.json").write_text(
+        json.dumps(alt_rev_results, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    # Case B: changed truth label value on c2 (same review_id)
+    alt_lbl_dir = tmp_path / "truth-alt-label"
+    alt_lbl_dir.mkdir()
+    alt_lbl_results = json.loads(json.dumps(base_results))
+    alt_lbl_results["samples"][1]["truth"]["断裂状态"]["value"] = "未断裂"
+    (alt_lbl_dir / "results.json").write_text(
+        json.dumps(alt_lbl_results, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    for label, alt_dir in (("alt_rev", alt_rev_dir), ("alt_lbl", alt_lbl_dir)):
+        # Non-strict mode: paired_exact MUST be False, truth_aligned False, Markdown shows 否 + truth warning
+        non_strict = width_band_report.build_width_band_report(
+            [f"base={base_dir}", f"{label}={alt_dir}"],
+            subvideo_manifest_path=sub_manifest,
+            compare_pairs=[f"base:{label}"],
+            require_paired=False,
+        )
+        gt = non_strict["comparisons"][0]["source_types"]["real"]["bands"]["w_gt_400"]
+        assert gt["clip_identity_aligned"] is True
+        assert gt["attempted_aligned"] is True
+        assert gt["truth_aligned"] is False
+        assert gt["paired_exact"] is False
+        md = width_band_report.render_markdown(non_strict)
+        assert "| `w_gt_400` | 宽 ≥ 400 | 否 | 3 |" in md
+        assert "`w_gt_400` 人审真值快照不一致" in md
+
+        # Strict mode: fails closed with InputError
+        with pytest.raises(InputError, match="mismatched ground truth"):
+            width_band_report.build_width_band_report(
+                [f"base={base_dir}", f"{label}={alt_dir}"],
+                subvideo_manifest_path=sub_manifest,
+                compare_pairs=[f"base:{label}"],
+                require_paired=True,
+            )
+
+    # Identical truth still reports paired_exact=True and Markdown 是 with no truth-mismatch note
+    ok = width_band_report.build_width_band_report(
+        [f"base={base_dir}", f"same={same_dir}"],
+        subvideo_manifest_path=sub_manifest,
+        compare_pairs=["base:same"],
+        require_paired=False,
+    )
+    ok_gt = ok["comparisons"][0]["source_types"]["real"]["bands"]["w_gt_400"]
+    assert ok_gt["paired_exact"] is True
+    assert ok_gt["truth_aligned"] is True
+    ok_md = width_band_report.render_markdown(ok)
+    assert "| `w_gt_400` | 宽 ≥ 400 | 是 | 3 |" in ok_md
+    assert "人审真值快照不一致" not in ok_md

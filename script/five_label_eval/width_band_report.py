@@ -95,6 +95,34 @@ def _safe_write_text(path: Path, text: str, *, overwrite: bool = False) -> None:
         raise InputError(f"output file already exists (pass --overwrite to replace): {path}") from exc
 
 
+def strip_cross_band_groups(scored_results: dict[str, Any]) -> dict[str, Any]:
+    """Return per-sample scored archive without ``score.py`` cross-width-band pooled ``groups``."""
+    if not isinstance(scored_results, dict) or not isinstance(scored_results.get("samples"), list):
+        raise InputError("scored results must be an object containing a samples array")
+    archived = {k: v for k, v in scored_results.items() if k != "groups"}
+    archived["groups_omitted_policy"] = (
+        "DEC-008 §1 / eval-subset.md §3: cross-width-band pooled groups omitted; "
+        "compute per-width-band metrics via script.five_label_eval.width_band_report"
+    )
+    return archived
+
+
+def write_per_sample_results_archive(
+    src_results_path: Path | str,
+    dst_results_path: Path | str,
+    *,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Read a ``score.py`` ``results.json`` and write a per-sample-only archive (no ``groups``) safely."""
+    archived = strip_cross_band_groups(read_json(src_results_path))
+    _safe_write_text(
+        Path(dst_results_path),
+        json.dumps(archived, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        overwrite=overwrite,
+    )
+    return archived
+
+
 def load_width_buckets(subvideo_manifest_path: Path | str) -> dict[str, dict[str, Any]]:
     """Build ``candidate_id -> {width, height, size_bucket, clip_sha256}`` from ``data/sub_video/manifest.json``."""
     manifest_path = Path(subvideo_manifest_path)
@@ -551,8 +579,16 @@ def compare_runs_by_width_band(
                 sorted(b_attempted ^ c_attempted) if attempted_meta_present else sorted(b_cids | c_cids)
             )
             attempted_aligned = candidate_ids_exact and attempted_meta_present and (b_attempted == c_attempted)
-            paired_exact = candidate_ids_exact and clip_identity_aligned and attempted_aligned
-            truth_aligned = paired_exact and (b_band["truth_sha256"] == c_band["truth_sha256"])
+            b_truth_digest = b_band.get("truth_sha256")
+            c_truth_digest = c_band.get("truth_sha256")
+            truth_aligned = (
+                candidate_ids_exact
+                and clip_identity_aligned
+                and attempted_aligned
+                and _is_valid_sha256(b_truth_digest)
+                and b_truth_digest == c_truth_digest
+            )
+            paired_exact = candidate_ids_exact and clip_identity_aligned and attempted_aligned and truth_aligned
             if require_paired and not candidate_ids_exact:
                 raise InputError(
                     f"comparison {cand_label!r} vs {base_label!r} ({st}/{band}) is not strictly paired: "
@@ -803,6 +839,14 @@ def render_markdown(payload: dict[str, Any]) -> str:
                         mismatch_notes.append(
                             f"- `{band}` 存在 {bd['attempted_mismatch']} 条已尝试样本集合不一致"
                             f"（`unprocessed` 分母偏移）：{preview}"
+                        )
+                    if (
+                        bd.get("clip_identity_aligned", False)
+                        and bd.get("attempted_aligned", False)
+                        and not bd.get("truth_aligned", True)
+                    ):
+                        mismatch_notes.append(
+                            f"- `{band}` 人审真值快照不一致（`review_id` / `review_status` / `truth` 存在差异），不构成严格配对"
                         )
                 lines.append("")
                 if mismatch_notes:
