@@ -22,7 +22,7 @@ from typing import Any
 
 from .errors import InputError
 from .frames import SIZE_BUCKET_SOURCE, size_bucket
-from .score import FIELDS, aggregate, read_json
+from .score import FIELDS, STATUS as PREDICTION_STATUSES, aggregate, read_json
 
 REPORT_SCHEMA = "five-label-width-band-report/1"
 WIDTH_BANDS = ("w_le_200", "w_200_400", "w_gt_400")
@@ -96,7 +96,7 @@ def _safe_write_text(path: Path, text: str, *, overwrite: bool = False) -> None:
 
 
 def load_width_buckets(subvideo_manifest_path: Path | str) -> dict[str, dict[str, Any]]:
-    """Build ``candidate_id -> {width, height, size_bucket}`` from ``data/sub_video/manifest.json``."""
+    """Build ``candidate_id -> {width, height, size_bucket, clip_sha256}`` from ``data/sub_video/manifest.json``."""
     manifest_path = Path(subvideo_manifest_path)
     if not manifest_path.is_file():
         raise InputError(f"sub-video manifest not found: {manifest_path}")
@@ -120,10 +120,16 @@ def load_width_buckets(subvideo_manifest_path: Path | str) -> dict[str, dict[str
         height = media.get("height")
         if isinstance(width, bool) or not isinstance(width, int) or width <= 0:
             raise InputError(f"{manifest_path}: {cid} missing positive integer output.media.width (got {width!r})")
+        clip_sha256 = output.get("sha256")
+        if not _is_valid_sha256(clip_sha256):
+            raise InputError(
+                f"{manifest_path}: {cid} missing valid lowercase SHA256 output.sha256 (got {clip_sha256!r})"
+            )
         width_map[cid] = {
             "width": width,
             "height": height if isinstance(height, int) and not isinstance(height, bool) else None,
             "size_bucket": size_bucket(width),
+            "clip_sha256": clip_sha256,
         }
     return width_map
 
@@ -297,6 +303,11 @@ def summarize_run_by_width_band(
         st = row["sample"].get("source_type")
         if st not in by_source_type:
             raise InputError(f"{provenance['label']}: samples[{idx}] has invalid source_type {st!r}")
+        pred_status = row.get("prediction_status")
+        if pred_status not in PREDICTION_STATUSES:
+            raise InputError(
+                f"{provenance['label']}: samples[{idx}] ({cid}) has invalid prediction_status {pred_status!r}"
+            )
         by_source_type[st].append(row)
 
     if source_types is None:
@@ -317,7 +328,26 @@ def summarize_run_by_width_band(
                 raise InputError(
                     f"{provenance['label']}: candidate_id {cid!r} not found in sub-video manifest width map"
                 )
-            band = width_map[cid]["size_bucket"]
+            manifest_entry = width_map[cid]
+            expected_clip_sha = manifest_entry.get("clip_sha256")
+            if not _is_valid_sha256(expected_clip_sha):
+                raise InputError(
+                    f"{provenance['label']}: sub-video manifest width map entry for {cid!r} "
+                    f"missing valid lowercase SHA256 clip_sha256 (got {expected_clip_sha!r})"
+                )
+            sample_clip_sha = row["sample"].get("clip_sha256")
+            if not _is_valid_sha256(sample_clip_sha):
+                raise InputError(
+                    f"{provenance['label']}: candidate {cid!r} missing valid lowercase SHA256 "
+                    f"sample.clip_sha256 (got {sample_clip_sha!r})"
+                )
+            if sample_clip_sha != expected_clip_sha:
+                raise InputError(
+                    f"{provenance['label']}: candidate {cid!r} sample.clip_sha256 ({sample_clip_sha}) "
+                    f"does not match sub-video manifest output.sha256 ({expected_clip_sha}); "
+                    "refusing to bucket width against a mismatched clip version"
+                )
+            band = manifest_entry["size_bucket"]
             rows_by_band[band].append(row)
 
         bands_out: dict[str, Any] = {}
@@ -397,6 +427,16 @@ def summarize_run_by_width_band(
                     if _is_valid_nonempty_str(r["sample"].get("source_id"))
                 }),
                 "candidate_ids": sorted(r["sample"]["candidate_id"] for r in band_rows),
+                "attempted_candidate_ids": sorted(
+                    r["sample"]["candidate_id"]
+                    for r in band_rows
+                    if r.get("prediction_status") != "unprocessed"
+                ),
+                "unprocessed_candidate_ids": sorted(
+                    r["sample"]["candidate_id"]
+                    for r in band_rows
+                    if r.get("prediction_status") == "unprocessed"
+                ),
                 "request_status_counts": {
                     "success": req_counts.get("success", 0),
                     "failed": req_counts.get("request_failed", 0),
@@ -495,7 +535,23 @@ def compare_runs_by_width_band(
                 and _is_valid_sha256(b_clip_digest)
                 and b_clip_digest == c_clip_digest
             )
-            paired_exact = candidate_ids_exact and clip_identity_aligned
+            b_attempted_raw = b_band.get("attempted_candidate_ids")
+            c_attempted_raw = c_band.get("attempted_candidate_ids")
+            attempted_meta_present = (
+                isinstance(b_attempted_raw, list)
+                and isinstance(c_attempted_raw, list)
+                and all(isinstance(x, str) for x in b_attempted_raw)
+                and all(isinstance(x, str) for x in c_attempted_raw)
+            )
+            b_attempted = set(b_attempted_raw) if attempted_meta_present else set()
+            c_attempted = set(c_attempted_raw) if attempted_meta_present else set()
+            base_only_attempted = sorted(b_attempted - c_attempted)
+            cand_only_attempted = sorted(c_attempted - b_attempted)
+            attempted_mismatch_cids = (
+                sorted(b_attempted ^ c_attempted) if attempted_meta_present else sorted(b_cids | c_cids)
+            )
+            attempted_aligned = candidate_ids_exact and attempted_meta_present and (b_attempted == c_attempted)
+            paired_exact = candidate_ids_exact and clip_identity_aligned and attempted_aligned
             truth_aligned = paired_exact and (b_band["truth_sha256"] == c_band["truth_sha256"])
             if require_paired and not candidate_ids_exact:
                 raise InputError(
@@ -514,6 +570,23 @@ def compare_runs_by_width_band(
                 raise InputError(
                     f"comparison {cand_label!r} vs {base_label!r} ({st}/{band}) is not strictly paired: "
                     f"{detail} (clip_sha256/source_id/manifest_sha256 must match across runs)"
+                )
+            if require_paired and not attempted_aligned:
+                if not attempted_meta_present:
+                    detail = "attempted_candidate_ids metadata missing"
+                else:
+                    preview = ", ".join(attempted_mismatch_cids[:5])
+                    if len(attempted_mismatch_cids) > 5:
+                        preview += f", ... (+{len(attempted_mismatch_cids) - 5} more)"
+                    detail = (
+                        f"attempted candidate set mismatch "
+                        f"(base_attempted={len(b_attempted)}, candidate_attempted={len(c_attempted)}, "
+                        f"base_only_attempted={len(base_only_attempted)}, "
+                        f"candidate_only_attempted={len(cand_only_attempted)}; "
+                        f"unprocessed skew on: {preview})"
+                    )
+                raise InputError(
+                    f"comparison {cand_label!r} vs {base_label!r} ({st}/{band}) is not strictly paired: {detail}"
                 )
             if require_paired and not truth_aligned:
                 raise InputError(
@@ -538,6 +611,9 @@ def compare_runs_by_width_band(
                 "clip_identity_aligned": clip_identity_aligned,
                 "clip_identity_mismatch": len(mismatched_cids),
                 "clip_identity_mismatch_candidates": mismatched_cids,
+                "attempted_aligned": attempted_aligned,
+                "attempted_mismatch": len(attempted_mismatch_cids),
+                "attempted_mismatch_candidates": attempted_mismatch_cids,
                 "truth_aligned": truth_aligned,
                 "shared_candidates": len(shared_cids) - len(mismatched_cids),
                 "base_clips": b_band["clips"],
@@ -719,6 +795,15 @@ def render_markdown(payload: dict[str, Any]) -> str:
                             f"- `{band}` 存在 {bd['clip_identity_mismatch']} 条片段身份不一致或缺失"
                             f"（`clip_sha256` / `source_id` / `manifest_sha256`）：{preview}"
                         )
+                    if bd.get("attempted_mismatch", 0) > 0:
+                        cands = bd.get("attempted_mismatch_candidates") or []
+                        preview = ", ".join(cands[:5])
+                        if len(cands) > 5:
+                            preview += f", ... (+{len(cands) - 5} more)"
+                        mismatch_notes.append(
+                            f"- `{band}` 存在 {bd['attempted_mismatch']} 条已尝试样本集合不一致"
+                            f"（`unprocessed` 分母偏移）：{preview}"
+                        )
                 lines.append("")
                 if mismatch_notes:
                     lines.extend(mismatch_notes)
@@ -896,7 +981,8 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help=(
             "Fail closed if compared runs do not match on source_types, candidate_ids, "
-            "clip identity (clip_sha256/source_id/manifest_sha256), and ground-truth snapshot in each width band"
+            "clip identity (clip_sha256/source_id/manifest_sha256), attempted candidate sets "
+            "(no unprocessed denominator skew), and ground-truth snapshot in each width band"
         ),
     )
     parser.add_argument("--json-out", help="Write machine-readable JSON report to this path")

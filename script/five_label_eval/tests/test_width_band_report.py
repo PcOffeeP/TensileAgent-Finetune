@@ -73,7 +73,7 @@ def _make_synthetic_results_and_manifest(
             })
         subvideo_candidates.append({
             "candidate_id": cid,
-            "output": {"media": {"width": width, "height": 240}},
+            "output": {"sha256": clip_sha, "media": {"width": width, "height": 240}},
         })
 
     scored = score.score(
@@ -164,6 +164,8 @@ def test_real_archived_qwen_runa_vs_runb_reproduces_width_band_breakdown_and_dec
     assert all(c_bands[b]["clip_identity_aligned"] is True for b in width_band_report.WIDTH_BANDS)
     assert all(c_bands[b]["clip_identity_mismatch"] == 0 for b in width_band_report.WIDTH_BANDS)
     assert all(c_bands[b]["clip_identity_mismatch_candidates"] == [] for b in width_band_report.WIDTH_BANDS)
+    assert all(c_bands[b]["attempted_aligned"] is True for b in width_band_report.WIDTH_BANDS)
+    assert all(c_bands[b]["attempted_mismatch"] == 0 for b in width_band_report.WIDTH_BANDS)
     assert round(c_bands["w_le_200"]["fields"]["断裂状态"]["accuracy"]["delta_pp"], 2) == 38.39
     assert round(c_bands["w_200_400"]["fields"]["断裂状态"]["accuracy"]["delta_pp"], 2) == 50.00
     assert round(c_bands["w_gt_400"]["fields"]["断裂状态"]["accuracy"]["delta_pp"], 2) == 50.00
@@ -332,8 +334,8 @@ def test_cli_outputs_fail_closed_guards_and_unpaired_rejection(tmp_path):
         json.dumps(
             {
                 "candidates": [
-                    {"candidate_id": "c1", "output": {"media": {"width": 500, "height": 240}}},
-                    {"candidate_id": "c2", "output": {"media": {"width": 500, "height": 240}}},
+                    {"candidate_id": "c1", "output": {"sha256": f"{1:064x}", "media": {"width": 500, "height": 240}}},
+                    {"candidate_id": "c2", "output": {"sha256": f"{1:064x}", "media": {"width": 500, "height": 240}}},
                 ]
             },
             ensure_ascii=False,
@@ -428,7 +430,8 @@ def test_clip_identity_mismatch_rejected_when_strict_and_flagged_when_non_strict
     )
     base_results = json.loads((base_dir / "results.json").read_text(encoding="utf-8"))
 
-    # 1. Regenerated clip bytes (changed clip_sha256 on c2) with identical candidate_id & truth
+    # 1. Regenerated clip bytes (changed clip_sha256 on c2) with identical candidate_id & truth:
+    #    - Under a single shared sub-video manifest, width bucketing itself fails closed!
     alt_sha_dir = tmp_path / "clip-alt-sha"
     alt_sha_dir.mkdir()
     alt_sha_results = json.loads(json.dumps(base_results))
@@ -437,8 +440,7 @@ def test_clip_identity_mismatch_rejected_when_strict_and_flagged_when_non_strict
         json.dumps(alt_sha_results, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-
-    with pytest.raises(InputError, match=r"clip identity.*c2"):
+    with pytest.raises(InputError, match=r"c2.*does not match sub-video manifest output\.sha256"):
         width_band_report.build_width_band_report(
             [f"base={base_dir}", f"alt={alt_sha_dir}"],
             subvideo_manifest_path=sub_manifest,
@@ -446,57 +448,75 @@ def test_clip_identity_mismatch_rejected_when_strict_and_flagged_when_non_strict
             require_paired=True,
         )
 
-    non_strict = width_band_report.build_width_band_report(
-        [f"base={base_dir}", f"alt={alt_sha_dir}"],
-        subvideo_manifest_path=sub_manifest,
-        compare_pairs=["base:alt"],
-        require_paired=False,
+    #    - Even when each run is summarized against its own matching sub-video manifest (v1 vs v2),
+    #      compare_runs_by_width_band MUST still detect clip_sha256 mismatch on c2!
+    base_width_map = width_band_report.load_width_buckets(sub_manifest)
+    alt_manifest = tmp_path / "alt_subvideo_manifest.json"
+    alt_manifest_obj = json.loads(sub_manifest.read_text(encoding="utf-8"))
+    alt_manifest_obj["candidates"][1]["output"]["sha256"] = "f" * 64
+    alt_manifest.write_text(json.dumps(alt_manifest_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    alt_width_map = width_band_report.load_width_buckets(alt_manifest)
+
+    base_summary = width_band_report.summarize_run_by_width_band(
+        base_results,
+        base_width_map,
+        provenance={"label": "base", "run_id": "clip-base", "model_id": "m", "artifacts": {"results_json": "base"}},
     )
-    gt_delta = non_strict["comparisons"][0]["source_types"]["real"]["bands"]["w_gt_400"]
+    alt_summary = width_band_report.summarize_run_by_width_band(
+        alt_sha_results,
+        alt_width_map,
+        provenance={"label": "alt", "run_id": "clip-alt", "model_id": "m", "artifacts": {"results_json": "alt"}},
+    )
+    with pytest.raises(InputError, match=r"clip identity.*c2"):
+        width_band_report.compare_runs_by_width_band(base_summary, alt_summary, require_paired=True)
+
+    comp_non_strict = width_band_report.compare_runs_by_width_band(base_summary, alt_summary, require_paired=False)
+    gt_delta = comp_non_strict["source_types"]["real"]["bands"]["w_gt_400"]
     assert gt_delta["paired_exact"] is False
     assert gt_delta["clip_identity_aligned"] is False
     assert gt_delta["clip_identity_mismatch"] == 1
     assert gt_delta["clip_identity_mismatch_candidates"] == ["c2"]
     assert gt_delta["truth_aligned"] is False
     assert gt_delta["shared_candidates"] == 2
-    md = width_band_report.render_markdown(non_strict)
+    md = width_band_report.render_markdown(
+        {
+            "policy": {"size_bucket_source": width_band_report.SIZE_BUCKET_SOURCE},
+            "runs": [base_summary, alt_summary],
+            "comparisons": [comp_non_strict],
+        }
+    )
     assert "| `w_gt_400` | 宽 ≥ 400 | 否 | 2 |" in md
     assert "c2" in md
 
-    # 2. Missing clip_sha256 in BOTH runs must still fail closed (None == None is NOT verified pairing)
-    missing_a_dir = tmp_path / "clip-missing-a"
-    missing_b_dir = tmp_path / "clip-missing-b"
-    missing_a_dir.mkdir()
-    missing_b_dir.mkdir()
+    # 2. Missing clip_sha256 fails closed both at summarize time AND in direct compare_runs_by_width_band (None != verified)
+    missing_dir = tmp_path / "clip-missing"
+    missing_dir.mkdir()
     missing_results = json.loads(json.dumps(base_results))
     del missing_results["samples"][0]["sample"]["clip_sha256"]
-    for d in (missing_a_dir, missing_b_dir):
-        (d / "results.json").write_text(
-            json.dumps(missing_results, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-
-    with pytest.raises(InputError, match=r"clip identity.*c1"):
-        width_band_report.build_width_band_report(
-            [f"ma={missing_a_dir}", f"mb={missing_b_dir}"],
-            subvideo_manifest_path=sub_manifest,
-            compare_pairs=["ma:mb"],
-            require_paired=True,
-        )
-
-    missing_non_strict = width_band_report.build_width_band_report(
-        [f"ma={missing_a_dir}", f"mb={missing_b_dir}"],
-        subvideo_manifest_path=sub_manifest,
-        compare_pairs=["ma:mb"],
-        require_paired=False,
+    (missing_dir / "results.json").write_text(
+        json.dumps(missing_results, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
     )
-    m_gt = missing_non_strict["comparisons"][0]["source_types"]["real"]["bands"]["w_gt_400"]
+    with pytest.raises(InputError, match=r"c1.*missing valid lowercase SHA256 sample\.clip_sha256"):
+        width_band_report.build_width_band_report([str(missing_dir)], subvideo_manifest_path=sub_manifest)
+
+    tampered_a = json.loads(json.dumps(base_summary))
+    tampered_b = json.loads(json.dumps(base_summary))
+    tampered_b["provenance"]["label"] = "base_copy"
+    for s in (tampered_a, tampered_b):
+        s["source_types"]["real"]["bands"]["w_gt_400"]["clip_identities"]["c1"]["clip_sha256"] = None
+        s["source_types"]["real"]["bands"]["w_gt_400"]["clip_identity_sha256"] = None
+    with pytest.raises(InputError, match=r"clip identity.*c1"):
+        width_band_report.compare_runs_by_width_band(tampered_a, tampered_b, require_paired=True)
+    m_gt = width_band_report.compare_runs_by_width_band(tampered_a, tampered_b, require_paired=False)[
+        "source_types"
+    ]["real"]["bands"]["w_gt_400"]
     assert m_gt["paired_exact"] is False
     assert m_gt["clip_identity_aligned"] is False
     assert m_gt["clip_identity_mismatch"] == 1
     assert m_gt["clip_identity_mismatch_candidates"] == ["c1"]
 
-    # 3. Changed manifest_sha256 or source_id also fails closed under --require-paired
+    # 3. Changed manifest_sha256 or source_id also fails closed under --require-paired (and flags non-strict)
     alt_manifest_dir = tmp_path / "clip-alt-manifest"
     alt_manifest_dir.mkdir()
     alt_manifest_results = json.loads(json.dumps(base_results))
@@ -512,6 +532,15 @@ def test_clip_identity_mismatch_rejected_when_strict_and_flagged_when_non_strict
             compare_pairs=["base:altm"],
             require_paired=True,
         )
+    altm_non_strict = width_band_report.build_width_band_report(
+        [f"base={base_dir}", f"altm={alt_manifest_dir}"],
+        subvideo_manifest_path=sub_manifest,
+        compare_pairs=["base:altm"],
+        require_paired=False,
+    )["comparisons"][0]["source_types"]["real"]["bands"]["w_gt_400"]
+    assert altm_non_strict["paired_exact"] is False
+    assert altm_non_strict["clip_identity_mismatch"] == 1
+    assert altm_non_strict["clip_identity_mismatch_candidates"] == ["c3"]
 
     alt_source_dir = tmp_path / "clip-alt-source"
     alt_source_dir.mkdir()
@@ -528,3 +557,133 @@ def test_clip_identity_mismatch_rejected_when_strict_and_flagged_when_non_strict
             compare_pairs=["base:alts"],
             require_paired=True,
         )
+
+
+def test_subvideo_manifest_output_sha256_verified_before_width_bucketing(tmp_path):
+    """Manifest width must belong to the exact scored clip_sha256 (prevent stale/regenerated mis-bucketing)."""
+    legal_raw = json.dumps(LEGAL, ensure_ascii=False)
+    specs = [
+        ("c1", "s1", "real", 200, "success", legal_raw),
+        ("c2", "s2", "real", 180, "success", legal_raw),
+        ("c3", "s3", "real", 160, "success", legal_raw),
+    ]
+    run_a_dir, orig_manifest = _make_synthetic_results_and_manifest(tmp_path, specs, run_id="old-a")
+    run_b_dir, _ = _make_synthetic_results_and_manifest(tmp_path, specs, run_id="old-b")
+
+    # Matching output.sha256 places all 3 clips in w_le_200 cleanly.
+    ok_payload = width_band_report.build_width_band_report(
+        [f"a={run_a_dir}", f"b={run_b_dir}"],
+        subvideo_manifest_path=orig_manifest,
+        compare_pairs=["a:b"],
+        require_paired=True,
+    )
+    a_bands = ok_payload["runs"][0]["source_types"]["real"]["bands"]
+    assert a_bands["w_le_200"]["clips"] == 3
+    assert a_bands["w_le_200"]["candidate_ids"] == ["c1", "c2", "c3"]
+    assert a_bands["w_gt_400"]["clips"] == 0
+
+    # Regenerated manifest changes c1 from width=200 (w_le_200) -> width=400 (w_gt_400) with new output.sha256.
+    regen_manifest = tmp_path / "regen_manifest.json"
+    regen_obj = json.loads(orig_manifest.read_text(encoding="utf-8"))
+    regen_obj["candidates"][0]["output"]["media"]["width"] = 400
+    regen_obj["candidates"][0]["output"]["sha256"] = "d" * 64
+    regen_manifest.write_text(json.dumps(regen_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    # Both single-run report and --require-paired two-run report must fail closed instead of mis-bucketing into w_gt_400.
+    with pytest.raises(InputError, match=r"c1.*does not match sub-video manifest output\.sha256"):
+        width_band_report.build_width_band_report([str(run_a_dir)], subvideo_manifest_path=regen_manifest)
+
+    with pytest.raises(InputError, match=r"c1.*does not match sub-video manifest output\.sha256"):
+        width_band_report.build_width_band_report(
+            [f"a={run_a_dir}", f"b={run_b_dir}"],
+            subvideo_manifest_path=regen_manifest,
+            compare_pairs=["a:b"],
+            require_paired=True,
+        )
+
+    # Manifest missing output.sha256 must also fail closed at load_width_buckets().
+    bad_manifest = tmp_path / "missing_sha_manifest.json"
+    bad_obj = json.loads(orig_manifest.read_text(encoding="utf-8"))
+    del bad_obj["candidates"][0]["output"]["sha256"]
+    bad_manifest.write_text(json.dumps(bad_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with pytest.raises(InputError, match=r"c1.*missing valid lowercase SHA256 output\.sha256"):
+        width_band_report.load_width_buckets(bad_manifest)
+
+
+def test_require_paired_rejects_unprocessed_denominator_skew_but_allows_failed_and_timeout(tmp_path):
+    """Unprocessed clips shrink score.py denominators and must not pass --require-paired as spurious paired gain."""
+    right_raw = json.dumps(LEGAL, ensure_ascii=False)
+    wrong_labels = json.loads(json.dumps(LEGAL))
+    wrong_labels["断裂状态"] = "未断裂"
+    wrong_raw = json.dumps(wrong_labels, ensure_ascii=False)
+
+    # Baseline: 3 sources in w_gt_400 -> 2 right (c1, c2) + 1 wrong (c3) = 2/3 (66.67%)
+    base_dir, sub_manifest = _make_synthetic_results_and_manifest(
+        tmp_path,
+        [
+            ("c1", "s1", "real", 500, "success", right_raw),
+            ("c2", "s2", "real", 520, "success", right_raw),
+            ("c3", "s3", "real", 540, "success", wrong_raw),
+        ],
+        run_id="attempted-base",
+    )
+    # Candidate with c3 unprocessed -> score.py excludes c3 -> 2/2 (100.00%, would fabricate +33.33 pp!)
+    unproc_dir, _ = _make_synthetic_results_and_manifest(
+        tmp_path,
+        [
+            ("c1", "s1", "real", 500, "success", right_raw),
+            ("c2", "s2", "real", 520, "success", right_raw),
+            ("c3", "s3", "real", 540, "unprocessed", None),
+        ],
+        run_id="attempted-unprocessed",
+    )
+
+    with pytest.raises(InputError, match=r"attempted candidate set mismatch.*c3"):
+        width_band_report.build_width_band_report(
+            [f"base={base_dir}", f"unproc={unproc_dir}"],
+            subvideo_manifest_path=sub_manifest,
+            compare_pairs=["base:unproc"],
+            require_paired=True,
+        )
+
+    non_strict = width_band_report.build_width_band_report(
+        [f"base={base_dir}", f"unproc={unproc_dir}"],
+        subvideo_manifest_path=sub_manifest,
+        compare_pairs=["base:unproc"],
+        require_paired=False,
+    )
+    gt_delta = non_strict["comparisons"][0]["source_types"]["real"]["bands"]["w_gt_400"]
+    assert gt_delta["paired_exact"] is False
+    assert gt_delta["attempted_aligned"] is False
+    assert gt_delta["attempted_mismatch"] == 1
+    assert gt_delta["attempted_mismatch_candidates"] == ["c3"]
+    assert gt_delta["truth_aligned"] is False
+    md = width_band_report.render_markdown(non_strict)
+    assert "| `w_gt_400` | 宽 ≥ 400 | 否 |" in md
+    assert "c3" in md
+
+    # Actual attempted failures (request_failed / timeout) stay in denominator (2/3 -> 2/3, 0.00 pp) & pass --require-paired!
+    for fail_status in ("request_failed", "timeout"):
+        cand_dir, _ = _make_synthetic_results_and_manifest(
+            tmp_path,
+            [
+                ("c1", "s1", "real", 500, "success", right_raw),
+                ("c2", "s2", "real", 520, "success", right_raw),
+                ("c3", "s3", "real", 540, fail_status, None),
+            ],
+            run_id=f"attempted-{fail_status}",
+        )
+        ok = width_band_report.build_width_band_report(
+            [f"base={base_dir}", f"cand={cand_dir}"],
+            subvideo_manifest_path=sub_manifest,
+            compare_pairs=["base:cand"],
+            require_paired=True,
+        )
+        cand_band = ok["runs"][1]["source_types"]["real"]["bands"]["w_gt_400"]
+        assert cand_band["fields"]["断裂状态"]["accuracy"]["numerator"] == 2
+        assert cand_band["fields"]["断裂状态"]["accuracy"]["denominator"] == 3
+        comp_band = ok["comparisons"][0]["source_types"]["real"]["bands"]["w_gt_400"]
+        assert comp_band["paired_exact"] is True
+        assert comp_band["attempted_aligned"] is True
+        assert comp_band["attempted_mismatch"] == 0
+        assert comp_band["fields"]["断裂状态"]["accuracy"]["delta_pp"] == 0.0

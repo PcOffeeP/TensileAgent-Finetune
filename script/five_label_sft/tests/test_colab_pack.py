@@ -432,6 +432,11 @@ def test_colab_notebooks_valid_nbformat_v4_syntax_and_dec008_pins() -> None:
         "do_sample_frames",
         "cap_pixels_per_frame",
         "preset.vllm_max_model_len",
+        "script.five_label_eval.width_band_report",
+        "FULL_RESULTS_JSON",
+        "run_meta.json",
+        "width_band_report.json",
+        "width_band_report.md",
     ):
         assert required_eval_item in eval_text, f"colab_sft_eval.ipynb missing required item: {required_eval_item!r}"
     # Verify the legacy 8f-images-only hard block has been removed now that infer.py supports video/16f.
@@ -611,3 +616,212 @@ def test_pack_train_rebinds_eval_subset_id_and_rejects_sealed_eval_test_id(tmp_p
             output_tar_gz=tmp_path / "train_bad_sid.tar.gz", pack_kind="train", num_frames=16,
         )
     assert not (tmp_path / "train_bad_sid.tar.gz").exists()
+
+
+def test_colab_eval_run_dir_layout_directly_consumable_by_width_band_report_video16f(
+    tmp_path: Path,
+) -> None:
+    """Two notebook-style video/16f Colab run dirs feed width_band_report --run directly with 3-band deltas."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import shutil
+    import threading
+
+    from script.five_label_eval import build_manifest, infer, score, width_band_report
+    from script.five_label_eval.backends import (
+        INPUT_MODALITY_VIDEO,
+        MODALITY_VIDEO_TEXT,
+        PAYLOAD_FORMAT_VIDEO_DATA_URL,
+    )
+    from script.five_label_eval.backends.fake_backend import LEGAL
+    from script.subvideo_review.server import ReviewApp
+
+    ctx = load_fold_isolation_context(0, repo_root=REPO_ROOT)
+    fold0_val_cids = sorted(ctx.eval_dev_fold_val_cids)
+    assert len(fold0_val_cids) == 69
+
+    # 1. Pack & unpack real Fold 0 eval-dev-val 16f pack covering all 3 width bands.
+    src_frames_dir = tmp_path / "src_eval_dev_16f"
+    raw_records = [
+        _make_verified_record_and_pngs(src_frames_dir, ctx=ctx, cid=cid, num_frames=16)
+        for cid in fold0_val_cids
+    ]
+    raw_jsonl = _write_records_jsonl(tmp_path / "raw_eval_dev_16f.jsonl", raw_records)
+    pack_tar = tmp_path / "colab_fold0_eval_dev_val_16f.tar.gz"
+    pack_colab_frames(
+        fold=0,
+        frames_manifest=raw_jsonl,
+        frames_dir=src_frames_dir,
+        output_tar_gz=pack_tar,
+        pack_kind="eval-dev-val",
+        num_frames=16,
+    )
+    unpack_dir = tmp_path / "unpacked_fold0_val_16f"
+    unpack_colab_pack(
+        pack_tar,
+        unpack_dir,
+        expected_pack_kind="eval-dev-val",
+        expected_fold=0,
+        expected_num_frames=16,
+    )
+
+    reviews_jsonl = tmp_path / "current_reviews.jsonl"
+    reviews_jsonl.write_text(ReviewApp(REPO_ROOT).export(all_revisions=False), encoding="utf-8")
+    cids_json = tmp_path / "fold0_val_cids.json"
+    cids_json.write_text(json.dumps(fold0_val_cids, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    manifest_json = tmp_path / "scoring_manifest_fold0_val.json"
+    assert build_manifest.main(
+        [
+            "--reviews", str(reviews_jsonl),
+            "--candidate-ids", str(cids_json),
+            "--manifest-version", "eval-dev-v1-fold0-val",
+            "--output", str(manifest_json),
+        ]
+    ) == 0
+
+    # 2. Local OpenAI-compatible mock server responding differently per model_id (base vs sft).
+    alt_pred = json.loads(json.dumps(LEGAL))
+    alt_pred["断裂状态"] = "未断裂"
+    payload_by_model = {
+        "qwen3-vl-8b-base": json.dumps(alt_pred, ensure_ascii=False),
+        "qwen3-vl-8b-sft-fold0-video16f": json.dumps(LEGAL, ensure_ascii=False),
+    }
+
+    class _MockVllmHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            model_name = body["model"]
+            content = payload_by_model[model_name]
+            resp = json.dumps(
+                {
+                    "id": "chatcmpl-test",
+                    "object": "chat.completion",
+                    "model": model_name,
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+                },
+                ensure_ascii=False,
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _MockVllmHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        run_dirs: dict[str, Path] = {}
+        for label, run_id, model_id in (
+            ("base", "colab-eval-fold0-video16f-base", "qwen3-vl-8b-base"),
+            ("sft", "colab-eval-fold0-video16f-sft", "qwen3-vl-8b-sft-fold0-video16f"),
+        ):
+            work_dir = tmp_path / f"work_{label}"
+            work_dir.mkdir(parents=True, exist_ok=True)
+            preds_jsonl = work_dir / "predictions.jsonl"
+            rc = infer.main(
+                [
+                    "--backend", "http",
+                    "--modality", "video",
+                    "--num-frames", "16",
+                    "--endpoint", f"http://127.0.0.1:{port}/v1",
+                    "--model-id", model_id,
+                    "--api-model-name", model_id,
+                    "--run-id", run_id,
+                    "--manifest", str(manifest_json),
+                    "--candidate-ids", str(cids_json),
+                    "--prompt-file", str(REPO_ROOT / "script/five_label_eval/prompts/five_label_v2.txt"),
+                    "--input-config", str(unpack_dir / "records.jsonl"),
+                    "--frames-dir", str(unpack_dir / "frames"),
+                    "--output", str(preds_jsonl),
+                ]
+            )
+            assert rc == 0
+
+            stage_dir = work_dir / "_full_score_stage"
+            assert score.main(
+                [
+                    "--manifest", str(manifest_json),
+                    "--reviews", str(reviews_jsonl),
+                    "--predictions", str(preds_jsonl),
+                    "--output", str(stage_dir),
+                ]
+            ) == 0
+
+            # Mirror exact DRIVE_EVAL_OUT_DIR root layout synced by colab_sft_eval.ipynb Cell 7.
+            drive_dir = tmp_path / "drive_eval_runs" / run_id
+            drive_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(stage_dir / "results.json", drive_dir / "results.json")
+            shutil.copy2(preds_jsonl, drive_dir / "predictions.jsonl")
+            shutil.copy2(Path(f"{preds_jsonl}.meta.json"), drive_dir / "predictions.jsonl.meta.json")
+            (drive_dir / "run_meta.json").write_text(
+                json.dumps(
+                    {
+                        "run_id": run_id,
+                        "model_id": model_id,
+                        "base_model_id": "Qwen/Qwen3-VL-8B-Instruct",
+                        "fold": 0,
+                        "eval_scope": "eval-dev-v1 ∩ fold_0_val",
+                        "backend": "http",
+                        "serving_engine": "vllm",
+                        "modality": MODALITY_VIDEO_TEXT,
+                        "input_modality": INPUT_MODALITY_VIDEO,
+                        "num_frames": 16,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ) + "\n",
+                encoding="utf-8",
+            )
+            run_dirs[label] = drive_dir
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    # 3. Directly pass the two notebook run directories to width_band_report CLI with --require-paired.
+    report_json = tmp_path / "colab_compare.json"
+    report_md = tmp_path / "colab_compare.md"
+    rc_report = width_band_report.main(
+        [
+            "--run", f"base={run_dirs['base']}",
+            "--run", f"sft={run_dirs['sft']}",
+            "--compare", "base:sft",
+            "--require-paired",
+            "--json-out", str(report_json),
+            "--md-out", str(report_md),
+        ]
+    )
+    assert rc_report == 0
+    payload = json.loads(report_json.read_text(encoding="utf-8"))
+    assert len(payload["runs"]) == 2
+    assert len(payload["comparisons"]) == 1
+
+    # Verify video/16f provenance is preserved on both runs.
+    for run in payload["runs"]:
+        prov = run["provenance"]
+        assert prov["modality"] == MODALITY_VIDEO_TEXT
+        assert prov["input_modality"] == INPUT_MODALITY_VIDEO
+        assert prov["num_frames"] == 16
+        assert prov["payload_format"] == PAYLOAD_FORMAT_VIDEO_DATA_URL
+        assert prov["backend"] == "http"
+        assert prov["serving_engine"] == "vllm"
+        bands = run["source_types"]["real"]["bands"]
+        assert sum(bands[b]["clips"] for b in width_band_report.WIDTH_BANDS) == 69
+        assert all(bands[b]["clips"] > 0 for b in width_band_report.WIDTH_BANDS)
+
+    comp_bands = payload["comparisons"][0]["source_types"]["real"]["bands"]
+    for b in width_band_report.WIDTH_BANDS:
+        assert comp_bands[b]["paired_exact"] is True
+        assert comp_bands[b]["clip_identity_aligned"] is True
+        assert comp_bands[b]["attempted_aligned"] is True
+        assert comp_bands[b]["clip_identity_mismatch"] == 0
+        assert comp_bands[b]["attempted_mismatch"] == 0
+        assert comp_bands[b]["fields"]["断裂状态"]["accuracy"]["delta_pp"] is not None
+    md_text = report_md.read_text(encoding="utf-8")
+    assert "`sft` vs `base`" in md_text
+    assert "`input_modality=video`" in md_text
+    assert "`num_frames=16`" in md_text
