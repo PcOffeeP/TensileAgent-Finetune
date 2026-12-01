@@ -1,0 +1,370 @@
+"""Offline unit & real-archive regression tests for width_band_report.py."""
+from __future__ import annotations
+
+import io
+import json
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+import pytest
+
+from script.five_label_eval import score, width_band_report
+from script.five_label_eval.backends.fake_backend import LEGAL
+from script.five_label_eval.score import FIELDS, InputError
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SUBVIDEO_MANIFEST = REPO_ROOT / "data/sub_video/manifest.json"
+RUNS_DIR = REPO_ROOT / "docs/eval/runs"
+QWEN_RUN_A = RUNS_DIR / "20261126-qwen3-vl-8b-vllm-dev-v1"
+QWEN_RUN_B = RUNS_DIR / "20261126-qwen3-vl-8b-vllm-runb-noimage-dev-v1"
+INTERNVL3_HF_RUN_A = RUNS_DIR / "20261126-internvl3-8b-hf-vllm-dev-v1"
+
+
+def _make_synthetic_results_and_manifest(
+    tmp_path: Path,
+    specs: list[tuple[str, str, str, int, str, str | None]],
+    *,
+    run_id: str = "synth-run",
+    model_id: str = "synth-model",
+) -> tuple[Path, Path]:
+    """Build a synthetic scored results.json (via real score.score) and matching sub-video manifest.
+
+    Each spec is ``(candidate_id, source_id, source_type, width, status, raw_output)``.
+    """
+    manifest_sha = "a" * 64
+    scoring_samples = []
+    reviews = []
+    predictions = []
+    subvideo_candidates = []
+
+    for idx, (cid, sid, stype, width, status, raw_output) in enumerate(specs):
+        clip_sha = f"{idx + 1:064x}"
+        rev_id = f"rev-{idx:03d}"
+        scoring_samples.append({
+            "manifest_sha256": manifest_sha,
+            "candidate_id": cid,
+            "clip_sha256": clip_sha,
+            "source_id": sid,
+            "source_type": stype,
+            "review_id": rev_id,
+        })
+        reviews.append({
+            "manifest_sha256": manifest_sha,
+            "candidate_id": cid,
+            "clip_sha256": clip_sha,
+            "source_id": sid,
+            "source_type": stype,
+            "review_id": rev_id,
+            "review_status": "confirmed",
+            "labels": LEGAL,
+        })
+        if status != "unprocessed":
+            predictions.append({
+                "candidate_id": cid,
+                "clip_sha256": clip_sha,
+                "run_id": run_id,
+                "model_id": model_id,
+                "prompt_id": "prompt@sha256:" + "b" * 64,
+                "input_id": f"input-{cid}",
+                "request_id": f"{run_id}/{cid}",
+                "status": status,
+                "raw_output": raw_output,
+                "input_review_id": None,
+            })
+        subvideo_candidates.append({
+            "candidate_id": cid,
+            "output": {"media": {"width": width, "height": 240}},
+        })
+
+    scored = score.score(
+        {"manifest_version": "synth/1", "samples": scoring_samples},
+        reviews,
+        predictions,
+    )
+    run_dir = tmp_path / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    results_path = run_dir / "results.json"
+    results_path.write_text(json.dumps(scored, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    subvideo_path = tmp_path / f"{run_id}_subvideo_manifest.json"
+    subvideo_path.write_text(
+        json.dumps({"candidates": subvideo_candidates}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return run_dir, subvideo_path
+
+
+def test_real_archived_qwen_runa_vs_runb_reproduces_width_band_breakdown_and_dec008_deltas():
+    payload = width_band_report.build_width_band_report(
+        [f"run_b={QWEN_RUN_B}", f"run_a={QWEN_RUN_A}"],
+        subvideo_manifest_path=SUBVIDEO_MANIFEST,
+        compare_pairs=["run_b:run_a"],
+        require_paired=True,
+    )
+
+    assert payload["schema"] == width_band_report.REPORT_SCHEMA
+    assert payload["policy"]["pooled_cross_band_metrics"] is False
+    assert payload["policy"]["width_bands"] == ["w_le_200", "w_200_400", "w_gt_400"]
+
+    runs_by_label = {r["provenance"]["label"]: r for r in payload["runs"]}
+    run_a = runs_by_label["run_a"]
+    run_b = runs_by_label["run_b"]
+
+    # Confirm no cross-band pooled metric keys exist anywhere in the run summary.
+    for run in (run_a, run_b):
+        real_sec = run["source_types"]["real"]
+        assert set(real_sec["bands"].keys()) == {"w_le_200", "w_200_400", "w_gt_400"}
+        assert "overall" not in real_sec and "pooled" not in real_sec and "total" not in real_sec
+
+    # Exact counts & values from docs/eval/runs/width-band-breakdown.md (Qwen3-VL-8B Run A)
+    a_bands = run_a["source_types"]["real"]["bands"]
+    assert (a_bands["w_le_200"]["sources"], a_bands["w_le_200"]["clips"]) == (48, 112)
+    assert (a_bands["w_200_400"]["sources"], a_bands["w_200_400"]["clips"]) == (20, 42)
+    assert (a_bands["w_gt_400"]["sources"], a_bands["w_gt_400"]["clips"]) == (19, 56)
+
+    for b in a_bands.values():
+        assert b["request_status_counts"] == {"success": b["clips"], "failed": 0, "timeout": 0, "unprocessed": 0}
+        assert b["strict_format_valid"]["numerator"] == b["clips"]
+        assert b["strict_format_valid"]["value"] == 1.0
+        assert b["small_sample_guard"] is False
+
+    assert a_bands["w_le_200"]["all_five_correct_supplement"]["numerator"] == 1
+    assert a_bands["w_200_400"]["all_five_correct_supplement"]["numerator"] == 4
+    assert a_bands["w_gt_400"]["all_five_correct_supplement"]["numerator"] == 10
+
+    # Verify all 11 leaf fields are present and match archived width-band-breakdown.md exact numbers.
+    assert list(a_bands["w_le_200"]["fields"].keys()) == list(FIELDS)
+    assert a_bands["w_le_200"]["fields"]["断裂状态"]["accuracy"]["numerator"] == 50
+    assert a_bands["w_le_200"]["fields"]["断裂状态"]["uncertain_rate"]["model"]["numerator"] == 4
+    assert a_bands["w_le_200"]["fields"]["断裂状态"]["uncertain_rate"]["human"]["numerator"] == 7
+    assert a_bands["w_le_200"]["fields"]["断裂模式"]["accuracy"]["numerator"] == 8
+    assert a_bands["w_le_200"]["fields"]["断裂模式"]["accuracy"]["denominator"] == 51
+    assert a_bands["w_200_400"]["fields"]["断裂状态"]["accuracy"]["numerator"] == 22
+    assert a_bands["w_gt_400"]["fields"]["断裂状态"]["accuracy"]["numerator"] == 34
+    assert a_bands["w_gt_400"]["fields"]["断裂现象.伸长"]["accuracy"]["numerator"] == 32
+    assert a_bands["w_gt_400"]["fields"]["断裂现象.界面分离"]["accuracy"]["numerator"] == 56
+
+    # Verify Run B 100% honest uncertain rate across all 3 width bands & all 11 leaf fields.
+    b_bands = run_b["source_types"]["real"]["bands"]
+    for band_name, expected_clips in (("w_le_200", 112), ("w_200_400", 42), ("w_gt_400", 56)):
+        assert b_bands[band_name]["all_five_correct_supplement"]["numerator"] == 0
+        for field in FIELDS:
+            m_unc = b_bands[band_name]["fields"][field]["uncertain_rate"]["model"]
+            assert m_unc["numerator"] == expected_clips
+            assert m_unc["denominator"] == expected_clips
+            assert m_unc["value"] == 1.0
+
+    # Verify DEC-008 §1 Run A - Run B deltas strictly per width band!
+    assert len(payload["comparisons"]) == 1
+    comp = payload["comparisons"][0]
+    assert comp["base_label"] == "run_b"
+    assert comp["candidate_label"] == "run_a"
+    c_bands = comp["source_types"]["real"]["bands"]
+    assert all(c_bands[b]["paired_exact"] is True for b in width_band_report.WIDTH_BANDS)
+    assert round(c_bands["w_le_200"]["fields"]["断裂状态"]["accuracy"]["delta_pp"], 2) == 38.39
+    assert round(c_bands["w_200_400"]["fields"]["断裂状态"]["accuracy"]["delta_pp"], 2) == 50.00
+    assert round(c_bands["w_gt_400"]["fields"]["断裂状态"]["accuracy"]["delta_pp"], 2) == 50.00
+    assert round(c_bands["w_gt_400"]["fields"]["断裂现象.伸长"]["accuracy"]["delta_pp"], 2) == 50.00
+    assert round(c_bands["w_le_200"]["all_five_correct_supplement"]["delta_pp"], 2) == 0.89
+    assert round(c_bands["w_200_400"]["all_five_correct_supplement"]["delta_pp"], 2) == 9.52
+    assert round(c_bands["w_gt_400"]["all_five_correct_supplement"]["delta_pp"], 2) == 17.86
+
+    # Verify Markdown output matches width-band-breakdown.md table format and includes comparison tables.
+    md = width_band_report.render_markdown(payload)
+    assert "| 断裂状态 | 50/112 (44.64%) | 4/112 (3.57%)（人工 7/112 (6.25%)） |" in md
+    assert "| `w_gt_400` | 宽 ≥ 400 | 19 | 56 | 56 | 0 | 0 | 0 | 56/56 (100.00%) | 10/56 (17.86%) |" in md
+    assert "`run_a` vs `run_b`" in md
+    assert "+38.39 pp" in md
+    assert "+50.00 pp" in md
+
+
+def test_real_archived_internvl3_hf_fenced_strict_format_zero_and_baseline_shortcut():
+    payload = width_band_report.build_width_band_report(
+        [str(QWEN_RUN_A), str(INTERNVL3_HF_RUN_A)],
+        subvideo_manifest_path=SUBVIDEO_MANIFEST,
+        baseline="20261126-qwen3-vl-8b-vllm-dev-v1",
+        require_paired=True,
+    )
+    assert len(payload["runs"]) == 2
+    assert len(payload["comparisons"]) == 1
+    ivl = payload["runs"][1]["source_types"]["real"]["bands"]
+    assert ivl["w_le_200"]["strict_format_valid"]["numerator"] == 0
+    assert ivl["w_le_200"]["all_five_correct_supplement"]["numerator"] == 3
+    assert ivl["w_200_400"]["all_five_correct_supplement"]["numerator"] == 2
+    assert ivl["w_gt_400"]["all_five_correct_supplement"]["numerator"] == 2
+
+
+def test_small_sample_guard_width_boundaries_request_status_counts_and_real_virtual_isolation(tmp_path):
+    legal_raw = json.dumps(LEGAL, ensure_ascii=False)
+    # Width boundaries:
+    # - 200 -> w_le_200 (2 real sources -> small_sample_guard=True!)
+    # - 201, 399 -> w_200_400 (0 real clips -> small_sample_guard=True! put virtual clips here instead)
+    # - 400, 600, 800 -> w_gt_400 (3 real sources, with 1 success, 1 request_failed, 1 timeout, 1 unprocessed!)
+    specs = [
+        ("c_le_1", "s1", "real", 200, "success", legal_raw),
+        ("c_le_2", "s2", "real", 120, "success", legal_raw),
+        ("c_gt_1", "s3", "real", 400, "success", legal_raw),
+        ("c_gt_2", "s4", "real", 600, "request_failed", None),
+        ("c_gt_3", "s5", "real", 800, "timeout", None),
+        ("c_gt_4", "s5", "real", 800, "unprocessed", None),
+        ("c_virt_1", "v1", "virtual", 201, "success", legal_raw),
+        ("c_virt_2", "v2", "virtual", 399, "success", legal_raw),
+    ]
+    run_dir, sub_manifest = _make_synthetic_results_and_manifest(tmp_path, specs, run_id="synth-guard")
+
+    payload = width_band_report.build_width_band_report(
+        [str(run_dir)],
+        subvideo_manifest_path=sub_manifest,
+    )
+    run_sec = payload["runs"][0]["source_types"]
+    assert set(run_sec.keys()) == {"real", "virtual"}
+
+    # real / w_le_200: 2 sources (< 3) -> small_sample_guard suppresses ratio value while keeping raw counts
+    r_le = run_sec["real"]["bands"]["w_le_200"]
+    assert r_le["sources"] == 2 and r_le["clips"] == 2
+    assert r_le["small_sample_guard"] is True
+    assert r_le["strict_format_valid"]["numerator"] == 2
+    assert r_le["strict_format_valid"]["value"] is None
+    assert r_le["fields"]["断裂状态"]["accuracy"]["value"] is None
+    assert r_le["candidate_ids"] == ["c_le_1", "c_le_2"]
+
+    # real / w_200_400: 0 clips -> small_sample_guard=True
+    r_mid = run_sec["real"]["bands"]["w_200_400"]
+    assert r_mid["sources"] == 0 and r_mid["clips"] == 0
+    assert r_mid["small_sample_guard"] is True
+
+    # real / w_gt_400: 3 sources (>= 3) -> reportable, with exact 3-way non-success counts
+    r_gt = run_sec["real"]["bands"]["w_gt_400"]
+    assert r_gt["sources"] == 3 and r_gt["clips"] == 4
+    assert r_gt["small_sample_guard"] is False
+    assert r_gt["request_status_counts"] == {"success": 1, "failed": 1, "timeout": 1, "unprocessed": 1}
+    assert r_gt["strict_format_valid"]["numerator"] == 1
+    assert r_gt["strict_format_valid"]["denominator"] == 3  # attempted = 3 (excludes unprocessed)
+    assert r_gt["all_five_correct_supplement"]["numerator"] == 1
+    assert r_gt["all_five_correct_supplement"]["denominator"] == 3
+
+    # virtual clips isolated cleanly in virtual / w_200_400 (widths 201 and 399 both land in w_200_400)
+    v_mid = run_sec["virtual"]["bands"]["w_200_400"]
+    assert v_mid["sources"] == 2 and v_mid["clips"] == 2
+    assert v_mid["candidate_ids"] == ["c_virt_1", "c_virt_2"]
+    assert v_mid["small_sample_guard"] is True
+
+    md = width_band_report.render_markdown(payload)
+    assert "来源<3不报比例" in md
+    assert "c_le_1, c_le_2" in md
+    assert "（`virtual / full_clip`）" in md
+
+
+def test_cli_outputs_fail_closed_guards_and_unpaired_rejection(tmp_path):
+    json_out = tmp_path / "report.json"
+    md_out = tmp_path / "report.md"
+
+    rc = width_band_report.main([
+        "--run", f"runb={QWEN_RUN_B}",
+        "--run", f"runa={QWEN_RUN_A}",
+        "--subvideo-manifest", str(SUBVIDEO_MANIFEST),
+        "--compare", "runb:runa",
+        "--require-paired",
+        "--json-out", str(json_out),
+        "--md-out", str(md_out),
+    ])
+    assert rc == 0
+    assert json_out.is_file() and md_out.is_file()
+    parsed = json.loads(json_out.read_text(encoding="utf-8"))
+    assert parsed["schema"] == width_band_report.REPORT_SCHEMA
+    assert len(parsed["comparisons"]) == 1
+
+    # Refuses overwriting existing file without --overwrite
+    err = io.StringIO()
+    with redirect_stderr(err):
+        rc_dup = width_band_report.main([
+            "--run", str(QWEN_RUN_A),
+            "--subvideo-manifest", str(SUBVIDEO_MANIFEST),
+            "--json-out", str(json_out),
+        ])
+    assert rc_dup == 2
+    assert "already exists" in err.getvalue()
+
+    # Refuses writing through symlink output path
+    sym_out = tmp_path / "sym_report.json"
+    sym_out.symlink_to(tmp_path / "real_target.json")
+    err = io.StringIO()
+    with redirect_stderr(err):
+        rc_sym = width_band_report.main([
+            "--run", str(QWEN_RUN_A),
+            "--subvideo-manifest", str(SUBVIDEO_MANIFEST),
+            "--json-out", str(sym_out),
+            "--overwrite",
+        ])
+    assert rc_sym == 2
+    assert "symlink" in err.getvalue()
+
+    # Stdout JSON mode works cleanly when no file outputs given
+    out = io.StringIO()
+    with redirect_stdout(out):
+        rc_stdout = width_band_report.main([
+            "--run", str(QWEN_RUN_A),
+            "--subvideo-manifest", str(SUBVIDEO_MANIFEST),
+            "--format", "json",
+        ])
+    assert rc_stdout == 0
+    assert json.loads(out.getvalue())["schema"] == width_band_report.REPORT_SCHEMA
+
+    # --require-paired rejects mismatched candidate sets fail-closed
+    legal_raw = json.dumps(LEGAL, ensure_ascii=False)
+    r1_dir, m1 = _make_synthetic_results_and_manifest(
+        tmp_path,
+        [("c1", "s1", "real", 500, "success", legal_raw)],
+        run_id="r1",
+    )
+    r2_dir, _ = _make_synthetic_results_and_manifest(
+        tmp_path,
+        [("c2", "s2", "real", 500, "success", legal_raw)],
+        run_id="r2",
+    )
+    combined_manifest = tmp_path / "combined_subvideo_manifest.json"
+    combined_manifest.write_text(
+        json.dumps(
+            {
+                "candidates": [
+                    {"candidate_id": "c1", "output": {"media": {"width": 500, "height": 240}}},
+                    {"candidate_id": "c2", "output": {"media": {"width": 500, "height": 240}}},
+                ]
+            },
+            ensure_ascii=False,
+        ) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(InputError, match="not strictly paired"):
+        width_band_report.build_width_band_report(
+            [f"r1={r1_dir}", f"r2={r2_dir}"],
+            subvideo_manifest_path=combined_manifest,
+            compare_pairs=["r1:r2"],
+            require_paired=True,
+        )
+    # Missing candidate in sub-video manifest fails closed
+    with pytest.raises(InputError, match="not found in sub-video manifest"):
+        width_band_report.build_width_band_report([str(r2_dir)], subvideo_manifest_path=m1)
+
+    # Duplicate candidate_id in malformed results.json fails closed
+    dup_dir = tmp_path / "dup_run"
+    dup_dir.mkdir()
+    r1_results = json.loads((r1_dir / "results.json").read_text(encoding="utf-8"))
+    r1_results["samples"].append(dict(r1_results["samples"][0]))
+    (dup_dir / "results.json").write_text(json.dumps(r1_results, ensure_ascii=False) + "\n", encoding="utf-8")
+    with pytest.raises(InputError, match="duplicate candidate_id"):
+        width_band_report.build_width_band_report([str(dup_dir)], subvideo_manifest_path=m1)
+
+    # Mismatched ground-truth snapshot fails closed when --require-paired is set
+    mismatch_dir = tmp_path / "truth_mismatch_run"
+    mismatch_dir.mkdir()
+    r1_alt = json.loads((r1_dir / "results.json").read_text(encoding="utf-8"))
+    r1_alt["samples"][0]["sample"]["review_id"] = "rev-different"
+    (mismatch_dir / "results.json").write_text(json.dumps(r1_alt, ensure_ascii=False) + "\n", encoding="utf-8")
+    with pytest.raises(InputError, match="mismatched ground truth"):
+        width_band_report.build_width_band_report(
+            [f"r1={r1_dir}", f"alt={mismatch_dir}"],
+            subvideo_manifest_path=m1,
+            compare_pairs=["r1:alt"],
+            require_paired=True,
+        )

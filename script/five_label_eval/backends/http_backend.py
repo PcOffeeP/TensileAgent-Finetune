@@ -1,9 +1,32 @@
 """OpenAI-compatible ``POST /v1/chat/completions`` HTTP inference backend.
 
-Sends ordered L3 PNG frames as ``data:image/png;base64,...`` image URLs plus the
-verbatim prompt text (no stripping, no ``<answer>`` unwrapping, no candidate ID
-or filesystem path leakage). Enforces a true cancellable end-to-end wall-clock
-deadline covering connection, trickling headers, and trickling response bodies.
+Supports two verified visual input channels plus Run B pure-text mode:
+- ``images`` (default, 8f or 16f): sends ordered L3 PNG frames as ``K`` sequential
+  ``{"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}``
+  blocks followed by the verbatim prompt text.
+- ``video`` (8f or 16f, even frame count): sends ordered lossless L3 PNG frames
+  as a single vLLM ``{"type": "video_url", "video_url": {"url": "data:video/jpeg;base64,<b64_png_0>,...,<b64_png_{K-1}>"}}``
+  block followed by the verbatim prompt text.
+
+  Verified vLLM wire contract (``vllm/entrypoints/chat_utils.py``,
+  ``vllm/multimodal/media/connector.py``, ``vllm/multimodal/media/video.py``,
+  ``vllm/multimodal/media/image.py``):
+  1. ``_load_data_url`` splits ``url[5:]`` on the first comma only, passing
+     ``media_type="video/jpeg"`` and the comma-joined base64 frame list to
+     ``VideoMediaIO.load_base64``.
+  2. ``VideoMediaIO.load_base64`` enters comma-separated frame-sequence decoding
+     ONLY when ``media_type.lower() == "video/jpeg"`` (paired with server flag
+     ``--media-io-kwargs '{"video": {"num_frames": -1, "fps": 2.0}}'`` and
+     ``--limit-mm-per-prompt '{"video": 1, "image": 0}'``).
+  3. Each frame element is dispatched to ``ImageMediaIO.load_base64``, which
+     ignores ``media_type`` and decodes the raw bytes with Pillow ``open_image``
+     — natively detecting the PNG magic header and preserving exact lossless L3
+     PNG pixels without JPEG re-encoding.
+
+Preserves prompt text verbatim (no stripping, no ``<answer>`` unwrapping, no
+candidate ID or filesystem path leakage) and enforces a true cancellable
+end-to-end wall-clock deadline covering connection, trickling headers, and
+trickling response bodies.
 """
 from __future__ import annotations
 
@@ -22,8 +45,20 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from ..frames import DEFAULT_CLIPS_PER_RECORD
 from ..score import InputError
-from . import InferenceRequest, InferenceResult, modality_for_no_image, normalize_result, sanitize_base_url
+from . import (
+    INPUT_MODALITY_IMAGES,
+    INPUT_MODALITY_VIDEO,
+    InferenceRequest,
+    InferenceResult,
+    SUPPORTED_INPUT_MODALITIES,
+    modality_for_channel,
+    normalize_result,
+    payload_format_for_channel,
+    sanitize_base_url,
+    validate_modality_and_num_frames,
+)
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
@@ -106,13 +141,27 @@ def _resolve_completions_url(endpoint: str) -> str:
     return resolved
 
 
+def _encode_png_base64(raw: bytes) -> str:
+    return base64.b64encode(raw).decode("ascii")
+
+
 def _encode_png_bytes_data_url(raw: bytes) -> str:
-    b64 = base64.b64encode(raw).decode("ascii")
-    return f"data:image/png;base64,{b64}"
+    return f"data:image/png;base64,{_encode_png_base64(raw)}"
 
 
 def _encode_png_data_url(path: Path) -> str:
     return _encode_png_bytes_data_url(path.read_bytes())
+
+
+def _encode_video_frames_data_url(frames: list[bytes] | tuple[bytes, ...]) -> str:
+    """Encode ordered lossless L3 PNG frames into vLLM's comma-separated ``video/jpeg`` data URL.
+
+    vLLM's ``VideoMediaIO.load_base64`` only enters comma-separated frame-list
+    decoding for ``media_type == "video/jpeg"`` and delegates each frame element
+    to ``ImageMediaIO.load_base64`` -> Pillow ``open_image``, which decodes raw
+    PNG bytes losslessly without JPEG re-encoding.
+    """
+    return "data:video/jpeg;base64," + ",".join(_encode_png_base64(raw) for raw in frames)
 
 
 class HttpBackend:
@@ -135,6 +184,8 @@ class HttpBackend:
         max_pixels: int | None = None,
         sampling_policy: dict[str, Any] | None = None,
         no_image: bool = False,
+        modality: str = INPUT_MODALITY_IMAGES,
+        num_frames: int = DEFAULT_CLIPS_PER_RECORD,
         extra_body: dict[str, Any] | None = None,
         transport: httpx.BaseTransport | None = None,
         client: httpx.Client | None = None,
@@ -143,6 +194,16 @@ class HttpBackend:
             raise InputError("http backend requires a non-empty model_id")
         if model_id.strip() == "fake":
             raise InputError("http backend refuses --model-id fake")
+        validated_modality, validated_num_frames = validate_modality_and_num_frames(modality, num_frames)
+        if (
+            isinstance(sampling_policy, dict)
+            and sampling_policy.get("target_frame_count") is not None
+            and sampling_policy.get("target_frame_count") != validated_num_frames
+        ):
+            raise InputError(
+                f"sampling_policy target_frame_count ({sampling_policy.get('target_frame_count')!r}) "
+                f"!= num_frames ({validated_num_frames!r})"
+            )
         if (
             isinstance(timeout_seconds, bool)
             or not isinstance(timeout_seconds, (int, float))
@@ -203,6 +264,8 @@ class HttpBackend:
         self.max_pixels = max_pixels
         self.sampling_policy = dict(sampling_policy) if isinstance(sampling_policy, dict) else None
         self.no_image = bool(no_image)
+        self.input_modality = validated_modality
+        self.num_frames = validated_num_frames
         self.extra_body = dict(extra_body) if isinstance(extra_body, dict) else None
 
         self._transport = transport
@@ -217,7 +280,10 @@ class HttpBackend:
             "completions_url": sanitize_base_url(self.completions_url),
             "api_key_env": self.api_key_env,
             "no_image": self.no_image,
-            "modality": modality_for_no_image(self.no_image),
+            "modality": modality_for_channel(self.input_modality, no_image=self.no_image),
+            "input_modality": self.input_modality,
+            "num_frames": self.num_frames,
+            "payload_format": payload_format_for_channel(self.input_modality, no_image=self.no_image),
             "max_pixels": None if self.no_image else self.max_pixels,
             "sampling_policy": self.sampling_policy,
             "timeout_seconds": self.timeout_seconds,
@@ -231,18 +297,45 @@ class HttpBackend:
         }
 
     def build_payload(self, request: InferenceRequest) -> dict[str, Any]:
-        """Build an OpenAI-compatible chat payload (multimodal or text-only) with zero metadata leakage."""
+        """Build an OpenAI-compatible chat payload (images, video, or text-only) with zero metadata leakage."""
         effective_no_image = bool(self.no_image or request.no_image)
+        effective_modality = request.modality if request.modality is not None else self.input_modality
+        if not effective_no_image:
+            if effective_modality not in SUPPORTED_INPUT_MODALITIES:
+                raise InputError(
+                    f"unsupported request modality {effective_modality!r}; "
+                    f"supported: {list(SUPPORTED_INPUT_MODALITIES)}"
+                )
+            if request.modality is not None and request.modality != self.input_modality:
+                raise InputError(
+                    f"request modality {request.modality!r} conflicts with HttpBackend modality {self.input_modality!r}"
+                )
+
+        content: list[dict[str, Any]]
         if effective_no_image:
-            image_urls: list[str] = []
-        elif request.frame_bytes is not None:
-            image_urls = [_encode_png_bytes_data_url(raw) for raw in request.frame_bytes]
+            content = []
         else:
-            image_urls = [_encode_png_data_url(path) for path in request.frame_paths]
-        content: list[dict[str, Any]] = [
-            {"type": "image_url", "image_url": {"url": url}}
-            for url in image_urls
-        ]
+            raw_frames = (
+                list(request.frame_bytes)
+                if request.frame_bytes is not None
+                else [path.read_bytes() for path in request.frame_paths]
+            )
+            if effective_modality == INPUT_MODALITY_VIDEO:
+                if len(raw_frames) != self.num_frames or len(raw_frames) % 2 != 0:
+                    raise InputError(
+                        f"video payload requires {self.num_frames} even-count PNG frames, got {len(raw_frames)}"
+                    )
+                content = [
+                    {
+                        "type": "video_url",
+                        "video_url": {"url": _encode_video_frames_data_url(raw_frames)},
+                    }
+                ]
+            else:
+                content = [
+                    {"type": "image_url", "image_url": {"url": _encode_png_bytes_data_url(raw)}}
+                    for raw in raw_frames
+                ]
         # Preserve prompt text verbatim (no strip).
         content.append({"type": "text", "text": request.prompt_text})
 
@@ -264,7 +357,10 @@ class HttpBackend:
         if self.max_pixels is not None and not effective_no_image:
             # Forward max_pixels to OpenAI-compatible vLLM/SGLang servers so the
             # recorded run_identity pixel budget is actively sent in the request.
-            payload["mm_processor_kwargs"] = {"max_pixels": self.max_pixels}
+            if effective_modality == INPUT_MODALITY_VIDEO:
+                payload["mm_processor_kwargs"] = {"videos_kwargs": {"max_pixels": self.max_pixels}}
+            else:
+                payload["mm_processor_kwargs"] = {"max_pixels": self.max_pixels}
         if self.extra_body:
             payload.update(self.extra_body)
         return payload

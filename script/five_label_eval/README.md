@@ -185,10 +185,23 @@ TP、FN、FP、TN 只由人工明确“是／否”和模型明确“是／否�
 | 后端 | 用途 | 关键参数与运行身份记录 |
 | --- | --- | --- |
 | `fake` | 纯离线链路自检（默认） | 仅接受 `--model-id fake`，按固定 `CATEGORY_ORDER` 轮转，不触碰媒体或网络 |
-| `http` | OpenAI-compatible `POST /v1/chat/completions`（覆盖 vLLM / SGLang 等） | `--endpoint`（必填）、`--api-model-name`、`--api-key-env`（仅从环境变量读密钥）、`--timeout`（端到端墙钟 deadline，默认 `600.0` s）、`--max-pixels`；有序发送 8 张 L3 PNG（base64 data URL）+ 原样 prompt 字节；运行身份写入 `<output>.meta.json`（含脱敏 `base_url`、`model_id`、`max_pixels`、`sampling_policy`） |
-| `transformers` | 薄本地 HF Transformers 适配器（惰性导入 `torch`/`transformers`/`PIL`，本机无 GPU/权重可正常单测） | `--model-path`（必填）、`--model-family`（支持 `minicpm-v-4.5` / `qwen3-vl` / `internvl3` / `internvl3.5`）、`--max-slice-nums`、`--max-pixels`、`--trusted-sha256-file`（加载前在私有 `0o700` 暂存目录对全部 `.py`/`.json`/`.jinja` 做 fail-closed SHA-256 核验）。`MiniCPM-V-4.5` 自动计算 `0.1 s` 量化 `temporal_ids` 并默认 `max_slice_nums=1`；原生 `InternVL3/3.5` 使用自有全画幅动态切块预处理器；**注意：`qwen3-vl` 本地加载要求训练机独立环境安装 `transformers>=4.57.0`（仓库基线 `requirements.txt` 锁定 `4.56.1`，在该基线环境下请改用 `--backend http` 走 vLLM）** |
+| `http` | OpenAI-compatible `POST /v1/chat/completions`（覆盖 vLLM / SGLang 等） | `--endpoint`（必填）、`--api-model-name`、`--api-key-env`（仅从环境变量读密钥）、`--modality`（`images` 默认 / `video`）、`--num-frames`（`8` 默认 / `16`，`video` 强制偶数帧且与 `records.jsonl` `target_frame_count` 严格一致）、`--timeout`（端到端墙钟 deadline，默认 `600.0` s）、`--max-pixels`。`images` 通道有序发送 K 张 `{"type":"image_url","image_url":{"url":"data:image/png;base64,..."}}`；`video` 通道按已核实 vLLM 线协议发送单条 `{"type":"video_url","video_url":{"url":"data:video/jpeg;base64,<b64_png_0>,...,<b64_png_{K-1}>"}}`（vLLM `VideoMediaIO.load_base64` 仅对 `video/jpeg` 启用逗号分隔帧列表解码，再交由 `ImageMediaIO.load_base64` / Pillow 原生识别 PNG 魔数无损解码；服务端配对 `--limit-mm-per-prompt '{"video":1,"image":0}' --media-io-kwargs '{"video":{"num_frames":-1,"fps":2.0}}' --mm-processor-kwargs '{"videos_kwargs":{"do_sample_frames":false,"cap_pixels_per_frame":false}}'`）。`video` 通道在 `predictions.jsonl` 使用 `video:<K>f:<record_input_id>` 以区别同源 `images` 输入，运行身份写入 `<output>.meta.json`（含 `modality`、`input_modality`、`num_frames`、`payload_format`、`max_pixels`、`sampling_policy`、`paired_record_input_id`） |
+| `transformers` | 薄本地 HF Transformers 适配器（惰性导入 `torch`/`transformers`/`PIL`，本机无 GPU/权重可正常单测） | `--model-path`（必填）、`--model-family`（支持 `minicpm-v-4.5` / `qwen3-vl` / `internvl3` / `internvl3.5`）、`--max-slice-nums`、`--max-pixels`、`--trusted-sha256-file`（加载前在私有 `0o700` 暂存目录对全部 `.py`/`.json`/`.jinja` 做 fail-closed SHA-256 核验）；当前仅支持 `--modality images`（传 `--modality video` 时 fail-closed 报错）。`MiniCPM-V-4.5` 自动计算 `0.1 s` 量化 `temporal_ids` 并默认 `max_slice_nums=1`；原生 `InternVL3/3.5` 使用自有全画幅动态切块预处理器；**注意：`qwen3-vl` 本地加载要求训练机独立环境安装 `transformers>=4.57.0`（仓库基线 `requirements.txt` 锁定 `4.56.1`，在该基线环境下请改用 `--backend http` 走 vLLM）** |
 
 所有后端共用严格单 JSON 输出契约：非 `success` 强制 `raw_output: null`，`success` 原样落盘模型文本（**不做 `<answer>` 解包、不剥离代码围栏、不旁挂结构化标签字段**），输出 `predictions.jsonl` 独占创建、不覆盖已有文件。
+
+### 3. 三画幅档自动分档报告与多 Run 对比 CLI（`width_band_report.py`）
+
+严守 `docs/eval/eval-subset.md` §1、§3、§4 契约，直接复用 `script.five_label_eval.score.aggregate` 与 `frames.size_bucket`，从归档 `results.json` 与 `data/sub_video/manifest.json` 自动生成三画幅档（`w_le_200` / `w_200_400` / `w_gt_400`）独立统计与多 Run 分档对比增量表（支持 `--json-out` 与 `--md-out`，**绝不跨档合并任何标签指标**；某档来源数 `< 3` 或片段数为 `0` 时自动只报计数与个案、抑制比例）：
+
+```bash
+.venv/bin/python -m script.five_label_eval.width_band_report \
+  --run run_b=docs/eval/runs/20261126-qwen3-vl-8b-vllm-runb-noimage-dev-v1 \
+  --run run_a=docs/eval/runs/20261126-qwen3-vl-8b-vllm-dev-v1 \
+  --compare run_b:run_a --require-paired \
+  --json-out /tmp/qwen_width_band.json \
+  --md-out /tmp/qwen_width_band.md
+```
 
 ## 验证和边界
 

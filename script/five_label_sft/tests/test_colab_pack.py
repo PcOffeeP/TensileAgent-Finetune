@@ -423,11 +423,19 @@ def test_colab_notebooks_valid_nbformat_v4_syntax_and_dec008_pins() -> None:
         "WIDTH_BUCKETS",
         "size_bucket",
         "per_width_bucket_summary.json",
-        'MODALITY != "images" or NUM_FRAMES != 8',
+        "SUPPORTED_EVAL_CHANNELS",
+        "get_channel_preset(MODALITY, NUM_FRAMES)",
+        "--modality",
+        "--num-frames",
+        "--media-io-kwargs",
+        "--mm-processor-kwargs",
+        "do_sample_frames",
+        "cap_pixels_per_frame",
+        "preset.vllm_max_model_len",
     ):
         assert required_eval_item in eval_text, f"colab_sft_eval.ipynb missing required item: {required_eval_item!r}"
-    # Guard against unreachable video serving flags while infer.py enforces 8f images.
-    assert "--media-io-kwargs" not in eval_text
+    # Verify the legacy 8f-images-only hard block has been removed now that infer.py supports video/16f.
+    assert 'MODALITY != "images" or NUM_FRAMES != 8' not in eval_text
 
 
 def test_rebind_eval_subset_identity_for_fold0_eval_dev_val_and_infer_score_end_to_end(
