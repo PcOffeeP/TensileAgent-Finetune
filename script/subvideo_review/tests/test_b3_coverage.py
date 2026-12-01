@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import tempfile
 import unittest
 from unittest import mock
@@ -1250,6 +1251,100 @@ class B3CoverageTests(unittest.TestCase):
         ]
         picked_2 = [r.candidate_id for _, r in cov._select_temporally_spread(recs_conf, 2)]
         self.assertEqual(picked_2, ["v_real_pre_06", "v_real_pre_07"])
+
+        # Case C: 0 confirmed, k=2 on [0,10], [1,2], [8,12] -> initializes pair by max interval distance
+        # so it picks non-overlapping ([1,2], [8,12]) instead of overlapping ([0,10], [8,12]).
+        overlap_recs = [
+            make_rec("v_ov_pre_01", 0.0, 10.0, 1),
+            make_rec("v_ov_pre_02", 1.0, 2.0, 2),
+            make_rec("v_ov_pre_03", 8.0, 12.0, 3),
+        ]
+        picked_ov = [r.candidate_id for _, r in cov._select_temporally_spread(overlap_recs, 2)]
+        self.assertEqual(picked_ov, ["v_ov_pre_02", "v_ov_pre_03"])
+
+    def test_output_guard_catches_toctou_ancestor_symlink_swap_and_preserves_0600_mode(self) -> None:
+        # 1) Deterministic TOCTOU ancestor symlink swap between path validation and directory open.
+        data_victim = self.root / "data/subvideo-review/unlisted_victim.json"
+        data_victim.parent.mkdir(parents=True, exist_ok=True)
+        victim_bytes = b'{"do_not_touch": true}\n'
+        data_victim.write_bytes(victim_bytes)
+
+        mid_dir = self.out_root / "mid_parent"
+        leaf_dir = mid_dir / "subvideo-review"
+        leaf_dir.mkdir(parents=True)
+        target = leaf_dir / "unlisted_victim.json"
+
+        orig_open_verified = cov._open_verified_dir_fd
+
+        def swap_then_open(directory: Path, *, project_root: Path, create: bool) -> int:
+            # Swap mid_dir to a symlink pointing to root/data right after _assert_safe_output_path succeeded!
+            leaf_dir.rmdir()
+            mid_dir.rmdir()
+            mid_dir.symlink_to(self.root / "data")
+            return orig_open_verified(directory, project_root=project_root, create=create)
+
+        with mock.patch.object(cov, "_open_verified_dir_fd", side_effect=swap_then_open):
+            with self.assertRaises(InputError):
+                cov.safe_write_text(
+                    target,
+                    "SHOULD_NOT_WRITE\n",
+                    project_root=self.root,
+                    protected_inputs=frozenset(),
+                    overwrite=True,
+                )
+        self.assertEqual(data_victim.read_bytes(), victim_bytes)
+
+        # 2) Overwriting an existing 0600 report MUST succeed and NEVER widen permissions under umask 022.
+        private_report = self.out_root / "private_unblind_sample.json"
+        private_report.write_text('{"old": true}\n', encoding="utf-8")
+        os.chmod(private_report, 0o600)
+        old_umask = os.umask(0o022)
+        try:
+            cov.safe_write_text(
+                private_report,
+                '{"updated": true}\n',
+                project_root=self.root,
+                protected_inputs=frozenset(),
+                overwrite=True,
+            )
+        finally:
+            os.umask(old_umask)
+        self.assertEqual(private_report.read_text(encoding="utf-8"), '{"updated": true}\n')
+        self.assertEqual(stat.S_IMODE(private_report.stat().st_mode), 0o600)
+
+    def test_drift_diff_requires_nonempty_matching_manifest_sha256(self) -> None:
+        self.ws.append_revision("s_tr_lo1_fracture_01", status="confirmed", labels=make_labels(**{"断裂状态": "发生断裂"}))
+        ctx = cov.load_snapshot(self.root)
+        sample_unblind = cov.build_drift_sample(ctx, scope="fold_0_train", count=1, seed=20261201, blind=False)
+        rr_path = self.out_root / "msha_rr.json"
+        rr_path.write_text(json.dumps({"s_tr_lo1_fracture_01": make_labels(**{"断裂状态": "发生断裂"})}), encoding="utf-8")
+
+        # Valid matching manifest_sha256 succeeds.
+        ok_path = self.out_root / "msha_ok.json"
+        ok_path.write_text(json.dumps(sample_unblind, ensure_ascii=False), encoding="utf-8")
+        diff_ok = cov.build_drift_diff(ctx, sample_path=ok_path, rereview_path=rr_path)
+        self.assertEqual(diff_ok["coverage"]["compared_clips"], 1)
+
+        # Missing, null, and mismatched manifest_sha256 MUST all be rejected fail-closed!
+        cases = []
+        s_missing = copy.deepcopy(sample_unblind)
+        del s_missing["inputs"]["manifest_sha256"]
+        cases.append(("missing", s_missing))
+
+        s_null = copy.deepcopy(sample_unblind)
+        s_null["inputs"]["manifest_sha256"] = None
+        cases.append(("null", s_null))
+
+        s_mismatch = copy.deepcopy(sample_unblind)
+        s_mismatch["inputs"]["manifest_sha256"] = "9" * 64
+        cases.append(("mismatch", s_mismatch))
+
+        for name, payload in cases:
+            p = self.out_root / f"msha_{name}.json"
+            p.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(InputError, "manifest_sha256"):
+                    cov.build_drift_diff(ctx, sample_path=p, rereview_path=rr_path)
 
 
 if __name__ == "__main__":

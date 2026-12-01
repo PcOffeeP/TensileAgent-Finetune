@@ -308,14 +308,81 @@ def _assert_safe_output_path(
     return resolved
 
 
+def _data_dir_inodes(project_root: Path) -> set[tuple[int, int]]:
+    inodes: set[tuple[int, int]] = set()
+    for base in (project_root.resolve(), REPO_ROOT.resolve()):
+        data_dir = base / "data"
+        try:
+            st = data_dir.stat()
+        except OSError:
+            continue
+        inodes.add((st.st_dev, st.st_ino))
+    return inodes
+
+
+def _normalize_os_root_prefix(anchored: Path) -> Path:
+    """Translate only OS-level root symlinks (e.g. macOS /var -> /private/var) so all walks use O_NOFOLLOW."""
+    parts = anchored.parts
+    if len(parts) >= 2:
+        top = Path(parts[0]) / parts[1]
+        if str(top) in _OS_ROOT_SYMLINKS and top.is_symlink():
+            return Path(os.path.realpath(str(top))).joinpath(*parts[2:])
+    return anchored
+
+
+def _open_verified_dir_fd(
+    directory: Path,
+    *,
+    project_root: Path,
+    create: bool,
+) -> int:
+    """Walk component-by-component from ``/`` with ``O_NOFOLLOW``, checking ``data/`` inodes at every hop."""
+    anchored = _normalize_os_root_prefix(_raw_anchored_path(directory))
+    data_inodes = _data_dir_inodes(project_root)
+    cur_fd = os.open(anchored.anchor, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        st_root = os.fstat(cur_fd)
+        if (st_root.st_dev, st_root.st_ino) in data_inodes:
+            raise InputError(f"refusing to write inside protected data/ directory: {directory}")
+        for part in anchored.parts[1:]:
+            if part in ("", "."):
+                continue
+            if part == "..":
+                raise InputError(f"refusing output path containing '..' component: {directory}")
+            try:
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=cur_fd)
+            except FileNotFoundError as exc:
+                if not create:
+                    raise InputError(f"output directory does not exist: {directory}") from exc
+                try:
+                    os.mkdir(part, 0o755, dir_fd=cur_fd)
+                except FileExistsError:
+                    pass
+                except OSError as mk_exc:
+                    raise InputError(f"cannot safely create directory {directory}: {mk_exc}") from mk_exc
+                try:
+                    next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=cur_fd)
+                except OSError as open_exc:
+                    raise InputError(f"refusing symlink or non-directory component while creating {directory}: {open_exc}") from open_exc
+            except OSError as exc:
+                raise InputError(f"refusing symlink or inaccessible directory component in {directory}: {exc}") from exc
+            os.close(cur_fd)
+            cur_fd = next_fd
+            st = os.fstat(cur_fd)
+            if (st.st_dev, st.st_ino) in data_inodes:
+                raise InputError(f"refusing to write inside protected data/ directory: {directory}")
+        return cur_fd
+    except BaseException:
+        os.close(cur_fd)
+        raise
+
+
 def _safe_mkdir(directory: Path, *, project_root: Path) -> Path:
     _check_no_symlink_components(directory)
     resolved = _assert_not_in_data_dir(directory, project_root=project_root)
-    if directory.exists() and not directory.is_dir():
-        raise InputError(f"output directory path exists and is not a directory: {directory}")
-    directory.mkdir(parents=True, exist_ok=True)
-    _check_no_symlink_components(directory)
-    return _assert_not_in_data_dir(directory, project_root=project_root)
+    dir_fd = _open_verified_dir_fd(directory, project_root=project_root, create=True)
+    os.close(dir_fd)
+    return resolved
 
 
 def safe_write_text(
@@ -334,20 +401,14 @@ def safe_write_text(
         protected_inputs=protected_inputs,
         protected_inode_set=inodes,
     )
-    resolved_parent = _safe_mkdir(target.parent, project_root=project_root)
-    resolved_target = _assert_safe_output_path(
-        target,
-        project_root=project_root,
-        protected_inputs=protected_inputs,
-        protected_inode_set=inodes,
-    )
-    if resolved_target.parent != resolved_parent or not resolved_target.name or resolved_target.name in (".", ".."):
+    resolved_target = _assert_not_in_data_dir(target, project_root=project_root)
+    if not target.name or target.name in (".", ".."):
         raise InputError(f"refusing ambiguous output path: {target}")
 
-    dir_fd = os.open(str(resolved_parent), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    dir_fd = _open_verified_dir_fd(target.parent, project_root=project_root, create=True)
     try:
         try:
-            existing_st = os.lstat(resolved_target.name, dir_fd=dir_fd)
+            existing_st = os.lstat(target.name, dir_fd=dir_fd)
         except FileNotFoundError:
             existing_st = None
         if existing_st is not None:
@@ -361,7 +422,7 @@ def safe_write_text(
         if not overwrite:
             try:
                 fd = os.open(
-                    resolved_target.name,
+                    target.name,
                     os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
                     0o644,
                     dir_fd=dir_fd,
@@ -382,24 +443,28 @@ def safe_write_text(
                     os.close(fd)
             return resolved_target
 
-        # Overwrite via atomic temp file + os.replace inside verified dir_fd (never O_TRUNC existing inode).
-        tmp_name = f".{resolved_target.name}.tmp-{secrets.token_hex(8)}"
+        # Overwrite via private temp file (0600) + atomic os.replace inside verified dir_fd.
+        # Preserves restrictive existing permissions without ever widening (e.g. 0600 stays 0600).
+        tmp_name = f".{target.name}.tmp-{secrets.token_hex(8)}"
         tmp_created = False
         fd = -1
         try:
             fd = os.open(
                 tmp_name,
                 os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                0o644,
+                0o600,
                 dir_fd=dir_fd,
             )
             tmp_created = True
+            if existing_st is not None:
+                preserved_mode = stat.S_IMODE(existing_st.st_mode) & 0o644
+                os.fchmod(fd, preserved_mode)
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 fd = -1
                 stream.write(content)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(tmp_name, resolved_target.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+            os.replace(tmp_name, target.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
             tmp_created = False
         except OSError as exc:
             raise InputError(f"cannot safely write output file {target}: {exc}") from exc
@@ -1143,12 +1208,31 @@ def _select_temporally_spread(
     if not confirmed:
         if k == 1:
             return [unreviewed[len(unreviewed) // 2]]
-        # Seed earliest & latest endpoints, then greedily maximize temporal separation.
-        remaining = list(unreviewed)
-        first = remaining.pop(0)
-        last = remaining.pop(-1)
-        chosen: list[tuple[int, CandidateRecord]] = [first, last]
-        anchors: list[tuple[int, CandidateRecord]] = [first, last]
+        # Seed initial pair maximizing interval-overlap-aware temporal distance (not blind first/last).
+        n_unrev = len(unreviewed)
+        best_i, best_j = max(
+            ((i, j) for i in range(n_unrev) for j in range(i + 1, n_unrev)),
+            key=lambda pair: (
+                round(
+                    _temporal_distance(
+                        unreviewed[pair[0]][0],
+                        unreviewed[pair[0]][1],
+                        unreviewed[pair[1]][0],
+                        unreviewed[pair[1]][1],
+                        total_len=total_len,
+                        time_span=time_span,
+                    ),
+                    9,
+                ),
+                -unreviewed[pair[0]][0],
+                unreviewed[pair[1]][0],
+            ),
+        )
+        first = unreviewed[best_i]
+        second = unreviewed[best_j]
+        remaining = [item for idx, item in enumerate(unreviewed) if idx not in (best_i, best_j)]
+        chosen: list[tuple[int, CandidateRecord]] = [first, second]
+        anchors: list[tuple[int, CandidateRecord]] = [first, second]
         mid_pos = (total_len - 1) / 2.0
         for _ in range(k - 2):
             best_idx = max(
@@ -1763,12 +1847,15 @@ def _resolve_baseline_labels(
 
     base_app = ctx.app
     sample_inputs = sample_doc.get("inputs")
-    if isinstance(sample_inputs, dict):
-        sample_manifest_sha = sample_inputs.get("manifest_sha256")
-        if sample_manifest_sha is not None and sample_manifest_sha != base_app.manifest_sha256:
-            raise InputError(
-                f"drift sample manifest_sha256 mismatch: sample={sample_manifest_sha!r} != current={base_app.manifest_sha256!r}"
-            )
+    if not isinstance(sample_inputs, dict):
+        raise InputError("drift sample missing required inputs object")
+    sample_manifest_sha = sample_inputs.get("manifest_sha256")
+    if not isinstance(sample_manifest_sha, str) or not sample_manifest_sha.strip():
+        raise InputError("drift sample missing required inputs.manifest_sha256")
+    if sample_manifest_sha != base_app.manifest_sha256:
+        raise InputError(
+            f"drift sample manifest_sha256 mismatch: sample={sample_manifest_sha!r} != current={base_app.manifest_sha256!r}"
+        )
 
     rev_by_id: dict[str, dict[str, Any]] = {r["review_id"]: r for r in base_revisions}
     resolved: dict[str, dict[str, str]] = {}
