@@ -1035,10 +1035,13 @@ def test_end_to_end_compare_exact_per_band_math_and_directional_diagnostics(tmp_
     assert sm_gt["temporal_directional_diagnostic"]["true_fracturing"]["from_baseline_fracturing"]["to_uncertain"]["value"] == pytest.approx(1.0)
     assert sm_gt["fields"]["断裂状态"]["uncertain_rate"]["delta"] == pytest.approx(1.0)
 
-    # Markdown report contains all three width bands separately
+    # Markdown report contains all three width bands separately and dynamic phenomena collapse
     for band in tp.WIDTH_BANDS:
         assert f"#### 画幅档：`{band}`" in report_md
     assert "严禁跨档合并" in report_md
+    assert "**动态现象坍缩" in report_md
+    for dyn_field in tp.DYNAMIC_PHENOMENA_FIELDS:
+        assert f"`{dyn_field}`" in report_md
 
 
 def test_fake_backend_cli_end_to_end_and_low_source_count_suppression(tmp_path: Path):
@@ -1157,6 +1160,9 @@ def test_fake_backend_cli_end_to_end_and_low_source_count_suppression(tmp_path: 
     assert len(b_le["cases"]) == 2
     assert "仅报计数与个案" in report_md
     assert "低来源数个案明细" in report_md
+    assert "**动态现象坍缩" in report_md
+    assert "`断裂现象.伸长`" in report_md
+    assert "来源数 < 3，仅报计数" in report_md
 
 
 def test_compare_accepts_official_run_a_baseline_and_refuses_non_original_baseline(tmp_path: Path):
@@ -1350,4 +1356,118 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
         allow_cross_model=True,
     )
     assert res_cross["comparisons"][0]["model_id"] == "model-b"
+
+
+def test_compare_refuses_run_b_no_image_duplicate_cids_and_truth_mismatch(tmp_path: Path):
+    specs = [
+        {"candidate_id": "video_9701_f01", "source_id": "video_9701", "width": 500},
+        {"candidate_id": "video_9702_f01", "source_id": "video_9702", "width": 500},
+        {"candidate_id": "video_9703_f01", "source_id": "video_9703", "width": 500},
+    ]
+    fx = _build_fixture(tmp_path, specs, num_frames=8)
+    raw_ok = json.dumps(_make_labels(state="发生断裂"), ensure_ascii=False)
+
+    orig_preds = [
+        {
+            "candidate_id": r["candidate_id"],
+            "clip_sha256": r["clip_sha256"],
+            "run_id": "r_orig",
+            "model_id": "qwen3-vl",
+            "prompt_id": "p1",
+            "input_id": tp.probe_input_id(r["input_id"], mode="original"),
+            "request_id": f"r_orig/{r['candidate_id']}",
+            "raw_output": raw_ok,
+            "status": "success",
+            "input_review_id": None,
+            "probe_mode": "original",
+            "probe_seed": None,
+            "num_frames": 8,
+        }
+        for r in fx["records"]
+    ]
+    rev_preds = [
+        {
+            **p,
+            "run_id": "r_rev",
+            "input_id": tp.probe_input_id(r["input_id"], mode="reverse"),
+            "request_id": f"r_rev/{r['candidate_id']}",
+            "probe_mode": "reverse",
+        }
+        for p, r in zip(orig_preds, fx["records"])
+    ]
+    run_b_preds = [
+        {
+            "candidate_id": r["candidate_id"],
+            "clip_sha256": r["clip_sha256"],
+            "run_id": "r_runb",
+            "model_id": "qwen3-vl",
+            "prompt_id": "p1",
+            "input_id": f"no_image:{r['input_id']}",
+            "request_id": f"r_runb/{r['candidate_id']}",
+            "raw_output": raw_ok,
+            "status": "success",
+            "input_review_id": None,
+        }
+        for r in fx["records"]
+    ]
+
+    orig_scored = score._score_impl(fx["manifest"], fx["reviews"], orig_preds)
+    rev_scored = score._score_impl(fx["manifest"], fx["reviews"], rev_preds)
+    run_b_scored = score._score_impl(fx["manifest"], fx["reviews"], run_b_preds)
+
+    # (1) Run B (no_image:) refused as baseline and as explicitly labeled perturbed result.
+    with pytest.raises(InputError, match="no_image"):
+        tp.compare_scored_results(run_b_scored, [(None, rev_scored)], records=fx["records"])
+    with pytest.raises(InputError, match="no_image"):
+        tp.compare_scored_results(orig_scored, [("reverse", run_b_scored)], records=fx["records"])
+    with pytest.raises(InputError, match="no_image"):
+        tp.compare_predictions(fx["manifest"], fx["reviews"], run_b_preds, [(None, rev_preds)], records=fx["records"])
+
+    # Also refused when prediction carries no_image=True flag even without prefix.
+    flag_scored = json.loads(json.dumps(orig_scored))
+    flag_scored["samples"][0]["prediction"]["no_image"] = True
+    with pytest.raises(InputError, match="no_image"):
+        tp.compare_scored_results(flag_scored, [(None, rev_scored)], records=fx["records"])
+
+    # (2) Duplicate candidate_id rows in results.json refused (baseline and perturbed).
+    dup_base = json.loads(json.dumps(orig_scored))
+    dup_base["samples"].append(json.loads(json.dumps(dup_base["samples"][0])))
+    with pytest.raises(InputError, match="duplicate candidate_id"):
+        tp.compare_scored_results(dup_base, [(None, rev_scored)], records=fx["records"])
+
+    dup_pert = json.loads(json.dumps(rev_scored))
+    dup_pert["samples"].append(json.loads(json.dumps(dup_pert["samples"][0])))
+    with pytest.raises(InputError, match="duplicate candidate_id"):
+        tp.compare_scored_results(orig_scored, [(None, dup_pert)], records=fx["records"])
+
+    # (3) Mismatched review_id / review_status / truth between baseline and perturbed refused.
+    diff_rev_id = json.loads(json.dumps(rev_scored))
+    diff_rev_id["samples"][0]["sample"]["review_id"] = "rev_other_999"
+    with pytest.raises(InputError, match="review_id/review_status/truth disagrees"):
+        tp.compare_scored_results(orig_scored, [(None, diff_rev_id)], records=fx["records"])
+
+    diff_truth = json.loads(json.dumps(rev_scored))
+    diff_truth["samples"][0]["truth"]["断裂状态"]["value"] = "未断裂"
+    with pytest.raises(InputError, match="review_id/review_status/truth disagrees"):
+        tp.compare_scored_results(orig_scored, [(None, diff_truth)], records=fx["records"])
+
+    diff_status = json.loads(json.dumps(rev_scored))
+    diff_status["samples"][0]["review_status"] = "draft"
+    with pytest.raises(InputError, match="review_id/review_status/truth disagrees"):
+        tp.compare_scored_results(orig_scored, [(None, diff_status)], records=fx["records"])
+
+
+def test_malformed_manifest_rows_fail_closed(tmp_path: Path):
+    fx = _build_fixture(
+        tmp_path,
+        [{"candidate_id": "video_9801_f01", "source_id": "video_9801", "width": 320}],
+    )
+    bad_non_dict = {"manifest_version": "bad/1", "samples": ["not-a-dict", fx["manifest"]["samples"][0]]}
+    with pytest.raises(InputError, match="must be object"):
+        tp.build_probe_plan(fx["records"], bad_non_dict, modes=["reverse"])
+
+    bad_missing_cid = {"manifest_version": "bad/1", "samples": [{"source_id": "video_9801"}, fx["manifest"]["samples"][0]]}
+    with pytest.raises(InputError, match="missing candidate_id"):
+        tp.build_probe_plan(fx["records"], bad_missing_cid, modes=["reverse"])
+
 

@@ -462,12 +462,14 @@ def _validate_manifest_samples(
     guard.assert_not_sealed_subset_id(manifest.get("eval_subset_id"), context="temporal_probe manifest")
     guard.assert_not_sealed_split(manifest.get("split"), context="temporal_probe manifest")
     samples: dict[str, dict[str, Any]] = {}
-    for row in manifest["samples"]:
-        if not isinstance(row, dict) or "candidate_id" not in row:
-            continue
+    for index, row in enumerate(manifest["samples"]):
+        if not isinstance(row, dict):
+            raise InputError(f"manifest sample[{index}] must be object, got {type(row).__name__}")
+        if "candidate_id" not in row:
+            raise InputError(f"manifest sample[{index}] missing candidate_id")
         cid = row["candidate_id"]
         if not isinstance(cid, str) or not cid.strip():
-            raise InputError(f"manifest sample has invalid candidate_id: {cid!r}")
+            raise InputError(f"manifest sample[{index}] has invalid candidate_id: {cid!r}")
         if cid in samples:
             raise InputError(f"duplicate candidate_id in manifest: {cid}")
         samples[cid] = row
@@ -1132,6 +1134,8 @@ def _delta_or_none(perturbed_val: float | None, original_val: float | None) -> f
 
 
 def _extract_run_summary(scored_result: dict[str, Any], *, explicit_mode: str | None = None) -> dict[str, Any]:
+    if scored_result.get("no_image") is True:
+        raise InputError("temporal_probe compare refuses Run B (no_image=True) text-only results")
     rows = scored_result.get("samples")
     if not isinstance(rows, list) or not rows:
         raise InputError("scored results.json must contain a nonempty samples list")
@@ -1143,14 +1147,20 @@ def _extract_run_summary(scored_result: dict[str, Any], *, explicit_mode: str | 
     num_frames_seen: set[int] = set()
     input_prefixes: set[str] = set()
     for row in rows:
-        pred = row.get("prediction")
+        pred = row.get("prediction") if isinstance(row, dict) else None
         if not isinstance(pred, dict):
             continue
+        raw_input_id = pred.get("input_id", "")
+        if pred.get("no_image") is True or (isinstance(raw_input_id, str) and raw_input_id.startswith("no_image:")):
+            raise InputError(
+                f"temporal_probe compare refuses Run B text-only predictions (no_image): "
+                f"candidate_id={pred.get('candidate_id')!r}, input_id={raw_input_id!r}"
+            )
         for key, bucket in (("run_id", run_ids), ("model_id", model_ids), ("prompt_id", prompt_ids)):
             val = pred.get(key)
             if isinstance(val, str) and val.strip():
                 bucket.add(val)
-        parsed = parse_probe_input_id(pred.get("input_id", ""))
+        parsed = parse_probe_input_id(raw_input_id)
         row_mode = pred.get("probe_mode")
         row_seed = pred.get("probe_seed")
         if parsed is not None:
@@ -1653,11 +1663,28 @@ def compare_scored_results(
     if base_summary["probe_mode"] is None:
         base_summary["probe_mode"] = "original"
 
+    def _index_scored_rows(
+        rows: list[Any], *, label: str
+    ) -> tuple[dict[str, dict[str, Any]], dict[str, tuple[Any, ...]], dict[str, tuple[Any, Any, Any]]]:
+        row_by_cid: dict[str, dict[str, Any]] = {}
+        identity_map: dict[str, tuple[Any, ...]] = {}
+        truth_map: dict[str, tuple[Any, Any, Any]] = {}
+        for idx, row in enumerate(rows):
+            if not isinstance(row, dict) or not isinstance(row.get("sample"), dict):
+                raise InputError(f"{label} sample[{idx}] must be an object containing sample metadata")
+            sample = row["sample"]
+            cid = sample.get("candidate_id")
+            if not isinstance(cid, str) or not cid.strip():
+                raise InputError(f"{label} sample[{idx}] missing valid candidate_id")
+            if cid in row_by_cid:
+                raise InputError(f"{label}: duplicate candidate_id in scored results: {cid}")
+            row_by_cid[cid] = row
+            identity_map[cid] = tuple(sample.get(k) for k in IDENTITY)
+            truth_map[cid] = (sample.get("review_id"), row.get("review_status"), row.get("truth"))
+        return row_by_cid, identity_map, truth_map
+
+    _base_by_cid, base_identity_map, base_truth_map = _index_scored_rows(base_rows, label="baseline result")
     band_map = _resolve_width_bands(base_rows, records=records, width_map=width_map)
-    base_identity_map = {
-        r["sample"]["candidate_id"]: tuple(r["sample"][k] for k in IDENTITY)
-        for r in base_rows
-    }
 
     present_source_types = sorted({r["sample"]["source_type"] for r in base_rows})
     if "real" not in present_source_types:
@@ -1704,10 +1731,9 @@ def compare_scored_results(
                     "(pass --allow-cross-model to override)"
                 )
 
-        pert_identity_map = {
-            r["sample"]["candidate_id"]: tuple(r["sample"][k] for k in IDENTITY)
-            for r in pert_rows
-        }
+        pert_by_cid, pert_identity_map, pert_truth_map = _index_scored_rows(
+            pert_rows, label=f"perturbed result ({pert_summary['probe_mode']})"
+        )
         if pert_identity_map != base_identity_map:
             missing = sorted(set(base_identity_map) - set(pert_identity_map))
             extra = sorted(set(pert_identity_map) - set(base_identity_map))
@@ -1715,13 +1741,18 @@ def compare_scored_results(
                 f"perturbed result ({pert_summary['probe_mode']}) sample identities do not match baseline "
                 f"(missing={missing[:5]}, extra={extra[:5]})"
             )
+        if pert_truth_map != base_truth_map:
+            mismatched = sorted(cid for cid in base_truth_map if base_truth_map[cid] != pert_truth_map[cid])
+            raise InputError(
+                f"perturbed result ({pert_summary['probe_mode']}) review_id/review_status/truth disagrees with baseline "
+                f"for {len(mismatched)} candidate(s): {mismatched[:5]}"
+            )
 
         label_key = (pert_summary["probe_mode"], pert_summary["probe_seed"], pert_summary["run_id"])
         if label_key in seen_labels:
             raise InputError(f"duplicate perturbed comparison entry: {label_key}")
         seen_labels.add(label_key)
 
-        pert_by_cid = {r["sample"]["candidate_id"]: r for r in pert_rows}
         by_source_type: dict[str, Any] = {}
         for stype in source_types_to_report:
             by_band: dict[str, Any] = {}
@@ -1923,8 +1954,22 @@ def render_comparison_markdown(comparison: dict[str, Any]) -> str:
                         f"（Δ={_fmt_delta(bc['predicted_fracturing_delta'], allow_ratio=allow_ratio)}）；"
                         f"扰动后主类 `{bc['perturbed_majority_class']['label']}` 占比 {_fmt_ratio(bc['perturbed_majority_class']['share'], allow_ratio=allow_ratio)}",
                         "",
+                        "**动态现象坍缩（基线预测 `是` 经扰动后的去向）**",
+                        "",
                     ]
                 )
+                dyn = diag["dynamic_phenomena_collapse"]
+                for dyn_field in DYNAMIC_PHENOMENA_FIELDS:
+                    d_info = dyn[dyn_field]
+                    lines.append(
+                        f"- `{dyn_field}`（基线预测 `是` 共 {d_info['baseline_yes_clips']} 条）："
+                        f"保持 `是` {_fmt_ratio(d_info['stayed_yes'], allow_ratio=allow_ratio)}；"
+                        f"翻为 `否` {_fmt_ratio(d_info['yes_to_no'], allow_ratio=allow_ratio)}；"
+                        f"翻为 `无法判断` {_fmt_ratio(d_info['yes_to_uncertain'], allow_ratio=allow_ratio)}；"
+                        f"非合法输出 {_fmt_ratio(d_info['yes_to_non_valid'], allow_ratio=allow_ratio)}；"
+                        f"脱离 `是` 合计 {_fmt_ratio(d_info['collapsed_away_from_yes'], allow_ratio=allow_ratio)}"
+                    )
+                lines.append("")
                 if b["cases"]:
                     lines.append("**低来源数个案明细（仅计数与个案，不作统计比例）**")
                     lines.append("")
