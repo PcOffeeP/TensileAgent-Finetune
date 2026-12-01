@@ -50,4 +50,8 @@ python3 -m script.subvideo_review.server --project-root . export --all-revisions
 
 最新结果包含未审核占位行；完整历史包含各次修订。两种导出都不是正式发布，不要用导出文件覆盖 `reviews.json`。下次使用时保留独立审核记录及其对应的清单和媒体；Git 跟踪记录不代表视频已备份。
 
+## B3 覆盖率看板、`pre` 队列推荐与防漂移抽检（只读 CLI）
+
+`python3 -m script.subvideo_review.b3_coverage` 提供严格只读的 B3 分层覆盖率看板（`coverage`）、`fold_{k}_train` 分层 `pre` 审核队列推荐（`recommend-pre`）以及防漂移盲审抽检与差异比对（`drift-sample` / `drift-diff`）。详细口径与命令示例见 [B3 分层覆盖率看板、`pre` 队列推荐与防漂移抽检工具](../../docs/subvideo-b3-coverage-and-drift.md)。
+
 **失效条件：** 启动方式、输入输出路径、批次定义或筛选口径、标签规则、身份校验、保存或导出行为变化时，须同步更新本文并重新核对对应流程。
