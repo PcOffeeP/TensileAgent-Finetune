@@ -94,6 +94,7 @@ DEFAULT_SHUFFLE_SEED = 42
 
 WIDTH_BANDS = ("w_le_200", "w_200_400", "w_gt_400")
 MIN_SOURCES_FOR_RATIO = 3
+LOW_SOURCE_SUPPRESSION_REASON = f"来源数 < {MIN_SOURCES_FOR_RATIO}，仅报计数与个案，不报比例"
 DYNAMIC_PHENOMENA_FIELDS = ("断裂现象.伸长", "断裂现象.颈缩", "断裂现象.开裂")
 
 SEALED_TEST_SUBSET_ID = "eval-test-v1"
@@ -433,12 +434,18 @@ def parse_probe_input_id(input_id: str) -> tuple[str, int | None, str] | None:
     """Parse ``temporal_probe:<mode>:<seed_or_none>:<base_input_id>`` or return ``None``."""
     if not isinstance(input_id, str):
         return None
+    if not input_id.startswith("temporal_probe:"):
+        return None
     match = PROBE_INPUT_ID_RE.match(input_id)
     if not match:
-        return None
+        raise InputError(f"malformed temporal_probe input_id: {input_id!r}")
     mode, seed_raw, base_id = match.groups()
     if mode not in PERTURBATION_MODES:
         raise InputError(f"prediction input_id carries unknown probe mode {mode!r}: {input_id}")
+    if not base_id.strip():
+        raise InputError(f"prediction input_id has empty base_input_id: {input_id!r}")
+    if base_id.startswith("temporal_probe:") or base_id.startswith("no_image:"):
+        raise InputError(f"prediction input_id wraps forbidden base_input_id {base_id!r}: {input_id!r}")
     seed = None if seed_raw == "none" else int(seed_raw)
     if mode == "shuffle" and seed is None:
         raise InputError(f"shuffle probe input_id must carry an integer seed, got {input_id!r}")
@@ -1127,13 +1134,36 @@ def _cell_token(cell: dict[str, Any]) -> str:
     return f"<{cell.get('status', 'unknown')}>"
 
 
-def _delta_or_none(perturbed_val: float | None, original_val: float | None) -> float | None:
-    if perturbed_val is None or original_val is None:
+def _band_ratio(metric: dict[str, Any], *, ratio_reportable: bool) -> dict[str, Any]:
+    """Return a ratio dict, suppressing numeric ``value`` to ``None`` when ``ratio_reportable`` is False."""
+    if ratio_reportable:
+        return dict(metric)
+    return {
+        "numerator": metric["numerator"],
+        "denominator": metric["denominator"],
+        "value": None,
+        "reason": metric["reason"] if metric.get("reason") is not None else LOW_SOURCE_SUPPRESSION_REASON,
+    }
+
+
+def _make_band_ratio(numerator: int, denominator: int, *, ratio_reportable: bool) -> dict[str, Any]:
+    return _band_ratio(ratio(numerator, denominator), ratio_reportable=ratio_reportable)
+
+
+def _delta_or_none(
+    perturbed_val: float | None,
+    original_val: float | None,
+    *,
+    ratio_reportable: bool = True,
+) -> float | None:
+    if not ratio_reportable or perturbed_val is None or original_val is None:
         return None
     return perturbed_val - original_val
 
 
-def _extract_run_summary(scored_result: dict[str, Any], *, explicit_mode: str | None = None) -> dict[str, Any]:
+def _extract_run_summary(
+    scored_result: dict[str, Any], *, explicit_mode: str | None = None
+) -> tuple[dict[str, Any], dict[str, str | None]]:
     if scored_result.get("no_image") is True:
         raise InputError("temporal_probe compare refuses Run B (no_image=True) text-only results")
     rows = scored_result.get("samples")
@@ -1146,16 +1176,37 @@ def _extract_run_summary(scored_result: dict[str, Any], *, explicit_mode: str | 
     seeds: set[int | None] = set()
     num_frames_seen: set[int] = set()
     input_prefixes: set[str] = set()
-    for row in rows:
-        pred = row.get("prediction") if isinstance(row, dict) else None
-        if not isinstance(pred, dict):
+    base_input_ids: dict[str, str | None] = {}
+    for idx, row in enumerate(rows):
+        if not isinstance(row, dict) or not isinstance(row.get("sample"), dict):
+            raise InputError(f"scored results sample[{idx}] must be an object containing sample metadata")
+        cid = row["sample"].get("candidate_id")
+        if not isinstance(cid, str) or not cid.strip():
+            raise InputError(f"scored results sample[{idx}] missing valid candidate_id")
+        if cid in base_input_ids:
+            raise InputError(f"duplicate candidate_id in scored results: {cid}")
+        pred = row.get("prediction")
+        if pred is None:
+            if row.get("prediction_status") != "unprocessed":
+                raise InputError(
+                    f"scored results sample {cid!r} has prediction_status={row.get('prediction_status')!r} "
+                    "but missing prediction object"
+                )
+            base_input_ids[cid] = None
             continue
-        raw_input_id = pred.get("input_id", "")
+        if not isinstance(pred, dict):
+            raise InputError(f"scored results sample {cid!r} prediction must be an object or null")
+        pred_cid = pred.get("candidate_id")
+        if pred_cid is not None and pred_cid != cid:
+            raise InputError(f"scored results sample {cid!r} prediction candidate_id mismatch: {pred_cid!r}")
+        raw_input_id = pred.get("input_id")
         if pred.get("no_image") is True or (isinstance(raw_input_id, str) and raw_input_id.startswith("no_image:")):
             raise InputError(
                 f"temporal_probe compare refuses Run B text-only predictions (no_image): "
                 f"candidate_id={pred.get('candidate_id')!r}, input_id={raw_input_id!r}"
             )
+        if not isinstance(raw_input_id, str) or not raw_input_id.strip():
+            raise InputError(f"prediction missing valid input_id for candidate_id={cid!r}")
         for key, bucket in (("run_id", run_ids), ("model_id", model_ids), ("prompt_id", prompt_ids)):
             val = pred.get(key)
             if isinstance(val, str) and val.strip():
@@ -1164,7 +1215,8 @@ def _extract_run_summary(scored_result: dict[str, Any], *, explicit_mode: str | 
         row_mode = pred.get("probe_mode")
         row_seed = pred.get("probe_seed")
         if parsed is not None:
-            p_mode, p_seed, _base_id = parsed
+            p_mode, p_seed, base_id = parsed
+            base_input_ids[cid] = base_id
             input_prefixes.add("temporal_probe")
             if row_mode is not None and row_mode != p_mode:
                 raise InputError(f"prediction probe_mode {row_mode!r} != input_id mode {p_mode!r}")
@@ -1175,10 +1227,12 @@ def _extract_run_summary(scored_result: dict[str, Any], *, explicit_mode: str | 
         elif row_mode is not None:
             if row_mode not in PERTURBATION_MODES:
                 raise InputError(f"unsupported prediction probe_mode {row_mode!r}")
+            base_input_ids[cid] = raw_input_id
             modes.add(row_mode)
             seeds.add(row_seed)
             input_prefixes.add("unprefixed")
         else:
+            base_input_ids[cid] = raw_input_id
             input_prefixes.add("unprefixed")
         nf = pred.get("num_frames")
         if isinstance(nf, int) and not isinstance(nf, bool):
@@ -1207,7 +1261,7 @@ def _extract_run_summary(scored_result: dict[str, Any], *, explicit_mode: str | 
     else:
         effective_mode = detected_mode
 
-    return {
+    summary = {
         "run_id": next(iter(run_ids)) if run_ids else None,
         "model_id": next(iter(model_ids)) if model_ids else None,
         "prompt_id": next(iter(prompt_ids)) if prompt_ids else None,
@@ -1216,6 +1270,19 @@ def _extract_run_summary(scored_result: dict[str, Any], *, explicit_mode: str | 
         "num_frames": next(iter(num_frames_seen)) if len(num_frames_seen) == 1 else None,
         "input_id_style": "temporal_probe" if "temporal_probe" in input_prefixes else "official_or_unprefixed",
     }
+    return summary, base_input_ids
+
+
+def _index_compare_records(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    rec_by_cid: dict[str, dict[str, Any]] = {}
+    for rec in records:
+        if not isinstance(rec, dict) or not isinstance(rec.get("candidate_id"), str) or not rec["candidate_id"].strip():
+            raise InputError("records entry must be object with valid candidate_id")
+        cid = rec["candidate_id"]
+        if cid in rec_by_cid:
+            raise InputError(f"duplicate candidate_id in records: {cid}")
+        rec_by_cid[cid] = rec
+    return rec_by_cid
 
 
 def _resolve_width_bands(
@@ -1225,15 +1292,7 @@ def _resolve_width_bands(
     width_map: dict[str, tuple[int | None, str]] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Resolve authoritative width band for every sample; fail closed on missing or conflicting info."""
-    rec_by_cid: dict[str, dict[str, Any]] = {}
-    if records is not None:
-        for rec in records:
-            if not isinstance(rec, dict) or not isinstance(rec.get("candidate_id"), str):
-                raise InputError("records entry must be object with candidate_id")
-            cid = rec["candidate_id"]
-            if cid in rec_by_cid:
-                raise InputError(f"duplicate candidate_id in records: {cid}")
-            rec_by_cid[cid] = rec
+    rec_by_cid = _index_compare_records(records) if records is not None else {}
 
     resolved: dict[str, dict[str, Any]] = {}
     for row in rows:
@@ -1357,30 +1416,48 @@ def _compare_band_rows(
                     if bc["value"] != pc["value"]:
                         valid_both_flips += 1
 
-        base_all_unc_ratio = ratio(base_all_uncertain, base_all_attempted)
-        pert_all_unc_ratio = ratio(pert_all_uncertain, pert_all_attempted)
+        base_all_unc_ratio = _make_band_ratio(
+            base_all_uncertain, base_all_attempted, ratio_reportable=ratio_reportable
+        )
+        pert_all_unc_ratio = _make_band_ratio(
+            pert_all_uncertain, pert_all_attempted, ratio_reportable=ratio_reportable
+        )
+
+        orig_acc = _band_ratio(base_fm["accuracy"], ratio_reportable=ratio_reportable)
+        pert_acc = _band_ratio(pert_fm["accuracy"], ratio_reportable=ratio_reportable)
+        orig_unc = _band_ratio(base_fm["uncertain_rate"]["model"], ratio_reportable=ratio_reportable)
+        pert_unc = _band_ratio(pert_fm["uncertain_rate"]["model"], ratio_reportable=ratio_reportable)
 
         fields_report[field] = {
             "accuracy": {
-                "original": base_fm["accuracy"],
-                "perturbed": pert_fm["accuracy"],
-                "delta": _delta_or_none(pert_fm["accuracy"]["value"], base_fm["accuracy"]["value"]),
+                "original": orig_acc,
+                "perturbed": pert_acc,
+                "delta": _delta_or_none(
+                    pert_acc["value"], orig_acc["value"], ratio_reportable=ratio_reportable
+                ),
             },
             "uncertain_rate": {
-                "original": base_fm["uncertain_rate"]["model"],
-                "perturbed": pert_fm["uncertain_rate"]["model"],
+                "original": orig_unc,
+                "perturbed": pert_unc,
                 "delta": _delta_or_none(
-                    pert_fm["uncertain_rate"]["model"]["value"],
-                    base_fm["uncertain_rate"]["model"]["value"],
+                    pert_unc["value"], orig_unc["value"], ratio_reportable=ratio_reportable
                 ),
             },
             "all_attempted_uncertain_rate": {
                 "original": base_all_unc_ratio,
                 "perturbed": pert_all_unc_ratio,
-                "delta": _delta_or_none(pert_all_unc_ratio["value"], base_all_unc_ratio["value"]),
+                "delta": _delta_or_none(
+                    pert_all_unc_ratio["value"],
+                    base_all_unc_ratio["value"],
+                    ratio_reportable=ratio_reportable,
+                ),
             },
-            "flip_rate": ratio(valid_both_flips, valid_both),
-            "flip_rate_including_non_valid": ratio(attempted_both_flips, attempted_both),
+            "flip_rate": _make_band_ratio(
+                valid_both_flips, valid_both, ratio_reportable=ratio_reportable
+            ),
+            "flip_rate_including_non_valid": _make_band_ratio(
+                attempted_both_flips, attempted_both, ratio_reportable=ratio_reportable
+            ),
             "valid_both_clips": valid_both,
             "attempted_both_clips": attempted_both,
             "non_valid_pair_clips": attempted_both - valid_both,
@@ -1473,12 +1550,16 @@ def _compare_band_rows(
 
     def _majority(dist: Counter[str], denom: int) -> dict[str, Any]:
         if not dist or denom == 0:
-            return {"label": None, "share": ratio(0, 0)}
+            return {"label": None, "share": _make_band_ratio(0, 0, ratio_reportable=ratio_reportable)}
         label, count = sorted(dist.items(), key=lambda kv: (-kv[1], kv[0]))[0]
-        return {"label": label, "share": ratio(count, denom)}
+        return {"label": label, "share": _make_band_ratio(count, denom, ratio_reportable=ratio_reportable)}
 
-    pred_frac_orig = ratio(base_fs_dist.get("发生断裂", 0), base_fs_attempted)
-    pred_frac_pert = ratio(pert_fs_dist.get("发生断裂", 0), pert_fs_attempted)
+    pred_frac_orig = _make_band_ratio(
+        base_fs_dist.get("发生断裂", 0), base_fs_attempted, ratio_reportable=ratio_reportable
+    )
+    pred_frac_pert = _make_band_ratio(
+        pert_fs_dist.get("发生断裂", 0), pert_fs_attempted, ratio_reportable=ratio_reportable
+    )
 
     # Dynamic phenomena collapse (伸长, 颈缩, 开裂)
     dyn_collapse: dict[str, Any] = {}
@@ -1510,11 +1591,13 @@ def _compare_band_rows(
                     y_to_unc += 1
         dyn_collapse[field] = {
             "baseline_yes_clips": base_yes_denom,
-            "stayed_yes": ratio(s_yes, base_yes_denom),
-            "yes_to_no": ratio(y_to_no, base_yes_denom),
-            "yes_to_uncertain": ratio(y_to_unc, base_yes_denom),
-            "yes_to_non_valid": ratio(y_to_nv, base_yes_denom),
-            "collapsed_away_from_yes": ratio(base_yes_denom - s_yes, base_yes_denom),
+            "stayed_yes": _make_band_ratio(s_yes, base_yes_denom, ratio_reportable=ratio_reportable),
+            "yes_to_no": _make_band_ratio(y_to_no, base_yes_denom, ratio_reportable=ratio_reportable),
+            "yes_to_uncertain": _make_band_ratio(y_to_unc, base_yes_denom, ratio_reportable=ratio_reportable),
+            "yes_to_non_valid": _make_band_ratio(y_to_nv, base_yes_denom, ratio_reportable=ratio_reportable),
+            "collapsed_away_from_yes": _make_band_ratio(
+                base_yes_denom - s_yes, base_yes_denom, ratio_reportable=ratio_reportable
+            ),
         }
 
     # Include per-clip cases when sources < 3 per eval-subset.md §3 ("只报个案与计数、不报比例")
@@ -1542,6 +1625,11 @@ def _compare_band_rows(
         counts = Counter(r["prediction_status"] for r in rows)
         return {s: counts.get(s, 0) for s in STATUS}
 
+    orig_sfv = _band_ratio(base_agg["strict_format_valid"], ratio_reportable=ratio_reportable)
+    pert_sfv = _band_ratio(pert_agg["strict_format_valid"], ratio_reportable=ratio_reportable)
+    orig_all_five = _band_ratio(base_agg["all_five_correct_supplement"], ratio_reportable=ratio_reportable)
+    pert_all_five = _band_ratio(pert_agg["all_five_correct_supplement"], ratio_reportable=ratio_reportable)
+
     return {
         "clips": clips_count,
         "sources": sources_count,
@@ -1552,19 +1640,21 @@ def _compare_band_rows(
         "baseline_request_status_counts": _status_counts(base_rows),
         "perturbed_request_status_counts": _status_counts(pert_rows),
         "strict_format_valid": {
-            "original": base_agg["strict_format_valid"],
-            "perturbed": pert_agg["strict_format_valid"],
+            "original": orig_sfv,
+            "perturbed": pert_sfv,
             "delta": _delta_or_none(
-                pert_agg["strict_format_valid"]["value"],
-                base_agg["strict_format_valid"]["value"],
+                pert_sfv["value"],
+                orig_sfv["value"],
+                ratio_reportable=ratio_reportable,
             ),
         },
         "all_five_correct_supplement": {
-            "original": base_agg["all_five_correct_supplement"],
-            "perturbed": pert_agg["all_five_correct_supplement"],
+            "original": orig_all_five,
+            "perturbed": pert_all_five,
             "delta": _delta_or_none(
-                pert_agg["all_five_correct_supplement"]["value"],
-                base_agg["all_five_correct_supplement"]["value"],
+                pert_all_five["value"],
+                orig_all_five["value"],
+                ratio_reportable=ratio_reportable,
             ),
         },
         "fields": fields_report,
@@ -1576,28 +1666,52 @@ def _compare_band_rows(
                 "perturbed_predicted_counts": dict(sorted(tf_pert_dist.items())),
                 "baseline_correct_fracturing_clips": from_base_frac_denom,
                 "from_baseline_fracturing": {
-                    "stayed_fracturing": ratio(stayed_frac, from_base_frac_denom),
-                    "to_unfractured": ratio(frac_to_unfrac, from_base_frac_denom),
-                    "to_fractured": ratio(frac_to_already_frac, from_base_frac_denom),
-                    "to_uncertain": ratio(frac_to_uncertain, from_base_frac_denom),
-                    "to_non_valid": ratio(frac_to_non_valid, from_base_frac_denom),
-                    "flipped_away_from_fracturing": ratio(
-                        from_base_frac_denom - stayed_frac, from_base_frac_denom
+                    "stayed_fracturing": _make_band_ratio(
+                        stayed_frac, from_base_frac_denom, ratio_reportable=ratio_reportable
                     ),
-                    "flipped_to_other_valid": ratio(
+                    "to_unfractured": _make_band_ratio(
+                        frac_to_unfrac, from_base_frac_denom, ratio_reportable=ratio_reportable
+                    ),
+                    "to_fractured": _make_band_ratio(
+                        frac_to_already_frac, from_base_frac_denom, ratio_reportable=ratio_reportable
+                    ),
+                    "to_uncertain": _make_band_ratio(
+                        frac_to_uncertain, from_base_frac_denom, ratio_reportable=ratio_reportable
+                    ),
+                    "to_non_valid": _make_band_ratio(
+                        frac_to_non_valid, from_base_frac_denom, ratio_reportable=ratio_reportable
+                    ),
+                    "flipped_away_from_fracturing": _make_band_ratio(
+                        from_base_frac_denom - stayed_frac,
+                        from_base_frac_denom,
+                        ratio_reportable=ratio_reportable,
+                    ),
+                    "flipped_to_other_valid": _make_band_ratio(
                         frac_to_unfrac + frac_to_already_frac + frac_to_uncertain,
                         from_base_frac_denom,
+                        ratio_reportable=ratio_reportable,
                     ),
                 },
                 "all_true_fracturing_perturbed_collapse": {
-                    "not_fracturing": ratio(tf_pert_not_frac, tf_pert_attempted),
-                    "to_unfractured": ratio(tf_pert_to_unfrac, tf_pert_attempted),
-                    "to_fractured": ratio(tf_pert_to_already_frac, tf_pert_attempted),
-                    "to_uncertain": ratio(tf_pert_to_uncertain, tf_pert_attempted),
-                    "to_non_valid": ratio(tf_pert_to_non_valid, tf_pert_attempted),
-                    "to_static_or_uncertain": ratio(
+                    "not_fracturing": _make_band_ratio(
+                        tf_pert_not_frac, tf_pert_attempted, ratio_reportable=ratio_reportable
+                    ),
+                    "to_unfractured": _make_band_ratio(
+                        tf_pert_to_unfrac, tf_pert_attempted, ratio_reportable=ratio_reportable
+                    ),
+                    "to_fractured": _make_band_ratio(
+                        tf_pert_to_already_frac, tf_pert_attempted, ratio_reportable=ratio_reportable
+                    ),
+                    "to_uncertain": _make_band_ratio(
+                        tf_pert_to_uncertain, tf_pert_attempted, ratio_reportable=ratio_reportable
+                    ),
+                    "to_non_valid": _make_band_ratio(
+                        tf_pert_to_non_valid, tf_pert_attempted, ratio_reportable=ratio_reportable
+                    ),
+                    "to_static_or_uncertain": _make_band_ratio(
                         tf_pert_to_unfrac + tf_pert_to_already_frac + tf_pert_to_uncertain,
                         tf_pert_attempted,
+                        ratio_reportable=ratio_reportable,
                     ),
                 },
                 "transition_counts": dict(sorted(tf_transitions.items())),
@@ -1605,7 +1719,11 @@ def _compare_band_rows(
             "band_prediction_collapse": {
                 "predicted_fracturing_original": pred_frac_orig,
                 "predicted_fracturing_perturbed": pred_frac_pert,
-                "predicted_fracturing_delta": _delta_or_none(pred_frac_pert["value"], pred_frac_orig["value"]),
+                "predicted_fracturing_delta": _delta_or_none(
+                    pred_frac_pert["value"],
+                    pred_frac_orig["value"],
+                    ratio_reportable=ratio_reportable,
+                ),
                 "original_fracture_state_distribution": dict(sorted(base_fs_dist.items())),
                 "perturbed_fracture_state_distribution": dict(sorted(pert_fs_dist.items())),
                 "original_majority_class": _majority(base_fs_dist, base_fs_attempted),
@@ -1655,7 +1773,7 @@ def compare_scored_results(
     else:
         active_exclusions = None
 
-    base_summary = _extract_run_summary(baseline_result)
+    base_summary, base_input_ids = _extract_run_summary(baseline_result)
     if base_summary["probe_mode"] is not None and base_summary["probe_mode"] != "original":
         raise InputError(
             f"baseline result must be 'original' (or official Run A), got probe_mode={base_summary['probe_mode']!r}"
@@ -1686,6 +1804,35 @@ def compare_scored_results(
     _base_by_cid, base_identity_map, base_truth_map = _index_scored_rows(base_rows, label="baseline result")
     band_map = _resolve_width_bands(base_rows, records=records, width_map=width_map)
 
+    record_input_ids: dict[str, str] | None = None
+    if records is not None:
+        rec_by_cid = _index_compare_records(records)
+        missing_rec_cids = sorted(cid for cid in base_identity_map if cid not in rec_by_cid)
+        if missing_rec_cids:
+            raise InputError(
+                f"supplied records missing {len(missing_rec_cids)} candidate(s) present in scored results: "
+                f"{missing_rec_cids[:5]}"
+            )
+        record_input_ids = {}
+        for cid in sorted(base_identity_map):
+            rec = rec_by_cid[cid]
+            rec_iid = rec.get("input_id")
+            if not isinstance(rec_iid, str) or not rec_iid.strip():
+                raise InputError(f"compare record {cid!r} missing valid input_id")
+            if rec_iid.startswith("temporal_probe:") or rec_iid.startswith("no_image:"):
+                raise InputError(f"compare record {cid!r} carries unexpected prefixed input_id: {rec_iid!r}")
+            record_input_ids[cid] = rec_iid
+        base_rec_mismatches = [
+            f"{cid} (baseline={base_input_ids[cid]!r} != record={record_input_ids[cid]!r})"
+            for cid in sorted(base_identity_map)
+            if base_input_ids[cid] is not None and base_input_ids[cid] != record_input_ids[cid]
+        ]
+        if base_rec_mismatches:
+            raise InputError(
+                f"baseline base input_id disagrees with supplied records for {len(base_rec_mismatches)} "
+                f"candidate(s): {base_rec_mismatches[:5]}"
+            )
+
     present_source_types = sorted({r["sample"]["source_type"] for r in base_rows})
     if "real" not in present_source_types:
         source_types_to_report = ["real"] + present_source_types
@@ -1706,7 +1853,7 @@ def compare_scored_results(
                 [r["sample"] for r in pert_rows if isinstance(r, dict) and isinstance(r.get("sample"), dict)],
                 context="temporal_probe compare perturbed",
             )
-        pert_summary = _extract_run_summary(pert_result, explicit_mode=explicit_mode)
+        pert_summary, pert_input_ids = _extract_run_summary(pert_result, explicit_mode=explicit_mode)
         if pert_summary["probe_mode"] is None:
             raise InputError(
                 "cannot infer probe_mode for perturbed result; pass mode=<path> or probe-tagged predictions"
@@ -1747,6 +1894,29 @@ def compare_scored_results(
                 f"perturbed result ({pert_summary['probe_mode']}) review_id/review_status/truth disagrees with baseline "
                 f"for {len(mismatched)} candidate(s): {mismatched[:5]}"
             )
+        input_id_mismatches = [
+            f"{cid} (baseline={base_input_ids[cid]!r} != perturbed={pert_input_ids[cid]!r})"
+            for cid in sorted(base_identity_map)
+            if base_input_ids[cid] is not None
+            and pert_input_ids[cid] is not None
+            and base_input_ids[cid] != pert_input_ids[cid]
+        ]
+        if input_id_mismatches:
+            raise InputError(
+                f"perturbed result ({pert_summary['probe_mode']}) base input_id disagrees with baseline "
+                f"for {len(input_id_mismatches)} candidate(s): {input_id_mismatches[:5]}"
+            )
+        if record_input_ids is not None:
+            pert_rec_mismatches = [
+                f"{cid} (perturbed={pert_input_ids[cid]!r} != record={record_input_ids[cid]!r})"
+                for cid in sorted(base_identity_map)
+                if pert_input_ids[cid] is not None and pert_input_ids[cid] != record_input_ids[cid]
+            ]
+            if pert_rec_mismatches:
+                raise InputError(
+                    f"perturbed result ({pert_summary['probe_mode']}) base input_id disagrees with supplied records "
+                    f"for {len(pert_rec_mismatches)} candidate(s): {pert_rec_mismatches[:5]}"
+                )
 
         label_key = (pert_summary["probe_mode"], pert_summary["probe_seed"], pert_summary["run_id"])
         if label_key in seen_labels:

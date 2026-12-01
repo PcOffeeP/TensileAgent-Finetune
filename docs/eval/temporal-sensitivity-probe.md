@@ -67,8 +67,9 @@
   --output <compare_out_dir>
 ```
 
-输出 `<compare_out_dir>/comparison.json` 与 `<compare_out_dir>/report.md`，严格按 `(source_type, w_le_200 | w_200_400 | w_gt_400)` 独立报告（不跨档合并准确率、无法判断率或翻转率；某档来源数 `< 3` 时仅报计数与个案）：
+输出 `<compare_out_dir>/comparison.json` 与 `<compare_out_dir>/report.md`，严格按 `(source_type, w_le_200 | w_200_400 | w_gt_400)` 独立报告（不跨档合并准确率、无法判断率或翻转率；某档来源数 `< 3` 或片段数为 `0` 时，Markdown 与 `comparison.json` 均压制全部比例值与差值为 `null` / 仅报计数，仅保留整数计数与个案明细）：
 
+- 计算前逐候选强制校验解包后的基础 `input_id`（基线与各扰动批次一致，且传入 `--records` 时与对应记录的 `input_id` 一致），防止混比不同抽帧数（如 8 帧 vs 16 帧）或不同输入模态；
 - 11 个叶字段逐项的准确率变化（`perturbed - original`）、`无法判断` 率变化与预测翻转率（`flip_rate`）；
 - 真值 `断裂状态 = 发生断裂` 片段的定向翻转明细（`发生断裂 → 未断裂 / 已断裂 / 无法判断 / 非法输出`）；
 - 静态重复/单帧下的全档坍缩率与动态现象（`伸长`、`颈缩`、`开裂`）由 `是` 坍缩为 `否` / `无法判断` 的统计。

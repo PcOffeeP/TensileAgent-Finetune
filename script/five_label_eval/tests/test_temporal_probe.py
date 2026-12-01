@@ -1158,6 +1158,11 @@ def test_fake_backend_cli_end_to_end_and_low_source_count_suppression(tmp_path: 
     assert b_le["low_source_count_warning"] is True
     assert b_le["ratio_reportable"] is False
     assert len(b_le["cases"]) == 2
+    assert b_le["strict_format_valid"]["original"]["value"] is None
+    assert b_le["strict_format_valid"]["original"]["denominator"] == 2
+    assert b_le["strict_format_valid"]["delta"] is None
+    assert b_le["fields"]["断裂状态"]["accuracy"]["original"]["value"] is None
+    assert b_le["fields"]["断裂状态"]["flip_rate"]["value"] is None
     assert "仅报计数与个案" in report_md
     assert "低来源数个案明细" in report_md
     assert "**动态现象坍缩" in report_md
@@ -1469,5 +1474,318 @@ def test_malformed_manifest_rows_fail_closed(tmp_path: Path):
     bad_missing_cid = {"manifest_version": "bad/1", "samples": [{"source_id": "video_9801"}, fx["manifest"]["samples"][0]]}
     with pytest.raises(InputError, match="missing candidate_id"):
         tp.build_probe_plan(fx["records"], bad_missing_cid, modes=["reverse"])
+
+
+def _assert_band_ratios_and_deltas_suppressed(band_obj: dict[str, Any]) -> None:
+    """Recursively verify zero numeric ratios/deltas exist anywhere in a non-reportable band."""
+    ratio_nodes = 0
+    delta_keys = 0
+
+    def _walk(node: Any, path: str) -> None:
+        nonlocal ratio_nodes, delta_keys
+        if isinstance(node, float):
+            raise AssertionError(f"unexpected float {node!r} at {path} when ratio_reportable=False")
+        if isinstance(node, dict):
+            if "numerator" in node and "denominator" in node:
+                ratio_nodes += 1
+                assert isinstance(node["numerator"], int) and not isinstance(node["numerator"], bool), path
+                assert isinstance(node["denominator"], int) and not isinstance(node["denominator"], bool), path
+                assert node["value"] is None, f"{path}.value should be None, got {node['value']!r}"
+                assert isinstance(node.get("reason"), str) and node["reason"].strip(), f"{path}.reason missing"
+            for key, val in node.items():
+                child_path = f"{path}.{key}"
+                if key == "delta" or key.endswith("_delta"):
+                    delta_keys += 1
+                    assert val is None, f"{child_path} should be None, got {val!r}"
+                _walk(val, child_path)
+        elif isinstance(node, list):
+            for idx, item in enumerate(node):
+                _walk(item, f"{path}[{idx}]")
+
+    _walk(band_obj, "band")
+    assert ratio_nodes >= 100
+    assert delta_keys >= 30
+
+
+def test_compare_refuses_mismatched_base_input_ids_between_runs_and_records(tmp_path: Path):
+    """Regression test for PRRT_kwDOV_Kcts692-nD: fail closed on mismatched unwrapped base input_id."""
+    specs = [
+        {"candidate_id": "video_9901_f01", "source_id": "video_9901", "width": 500},
+        {"candidate_id": "video_9902_f01", "source_id": "video_9902", "width": 500},
+        {"candidate_id": "video_9903_f01", "source_id": "video_9903", "width": 500},
+    ]
+    fx_8 = _build_fixture(tmp_path / "run_8f", specs, num_frames=8)
+    # Build matching 16-frame records sharing the exact same manifest_sha256 and clip_sha256
+    # (same clips, different frame sampling -> different base input_id).
+    records_16: list[dict[str, Any]] = []
+    for rec8 in fx_8["records"]:
+        cid = rec8["candidate_id"]
+        indices_16 = sample_frame_indices(240, 16)
+        frames_16 = []
+        for order, clip_idx in enumerate(indices_16):
+            payload = PNG_HEADER + f"CID={cid}|16F|ORDER={order}|CLIP_IDX={clip_idx}".encode("ascii")
+            frames_16.append(
+                {
+                    **rec8["frames"][0],
+                    "display_order": order,
+                    "decode_order": order,
+                    "clip_frame_index": clip_idx,
+                    "roi_frame_index": 500 + clip_idx,
+                    "original_source_frame_index": 500 + clip_idx,
+                    "image": f"frame_{order + 1:03d}.png",
+                    "pts_seconds": round(clip_idx / 30.0, 4),
+                    "sha256": hashlib.sha256(payload).hexdigest(),
+                    "frame_index_mapping": {
+                        **rec8["frames"][0]["frame_index_mapping"],
+                        "clip_to_model_input": {
+                            **rec8["frames"][0]["frame_index_mapping"]["clip_to_model_input"],
+                            "target_frame_count": 16,
+                        },
+                    },
+                }
+            )
+        rec16 = {
+            **rec8,
+            "sampling": {**rec8["sampling"], "target_frame_count": 16},
+            "frames": frames_16,
+        }
+        rec16["input_id"] = compute_record_input_id(rec16)
+        assert rec16["input_id"] != rec8["input_id"]
+        records_16.append(rec16)
+
+    raw_ok = json.dumps(_make_labels(state="发生断裂"), ensure_ascii=False)
+    raw_flip = json.dumps(_make_labels(state="未断裂"), ensure_ascii=False)
+
+    def _make_preds(records_list: list[dict[str, Any]], *, mode: str | None, run_id: str, raw: str) -> list[dict[str, Any]]:
+        out = []
+        for r in records_list:
+            iid = r["input_id"] if mode is None else tp.probe_input_id(r["input_id"], mode=mode)
+            row: dict[str, Any] = {
+                "candidate_id": r["candidate_id"],
+                "clip_sha256": r["clip_sha256"],
+                "run_id": run_id,
+                "model_id": "qwen3-vl",
+                "prompt_id": "p1",
+                "input_id": iid,
+                "request_id": f"{run_id}/{r['candidate_id']}",
+                "raw_output": raw,
+                "status": "success",
+                "input_review_id": None,
+            }
+            if mode is not None:
+                row["probe_mode"] = mode
+                row["probe_seed"] = None
+                row["num_frames"] = 1 if mode == "single_mid" else r["sampling"]["target_frame_count"]
+            out.append(row)
+        return out
+
+    base_8f_official = _make_preds(fx_8["records"], mode=None, run_id="r_base_8f", raw=raw_ok)
+    base_8f_probe = _make_preds(fx_8["records"], mode="original", run_id="r_orig_8f", raw=raw_ok)
+    rev_8f = _make_preds(fx_8["records"], mode="reverse", run_id="r_rev_8f", raw=raw_flip)
+    single_mid_8f = _make_preds(fx_8["records"], mode="single_mid", run_id="r_sm_8f", raw=raw_flip)
+    base_16f_probe = _make_preds(records_16, mode="original", run_id="r_orig_16f", raw=raw_ok)
+    rev_16f = _make_preds(records_16, mode="reverse", run_id="r_rev_16f", raw=raw_flip)
+
+    width_map = {r["candidate_id"]: (500, "w_gt_400") for r in fx_8["records"]}
+
+    # Positive control: matching 8f official Run A + 8f reverse + 8f single_mid (num_frames=1) succeeds.
+    ok_cmp = tp.compare_predictions(
+        fx_8["manifest"],
+        fx_8["reviews"],
+        base_8f_official,
+        [(None, rev_8f), (None, single_mid_8f)],
+        records=fx_8["records"],
+    )
+    assert len(ok_cmp["comparisons"]) == 2
+
+    # (1) 8f baseline vs 16f reverse fails closed WITH and WITHOUT --records (compare_predictions & compare_scored_results).
+    with pytest.raises(InputError, match="base input_id disagrees with baseline"):
+        tp.compare_predictions(
+            fx_8["manifest"],
+            fx_8["reviews"],
+            base_8f_probe,
+            [(None, rev_16f)],
+            width_map=width_map,
+        )
+    with pytest.raises(InputError, match="base input_id disagrees with baseline"):
+        tp.compare_predictions(
+            fx_8["manifest"],
+            fx_8["reviews"],
+            base_8f_official,
+            [(None, rev_16f)],
+            records=fx_8["records"],
+        )
+
+    scored_base_8f = score._score_impl(fx_8["manifest"], fx_8["reviews"], base_8f_probe)
+    scored_rev_16f = score._score_impl(fx_8["manifest"], fx_8["reviews"], rev_16f)
+    with pytest.raises(InputError, match="base input_id disagrees with baseline"):
+        tp.compare_scored_results(scored_base_8f, [(None, scored_rev_16f)], width_map=width_map)
+
+    # (2) Both baseline and perturbed are 16f (matching each other), but --records is 8f -> fails closed!
+    with pytest.raises(InputError, match="base input_id disagrees with supplied records"):
+        tp.compare_predictions(
+            fx_8["manifest"],
+            fx_8["reviews"],
+            base_16f_probe,
+            [(None, rev_16f)],
+            records=fx_8["records"],
+        )
+
+    # (3) Baseline has one unprocessed clip while perturbed has mismatched 16f input_id -> caught by --records!
+    partial_base_8f = base_8f_probe[:-1]
+    partial_rev_mixed = rev_8f[:-1] + [{**rev_16f[-1], "run_id": "r_rev_8f", "request_id": f"r_rev_8f/{rev_16f[-1]['candidate_id']}"}]
+    with pytest.raises(InputError, match="base input_id disagrees with supplied records"):
+        tp.compare_predictions(
+            fx_8["manifest"],
+            fx_8["reviews"],
+            partial_base_8f,
+            [(None, partial_rev_mixed)],
+            records=fx_8["records"],
+        )
+
+    # (4) Modality/prefix mismatch (e.g. video:8f:... vs input@sha256:...) fails closed.
+    video_8f_base = [
+        {**p, "input_id": f"video:8f:{p['candidate_id']}"} for p in base_8f_official
+    ]
+    with pytest.raises(InputError, match="base input_id disagrees with baseline"):
+        tp.compare_predictions(
+            fx_8["manifest"],
+            fx_8["reviews"],
+            video_8f_base,
+            [(None, rev_8f)],
+            width_map=width_map,
+        )
+
+    # (5) Smuggled / malformed temporal_probe input_ids fail closed.
+    with pytest.raises(InputError, match="malformed temporal_probe input_id"):
+        tp.parse_probe_input_id("temporal_probe:broken")
+    with pytest.raises(InputError, match="wraps forbidden base_input_id"):
+        tp.parse_probe_input_id("temporal_probe:reverse:none:no_image:abc")
+    with pytest.raises(InputError, match="wraps forbidden base_input_id"):
+        tp.parse_probe_input_id("temporal_probe:reverse:none:temporal_probe:original:none:abc")
+
+
+def test_compare_json_suppresses_ratios_and_deltas_below_min_sources_and_keeps_above(tmp_path: Path):
+    """Regression test for PRRT_kwDOV_Kcts692-nI: JSON suppresses all ratios/deltas when sources < 3."""
+    specs = [
+        # w_le_200: 1 clip, 1 source (< 3) -> MUST suppress ratios & deltas in JSON!
+        {"candidate_id": "video_9951_f01", "source_id": "video_9951", "width": 160, "labels": _make_labels(state="发生断裂")},
+        # w_200_400: 0 clips, 0 sources -> MUST suppress ratios & deltas in JSON!
+        # w_gt_400: 3 clips, 3 sources (>= 3) -> MUST report numeric ratios & deltas in JSON!
+        {"candidate_id": "video_9961_f01", "source_id": "video_9961", "width": 480, "labels": _make_labels(state="发生断裂")},
+        {"candidate_id": "video_9962_f01", "source_id": "video_9962", "width": 520, "labels": _make_labels(state="发生断裂")},
+        {"candidate_id": "video_9963_f01", "source_id": "video_9963", "width": 640, "labels": _make_labels(state="发生断裂")},
+    ]
+    fx = _build_fixture(tmp_path, specs, num_frames=8)
+    raw_ok = json.dumps(_make_labels(state="发生断裂", elongation="是", necking="是"), ensure_ascii=False)
+    raw_flip = json.dumps(_make_labels(state="未断裂", elongation="否", necking="无法判断"), ensure_ascii=False)
+
+    orig_preds = [
+        {
+            "candidate_id": r["candidate_id"],
+            "clip_sha256": r["clip_sha256"],
+            "run_id": "r_orig",
+            "model_id": "qwen3-vl",
+            "prompt_id": "p1",
+            "input_id": tp.probe_input_id(r["input_id"], mode="original"),
+            "request_id": f"r_orig/{r['candidate_id']}",
+            "raw_output": raw_ok,
+            "status": "success",
+            "input_review_id": None,
+            "probe_mode": "original",
+            "probe_seed": None,
+            "num_frames": 8,
+        }
+        for r in fx["records"]
+    ]
+    rev_preds = [
+        {
+            **p,
+            "run_id": "r_rev",
+            "input_id": tp.probe_input_id(r["input_id"], mode="reverse"),
+            "request_id": f"r_rev/{r['candidate_id']}",
+            "raw_output": raw_ok if idx == 0 else raw_flip,
+            "probe_mode": "reverse",
+        }
+        for idx, (p, r) in enumerate(zip(orig_preds, fx["records"]))
+    ]
+
+    orig_path = tmp_path / "orig.jsonl"
+    rev_path = tmp_path / "rev.jsonl"
+    orig_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in orig_preds) + "\n", encoding="utf-8")
+    rev_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rev_preds) + "\n", encoding="utf-8")
+
+    cmp_dir = tmp_path / "cmp_out"
+    rc = tp.main(
+        [
+            "compare",
+            "--manifest",
+            str(fx["manifest_path"]),
+            "--reviews",
+            str(fx["reviews_path"]),
+            "--baseline-predictions",
+            str(orig_path),
+            "--perturbed-predictions",
+            str(rev_path),
+            "--records",
+            str(fx["records_path"]),
+            "--output",
+            str(cmp_dir),
+        ]
+    )
+    assert rc == 0
+    cmp_json = json.loads((cmp_dir / "comparison.json").read_text(encoding="utf-8"))
+    by_band = cmp_json["comparisons"][0]["by_source_type"]["real"]["by_band"]
+
+    # (1) 1-source band (w_le_200): ZERO numeric ratios or deltas in JSON; all counts & cases preserved!
+    b_low = by_band["w_le_200"]
+    assert b_low["clips"] == 1
+    assert b_low["sources"] == 1
+    assert b_low["low_source_count_warning"] is True
+    assert b_low["ratio_reportable"] is False
+    _assert_band_ratios_and_deltas_suppressed(b_low)
+
+    # Counts & cases are intact for the 1-source band
+    assert b_low["strict_format_valid"]["original"]["numerator"] == 1
+    assert b_low["strict_format_valid"]["original"]["denominator"] == 1
+    assert b_low["fields"]["断裂状态"]["accuracy"]["original"]["numerator"] == 1
+    assert b_low["fields"]["断裂状态"]["accuracy"]["original"]["denominator"] == 1
+    assert b_low["fields"]["断裂状态"]["flip_rate"]["numerator"] == 0
+    assert b_low["fields"]["断裂状态"]["flip_rate"]["denominator"] == 1
+    assert b_low["fields"]["断裂状态"]["transition_counts"] == {"发生断裂 -> 发生断裂": 1}
+    assert b_low["temporal_directional_diagnostic"]["true_fracturing"]["total_clips"] == 1
+    assert b_low["temporal_directional_diagnostic"]["true_fracturing"]["from_baseline_fracturing"]["stayed_fracturing"]["numerator"] == 1
+    assert b_low["temporal_directional_diagnostic"]["band_prediction_collapse"]["original_majority_class"]["label"] == "发生断裂"
+    assert b_low["temporal_directional_diagnostic"]["band_prediction_collapse"]["original_majority_class"]["share"]["numerator"] == 1
+    assert b_low["temporal_directional_diagnostic"]["dynamic_phenomena_collapse"]["断裂现象.伸长"]["baseline_yes_clips"] == 1
+    assert b_low["temporal_directional_diagnostic"]["dynamic_phenomena_collapse"]["断裂现象.伸长"]["stayed_yes"]["numerator"] == 1
+    assert len(b_low["cases"]) == 1
+    assert b_low["cases"][0]["candidate_id"] == "video_9951_f01"
+
+    # (2) 0-clip band (w_200_400): ZERO numeric ratios or deltas in JSON.
+    b_zero = by_band["w_200_400"]
+    assert b_zero["clips"] == 0
+    assert b_zero["sources"] == 0
+    assert b_zero["ratio_reportable"] is False
+    _assert_band_ratios_and_deltas_suppressed(b_zero)
+
+    # (3) 3-source band (w_gt_400): numeric ratios & deltas ARE present in JSON!
+    b_ok = by_band["w_gt_400"]
+    assert b_ok["clips"] == 3
+    assert b_ok["sources"] == 3
+    assert b_ok["low_source_count_warning"] is False
+    assert b_ok["ratio_reportable"] is True
+    assert b_ok["cases"] == []
+    assert b_ok["strict_format_valid"]["original"]["value"] == pytest.approx(1.0)
+    assert b_ok["strict_format_valid"]["delta"] == pytest.approx(0.0)
+    assert b_ok["fields"]["断裂状态"]["accuracy"]["original"]["value"] == pytest.approx(1.0)
+    assert b_ok["fields"]["断裂状态"]["accuracy"]["perturbed"]["value"] == pytest.approx(0.0)
+    assert b_ok["fields"]["断裂状态"]["accuracy"]["delta"] == pytest.approx(-1.0)
+    assert b_ok["fields"]["断裂状态"]["flip_rate"]["value"] == pytest.approx(1.0)
+    assert b_ok["temporal_directional_diagnostic"]["true_fracturing"]["from_baseline_fracturing"]["to_unfractured"]["value"] == pytest.approx(1.0)
+    assert b_ok["temporal_directional_diagnostic"]["band_prediction_collapse"]["predicted_fracturing_delta"] == pytest.approx(-1.0)
+    assert b_ok["temporal_directional_diagnostic"]["band_prediction_collapse"]["perturbed_majority_class"]["share"]["value"] == pytest.approx(1.0)
+    assert b_ok["temporal_directional_diagnostic"]["dynamic_phenomena_collapse"]["断裂现象.伸长"]["yes_to_no"]["value"] == pytest.approx(1.0)
+
 
 
