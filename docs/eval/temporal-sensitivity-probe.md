@@ -70,7 +70,7 @@
 输出 `<compare_out_dir>/comparison.json` 与 `<compare_out_dir>/report.md`，严格按 `(source_type, w_le_200 | w_200_400 | w_gt_400)` 独立报告（不跨档合并准确率、无法判断率或翻转率；某档来源数 `< 3` 或片段数为 `0` 时，Markdown 与 `comparison.json` 均压制全部比例值与差值为 `null` / 仅报计数，仅保留整数计数与个案明细）：
 
 - 计算前逐候选强制校验解包后的基础 `input_id`（基线与各扰动批次一致，且传入 `--records` 时与对应记录的 `input_id` 一致），防止混比不同抽帧数（如 8 帧 vs 16 帧）或不同输入模态；
-- 绑定并核验实际生效的 `max_pixels`（自动读取同目录 sidecar `.meta.json`，或通过 `--baseline-meta` / `--perturbed-meta` 显式传入，亦兼容 `run` 写入预测行的 `max_pixels` 字段）；遵循 `docs/eval/eval-subset.md` §4，当两侧 `max_pixels` 不一致或无法验证时 fail-closed 报错；
+- 绑定并核验实际生效的 `max_pixels` 与处理阶段作用域 `max_pixels_scope`（自动读取同目录 sidecar `.meta.json`，或通过 `--baseline-meta` / `--perturbed-meta` 显式传入，亦兼容 `run` 写入预测行的 `max_pixels`/`max_pixels_scope` 字段）；遵循 `docs/eval/eval-subset.md` §4，非 `fake` 后端（如 HTTP / Transformers）必须具备显式正整数 `max_pixels` 与一致的 `max_pixels_scope`（HTTP 省略 `--max-pixels` 产生的 `null` 视为未核验服务端默认配置并直接拒绝，仅 `FakeBackend` 豁免），两侧数值或作用域不一致、或无法验证时均 fail-closed 报错；
 - 强校验基线与扰动批次的已尝试样本集合一致（`prediction_status != "unprocessed"`）；若单边中断导致 `unprocessed` 覆盖不一致，直接 fail-closed 报错，防止分母漂移伪造准确率差值（`request_failed` / `timeout` 仍计入同分母并在方向诊断中单列非合法输出）；
 - 11 个叶字段逐项的准确率变化（`perturbed - original`）、`无法判断` 率变化与预测翻转率（`flip_rate`）；
 - 真值 `断裂状态 = 发生断裂` 片段的定向翻转明细（`发生断裂 → 未断裂 / 已断裂 / 无法判断 / 非法输出`）；

@@ -97,6 +97,11 @@ MIN_SOURCES_FOR_RATIO = 3
 LOW_SOURCE_SUPPRESSION_REASON = f"来源数 < {MIN_SOURCES_FOR_RATIO}，仅报计数与个案，不报比例"
 DYNAMIC_PHENOMENA_FIELDS = ("断裂现象.伸长", "断裂现象.颈缩", "断裂现象.开裂")
 
+FAKE_MAX_PIXELS_SCOPE = "fake_backend"
+HTTP_MAX_PIXELS_SCOPE = "http_mm_processor_kwargs"
+UNVERIFIED_HTTP_MAX_PIXELS_SCOPE = "http_server_default_unverified"
+UNVERIFIED_MAX_PIXELS_SCOPES = frozenset({"not_applicable", UNVERIFIED_HTTP_MAX_PIXELS_SCOPE})
+
 SEALED_TEST_SUBSET_ID = "eval-test-v1"
 SEALED_TEST_SPLITS = frozenset({"test_b1", "test"})
 DEFAULT_SEALED_TEST_PATH = REPO_ROOT / "data" / "eval-subsets" / "eval-test-v1.json"
@@ -953,17 +958,45 @@ def run_probe_inference(
                 merged[key] = value
         return merged
 
+    extra_body = getattr(backend, "extra_body", None)
+    if isinstance(extra_body, dict) and "mm_processor_kwargs" in extra_body:
+        raise InputError(
+            "temporal_probe run refuses backend extra_body overriding 'mm_processor_kwargs'; "
+            "set max_pixels directly on the backend so recorded metadata matches transmitted payloads"
+        )
+
     raw_backend_id_init = backend.run_identity()
+    is_fake_backend = isinstance(backend, FakeBackend) or (
+        isinstance(raw_backend_id_init, dict) and raw_backend_id_init.get("backend") == "fake"
+    )
     backend_max_pixels: int | None = None
-    if isinstance(raw_backend_id_init, dict) and "max_pixels" in raw_backend_id_init:
-        raw_mp = raw_backend_id_init["max_pixels"]
-        if raw_mp is not None and (isinstance(raw_mp, bool) or not isinstance(raw_mp, int) or raw_mp <= 0):
-            raise InputError(f"backend max_pixels must be a positive integer or None, got {raw_mp!r}")
-        backend_max_pixels = raw_mp
+    backend_max_pixels_scope: str | None = None
+    if is_fake_backend:
+        backend_max_pixels = None
+        backend_max_pixels_scope = FAKE_MAX_PIXELS_SCOPE
+    else:
+        if isinstance(raw_backend_id_init, dict) and "max_pixels" in raw_backend_id_init:
+            raw_mp = raw_backend_id_init["max_pixels"]
+            if raw_mp is not None and (isinstance(raw_mp, bool) or not isinstance(raw_mp, int) or raw_mp <= 0):
+                raise InputError(f"backend max_pixels must be a positive integer or None, got {raw_mp!r}")
+            backend_max_pixels = raw_mp
+        declared_scope = raw_backend_id_init.get("max_pixels_scope") if isinstance(raw_backend_id_init, dict) else None
+        if isinstance(declared_scope, str) and declared_scope.strip():
+            backend_max_pixels_scope = declared_scope.strip()
+        elif isinstance(raw_backend_id_init, dict) and raw_backend_id_init.get("backend") == "http":
+            backend_max_pixels_scope = (
+                HTTP_MAX_PIXELS_SCOPE if backend_max_pixels is not None else UNVERIFIED_HTTP_MAX_PIXELS_SCOPE
+            )
 
     def _build_meta(run_status: str) -> dict[str, Any]:
         raw_backend_id = backend.run_identity()
         backend_identity = dict(raw_backend_id) if isinstance(raw_backend_id, dict) else raw_backend_id
+        if (
+            isinstance(backend_identity, dict)
+            and "max_pixels_scope" not in backend_identity
+            and backend_max_pixels_scope is not None
+        ):
+            backend_identity["max_pixels_scope"] = backend_max_pixels_scope
         meta: dict[str, Any] = {
             "schema": PROBE_SCHEMA,
             "run_id": run_id,
@@ -1090,6 +1123,7 @@ def run_probe_inference(
                 "probe_seed": effective_seed,
                 "num_frames": len(perm),
                 "max_pixels": backend_max_pixels,
+                "max_pixels_scope": backend_max_pixels_scope,
             }
             if effective_subset_id is not None:
                 row["eval_subset_id"] = effective_subset_id
@@ -1178,17 +1212,37 @@ def _validate_max_pixels_value(value: Any, label: str) -> int | None:
     return value
 
 
+def _validate_max_pixels_scope(value: Any, label: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise InputError(f"{label} max_pixels_scope must be a nonempty string or null, got {value!r}")
+    return value.strip()
+
+
 def _resolve_run_max_pixels(
     summary: dict[str, Any],
-    pred_mp_known: bool,
-    pred_mp_val: int | None,
+    pred_mp_info: tuple[bool, int | None, bool, str | None],
     run_meta: dict[str, Any] | None,
     *,
     label: str,
-) -> int | None:
-    """Bind optional sidecar run metadata to ``summary`` and verify effective ``max_pixels``."""
+) -> tuple[int | None, str]:
+    """Bind optional sidecar run metadata to ``summary`` and verify effective ``(max_pixels, max_pixels_scope)``.
+
+    Fail-closed per ``docs/eval/eval-subset.md`` §4:
+    - Only verified ``FakeBackend`` runs (``backend == "fake"`` and ``model_id == "fake"``) are exempt
+      from requiring a positive integer ``max_pixels``.
+    - All non-fake runs (including HTTP and Transformers) require BOTH a positive integer ``max_pixels``
+      AND a verified, non-unverified ``max_pixels_scope``. HTTP runs with ``max_pixels: null`` omit
+      ``mm_processor_kwargs`` and rely on unverified server defaults, so they are refused.
+    """
+    pred_mp_known, pred_mp_val, pred_scope_known, pred_scope_val = pred_mp_info
     meta_mp_known = False
     meta_mp_val: int | None = None
+    meta_scope_known = False
+    meta_scope_val: str | None = None
+    meta_backend: str | None = None
+
     if run_meta is not None:
         if not isinstance(run_meta, dict):
             raise InputError(f"{label} metadata must be a JSON object")
@@ -1243,28 +1297,78 @@ def _resolve_run_max_pixels(
                 f"{label} metadata probe_seed {run_meta['probe_seed']!r} != scored result probe_seed {summary['probe_seed']!r}"
             )
 
-        if isinstance(backend_id, dict) and "max_pixels" in backend_id:
-            meta_mp_val = _validate_max_pixels_value(backend_id["max_pixels"], f"{label} metadata backend_identity")
-            meta_mp_known = True
-        elif "max_pixels" in run_meta:
+        if isinstance(backend_id, dict):
+            raw_backend = backend_id.get("backend")
+            if isinstance(raw_backend, str) and raw_backend.strip():
+                meta_backend = raw_backend.strip()
+            if "max_pixels" in backend_id:
+                meta_mp_val = _validate_max_pixels_value(backend_id["max_pixels"], f"{label} metadata backend_identity")
+                meta_mp_known = True
+            elif meta_backend == "fake":
+                meta_mp_val = None
+                meta_mp_known = True
+            if "max_pixels_scope" in backend_id:
+                meta_scope_val = _validate_max_pixels_scope(
+                    backend_id["max_pixels_scope"], f"{label} metadata backend_identity"
+                )
+                meta_scope_known = meta_scope_val is not None
+        if not meta_mp_known and "max_pixels" in run_meta:
             meta_mp_val = _validate_max_pixels_value(run_meta["max_pixels"], f"{label} metadata")
             meta_mp_known = True
-        elif isinstance(backend_id, dict) and backend_id.get("backend") == "fake":
-            meta_mp_val = None
-            meta_mp_known = True
+        if not meta_scope_known and "max_pixels_scope" in run_meta:
+            meta_scope_val = _validate_max_pixels_scope(run_meta["max_pixels_scope"], f"{label} metadata")
+            meta_scope_known = meta_scope_val is not None
+        if not meta_scope_known:
+            if meta_backend == "fake":
+                meta_scope_val = FAKE_MAX_PIXELS_SCOPE
+                meta_scope_known = True
+            elif meta_backend == "http":
+                meta_scope_val = (
+                    HTTP_MAX_PIXELS_SCOPE if meta_mp_val is not None else UNVERIFIED_HTTP_MAX_PIXELS_SCOPE
+                )
+                meta_scope_known = True
 
     if pred_mp_known and meta_mp_known and pred_mp_val != meta_mp_val:
         raise InputError(
             f"{label}: prediction max_pixels {pred_mp_val!r} disagrees with run metadata max_pixels {meta_mp_val!r}"
         )
-    if meta_mp_known:
-        return meta_mp_val
-    if pred_mp_known:
-        return pred_mp_val
-    raise InputError(
-        f"cannot verify {label} effective max_pixels per docs/eval/eval-subset.md §4; "
-        "supply sidecar run metadata (--baseline-meta / --perturbed-meta) or predictions carrying max_pixels"
-    )
+    if pred_scope_known and meta_scope_known and pred_scope_val != meta_scope_val:
+        raise InputError(
+            f"{label}: prediction max_pixels_scope {pred_scope_val!r} disagrees with run metadata "
+            f"max_pixels_scope {meta_scope_val!r}"
+        )
+
+    eff_mp_known = meta_mp_known or pred_mp_known
+    eff_mp_val = meta_mp_val if meta_mp_known else pred_mp_val
+    eff_scope_known = meta_scope_known or pred_scope_known
+    eff_scope_val = meta_scope_val if meta_scope_known else pred_scope_val
+
+    if not eff_scope_known or eff_scope_val is None:
+        raise InputError(
+            f"cannot verify {label} effective max_pixels_scope per docs/eval/eval-subset.md §4 "
+            f"(max_pixels={eff_mp_val!r}); supply sidecar run metadata (--baseline-meta / --perturbed-meta) "
+            "or predictions carrying max_pixels and max_pixels_scope"
+        )
+    if eff_scope_val in UNVERIFIED_MAX_PIXELS_SCOPES:
+        raise InputError(
+            f"{label} effective max_pixels is unverified (max_pixels={eff_mp_val!r}, "
+            f"max_pixels_scope={eff_scope_val!r}); pass an explicit --max-pixels limit on HTTP runs "
+            "per docs/eval/eval-subset.md §4"
+        )
+    if eff_scope_val == FAKE_MAX_PIXELS_SCOPE:
+        if summary["model_id"] != "fake" or (run_meta is not None and meta_backend != "fake") or eff_mp_val is not None:
+            raise InputError(
+                f"{label} claims fake_backend max_pixels exemption, but model_id={summary['model_id']!r}, "
+                f"backend={meta_backend!r}, max_pixels={eff_mp_val!r}"
+            )
+        return None, FAKE_MAX_PIXELS_SCOPE
+
+    if not eff_mp_known or eff_mp_val is None:
+        raise InputError(
+            f"{label} effective max_pixels is null/unknown (max_pixels_scope={eff_scope_val!r}); "
+            "non-fake runs require an explicit positive integer max_pixels per docs/eval/eval-subset.md §4"
+        )
+    return eff_mp_val, eff_scope_val
 
 
 def _discover_sidecar_meta_path(input_path: Path, *, is_results: bool) -> Path | None:
@@ -1288,7 +1392,7 @@ def _discover_sidecar_meta_path(input_path: Path, *, is_results: bool) -> Path |
 
 def _extract_run_summary(
     scored_result: dict[str, Any], *, explicit_mode: str | None = None
-) -> tuple[dict[str, Any], dict[str, str | None], tuple[bool, int | None]]:
+) -> tuple[dict[str, Any], dict[str, str | None], tuple[bool, int | None, bool, str | None]]:
     if scored_result.get("no_image") is True:
         raise InputError("temporal_probe compare refuses Run B (no_image=True) text-only results")
     rows = scored_result.get("samples")
@@ -1305,6 +1409,9 @@ def _extract_run_summary(
     pred_max_pixels_seen: set[int | None] = set()
     pred_has_max_pixels = False
     pred_missing_max_pixels = False
+    pred_scopes_seen: set[str | None] = set()
+    pred_has_scope = False
+    pred_missing_scope = False
     for idx, row in enumerate(rows):
         if not isinstance(row, dict) or not isinstance(row.get("sample"), dict):
             raise InputError(f"scored results sample[{idx}] must be an object containing sample metadata")
@@ -1344,6 +1451,11 @@ def _extract_run_summary(
             pred_has_max_pixels = True
         else:
             pred_missing_max_pixels = True
+        if "max_pixels_scope" in pred:
+            pred_scopes_seen.add(_validate_max_pixels_scope(pred["max_pixels_scope"], f"prediction {cid}"))
+            pred_has_scope = True
+        else:
+            pred_missing_scope = True
         parsed = parse_probe_input_id(raw_input_id)
         row_mode = pred.get("probe_mode")
         row_seed = pred.get("probe_seed")
@@ -1386,6 +1498,12 @@ def _extract_run_summary(
         )
     if pred_has_max_pixels and pred_missing_max_pixels:
         raise InputError("scored result mixes predictions with and without max_pixels metadata")
+    if len(pred_scopes_seen) > 1:
+        raise InputError(
+            f"scored result mixes multiple max_pixels_scope values: {sorted(pred_scopes_seen, key=str)}"
+        )
+    if pred_has_scope and pred_missing_scope:
+        raise InputError("scored result mixes predictions with and without max_pixels_scope metadata")
 
     detected_mode = next(iter(modes)) if modes else None
     detected_seed = next(iter(seeds)) if seeds else None
@@ -1409,7 +1527,13 @@ def _extract_run_summary(
         "num_frames": next(iter(num_frames_seen)) if len(num_frames_seen) == 1 else None,
         "input_id_style": "temporal_probe" if "temporal_probe" in input_prefixes else "official_or_unprefixed",
     }
-    pred_mp_info = (pred_has_max_pixels, next(iter(pred_max_pixels_seen)) if pred_has_max_pixels else None)
+    pred_scope_val = next(iter(pred_scopes_seen)) if pred_has_scope else None
+    pred_mp_info = (
+        pred_has_max_pixels,
+        next(iter(pred_max_pixels_seen)) if pred_has_max_pixels else None,
+        pred_has_scope and pred_scope_val is not None,
+        pred_scope_val,
+    )
     return summary, base_input_ids, pred_mp_info
 
 
@@ -1919,7 +2043,7 @@ def compare_scored_results(
     else:
         active_exclusions = None
 
-    base_summary, base_input_ids, (base_mp_known, base_mp_val) = _extract_run_summary(baseline_result)
+    base_summary, base_input_ids, base_mp_info = _extract_run_summary(baseline_result)
     if base_summary["probe_mode"] is not None and base_summary["probe_mode"] != "original":
         raise InputError(
             f"baseline result must be 'original' (or official Run A), got probe_mode={base_summary['probe_mode']!r}"
@@ -1927,14 +2051,14 @@ def compare_scored_results(
     if base_summary["probe_mode"] is None:
         base_summary["probe_mode"] = "original"
 
-    base_max_pixels = _resolve_run_max_pixels(
+    base_max_pixels, base_max_pixels_scope = _resolve_run_max_pixels(
         base_summary,
-        base_mp_known,
-        base_mp_val,
+        base_mp_info,
         baseline_meta,
         label="baseline",
     )
     base_summary["max_pixels"] = base_max_pixels
+    base_summary["max_pixels_scope"] = base_max_pixels_scope
     base_summary["max_pixels_verified"] = True
 
     def _index_scored_rows(
@@ -2013,24 +2137,25 @@ def compare_scored_results(
                 [r["sample"] for r in pert_rows if isinstance(r, dict) and isinstance(r.get("sample"), dict)],
                 context="temporal_probe compare perturbed",
             )
-        pert_summary, pert_input_ids, (pert_mp_known, pert_mp_val) = _extract_run_summary(
+        pert_summary, pert_input_ids, pert_mp_info = _extract_run_summary(
             pert_result, explicit_mode=explicit_mode
         )
         if pert_summary["probe_mode"] is None:
             raise InputError(
                 "cannot infer probe_mode for perturbed result; pass mode=<path> or probe-tagged predictions"
             )
-        pert_max_pixels = _resolve_run_max_pixels(
+        pert_max_pixels, pert_max_pixels_scope = _resolve_run_max_pixels(
             pert_summary,
-            pert_mp_known,
-            pert_mp_val,
+            pert_mp_info,
             pert_meta,
             label=f"perturbed ({pert_summary['probe_mode']})",
         )
-        if pert_max_pixels != base_max_pixels:
+        if pert_max_pixels != base_max_pixels or pert_max_pixels_scope != base_max_pixels_scope:
             raise InputError(
-                f"baseline max_pixels {base_max_pixels!r} != perturbed ({pert_summary['probe_mode']}) "
-                f"max_pixels {pert_max_pixels!r}; cross-max_pixels comparison is forbidden per docs/eval/eval-subset.md §4"
+                f"baseline max_pixels ({base_max_pixels!r}, scope={base_max_pixels_scope!r}) != "
+                f"perturbed ({pert_summary['probe_mode']}) max_pixels ({pert_max_pixels!r}, "
+                f"scope={pert_max_pixels_scope!r}); cross-max_pixels or cross-scope comparison is forbidden "
+                "per docs/eval/eval-subset.md §4"
             )
         if not allow_cross_model:
             if (
@@ -2132,6 +2257,7 @@ def compare_scored_results(
                 "prompt_id": pert_summary["prompt_id"],
                 "num_frames": pert_summary["num_frames"],
                 "max_pixels": pert_max_pixels,
+                "max_pixels_scope": pert_max_pixels_scope,
                 "max_pixels_verified": True,
                 "by_source_type": by_source_type,
             }
@@ -2228,7 +2354,7 @@ def render_comparison_markdown(comparison: dict[str, Any]) -> str:
         "# 时序敏感度诊断报告（Temporal Sensitivity Probe）",
         "",
         f"- 契约版本：`{comparison['schema']}`",
-        f"- 基线（`original`）：`run_id={base.get('run_id')}`，`model_id={base.get('model_id')}`，`prompt_id={base.get('prompt_id')}`，`max_pixels={base.get('max_pixels')}`",
+        f"- 基线（`original`）：`run_id={base.get('run_id')}`，`model_id={base.get('model_id')}`，`prompt_id={base.get('prompt_id')}`，`max_pixels={base.get('max_pixels')}`（`scope={base.get('max_pixels_scope')}`）",
         "- **硬约束（`docs/eval/eval-subset.md` §3）**：三档画幅（`w_le_200`、`w_200_400`、`w_gt_400`）与 `real`/`virtual` 严格分档独立报告，**严禁跨档合并标签准确率、无法判断率或翻转率**；来源数 `< 3` 时仅报个案与计数、不报比例。",
         "",
     ]
@@ -2239,7 +2365,7 @@ def render_comparison_markdown(comparison: dict[str, Any]) -> str:
             [
                 f"## 扰动模式：`{comp['probe_mode']}`{seed_note}{nf_note}",
                 "",
-                f"- `run_id={comp.get('run_id')}`，`model_id={comp.get('model_id')}`，`prompt_id={comp.get('prompt_id')}`，`max_pixels={comp.get('max_pixels')}`",
+                f"- `run_id={comp.get('run_id')}`，`model_id={comp.get('model_id')}`，`prompt_id={comp.get('prompt_id')}`，`max_pixels={comp.get('max_pixels')}`（`scope={comp.get('max_pixels_scope')}`）",
                 "",
             ]
         )

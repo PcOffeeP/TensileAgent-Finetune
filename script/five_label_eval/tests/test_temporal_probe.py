@@ -862,6 +862,7 @@ def test_end_to_end_compare_exact_per_band_math_and_directional_diagnostics(tmp_
         backend = HttpBackend(
             endpoint="http://127.0.0.1:8000",
             model_id=model_id,
+            max_pixels=65536,
             transport=httpx.MockTransport(_handler),
         )
         p_out = tmp_path / f"preds_{mode}.jsonl"
@@ -1152,6 +1153,11 @@ def test_fake_backend_cli_end_to_end_and_low_source_count_suppression(tmp_path: 
     )
     cmp_data = json.loads((cmp_dir / "comparison.json").read_text(encoding="utf-8"))
     report_md = (cmp_dir / "report.md").read_text(encoding="utf-8")
+    assert cmp_data["baseline"]["max_pixels"] is None
+    assert cmp_data["baseline"]["max_pixels_scope"] == tp.FAKE_MAX_PIXELS_SCOPE
+    assert cmp_data["baseline"]["max_pixels_verified"] is True
+    assert cmp_data["comparisons"][0]["max_pixels"] is None
+    assert cmp_data["comparisons"][0]["max_pixels_scope"] == tp.FAKE_MAX_PIXELS_SCOPE
 
     b_le = cmp_data["comparisons"][0]["by_source_type"]["real"]["by_band"]["w_le_200"]
     assert b_le["sources"] == 2
@@ -1212,6 +1218,7 @@ def test_compare_accepts_official_run_a_baseline_and_refuses_non_original_baseli
             "probe_seed": None,
             "num_frames": 8,
             "max_pixels": 65536,
+            "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
         }
         for r in fx["records"]
     ]
@@ -1276,6 +1283,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "probe_seed": None,
             "num_frames": 8,
             "max_pixels": 65536,
+            "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
         }
         for r in fx["records"]
     ]
@@ -1295,6 +1303,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "probe_seed": None,
             "num_frames": 8,
             "max_pixels": 65536,
+            "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
         },
         {
             "candidate_id": fx["records"][1]["candidate_id"],
@@ -1311,6 +1320,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "probe_seed": None,
             "num_frames": 8,
             "max_pixels": 65536,
+            "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
         },
         {
             "candidate_id": fx["records"][2]["candidate_id"],
@@ -1327,6 +1337,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "probe_seed": None,
             "num_frames": 8,
             "max_pixels": 65536,
+            "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
         },
     ]
 
@@ -1410,6 +1421,7 @@ def test_compare_refuses_run_b_no_image_duplicate_cids_and_truth_mismatch(tmp_pa
             "probe_seed": None,
             "num_frames": 8,
             "max_pixels": 65536,
+            "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
         }
         for r in fx["records"]
     ]
@@ -1595,6 +1607,7 @@ def test_compare_refuses_mismatched_base_input_ids_between_runs_and_records(tmp_
                 "status": "success",
                 "input_review_id": None,
                 "max_pixels": 65536,
+                "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
             }
             if mode is not None:
                 row["probe_mode"] = mode
@@ -1720,6 +1733,7 @@ def test_compare_json_suppresses_ratios_and_deltas_below_min_sources_and_keeps_a
             "probe_seed": None,
             "num_frames": 8,
             "max_pixels": 65536,
+            "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
         }
         for r in fx["records"]
     ]
@@ -2152,6 +2166,151 @@ def test_compare_verifies_max_pixels_binding_and_refuses_mismatch_or_unverified(
             baseline_meta=interrupted_meta,
         )
 
+    # (4) PRRT_kwDOV_Kcts6952hj: TWO HTTP runs both omitting --max-pixels (max_pixels: null) MUST fail closed
+    # on BOTH results.json and predictions.jsonl paths and must NOT create output directories!
+    orig_unset_p, _orig_unset_m, orig_unset_r = _run_http_probe("original", max_pixels=None, run_id="orig_unset", raw=raw_ok)
+    unset_res_out = tmp_path / "cmp_both_http_null_res"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(orig_unset_r),
+                "--perturbed-results",
+                str(rev_unset_r),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(unset_res_out),
+            ]
+        )
+        == 2
+    )
+    assert not unset_res_out.exists()
+
+    unset_preds_out = tmp_path / "cmp_both_http_null_preds"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--manifest",
+                str(fx["manifest_path"]),
+                "--reviews",
+                str(fx["reviews_path"]),
+                "--baseline-predictions",
+                str(orig_unset_p),
+                "--perturbed-predictions",
+                str(rev_unset_p),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(unset_preds_out),
+            ]
+        )
+        == 2
+    )
+    assert not unset_preds_out.exists()
+
+    with pytest.raises(InputError, match="unverified"):
+        tp.compare_scored_results(
+            json.loads(orig_unset_r.read_text(encoding="utf-8")),
+            [(None, json.loads(rev_unset_r.read_text(encoding="utf-8")))],
+            records=fx["records"],
+        )
+
+    # (5) Same integer max_pixels=65536 with DIFFERENT max_pixels_scope (Transformers pre_processor_source_resize
+    # vs HTTP http_mm_processor_kwargs) MUST fail closed!
+    tf_run_a_meta = {
+        "run_id": "official_run_a",
+        "model_id": "qwen3-vl-8b-test",
+        "prompt_id": prompt_id,
+        "run_status": "completed",
+        "backend_identity": {
+            "backend": "transformers",
+            "max_pixels": 65536,
+            "max_pixels_scope": "pre_processor_source_resize",
+        },
+    }
+    with pytest.raises(InputError, match="cross-max_pixels or cross-scope"):
+        tp.compare_scored_results(
+            json.loads(official_res_path.read_text(encoding="utf-8")),
+            [(None, json.loads(rev_65k_r.read_text(encoding="utf-8")))],
+            records=fx["records"],
+            baseline_meta=tf_run_a_meta,
+        )
+
+    # Same max_pixels=65536 AND same scope="pre_processor_source_resize" succeeds!
+    tf_rev_scored = json.loads(rev_65k_r.read_text(encoding="utf-8"))
+    for row in tf_rev_scored["samples"]:
+        row["prediction"].pop("max_pixels", None)
+        row["prediction"].pop("max_pixels_scope", None)
+    tf_rev_meta = {
+        "run_id": "rev_65k",
+        "model_id": "qwen3-vl-8b-test",
+        "prompt_id": prompt_id,
+        "probe_mode": "reverse",
+        "run_status": "completed",
+        "backend_identity": {
+            "backend": "transformers",
+            "max_pixels": 65536,
+            "max_pixels_scope": "pre_processor_source_resize",
+        },
+    }
+    tf_ok = tp.compare_scored_results(
+        json.loads(official_res_path.read_text(encoding="utf-8")),
+        [(None, tf_rev_scored)],
+        records=fx["records"],
+        baseline_meta=tf_run_a_meta,
+        perturbed_metas=[tf_rev_meta],
+    )
+    assert tf_ok["baseline"]["max_pixels"] == 65536
+    assert tf_ok["baseline"]["max_pixels_scope"] == "pre_processor_source_resize"
+    assert tf_ok["comparisons"][0]["max_pixels_scope"] == "pre_processor_source_resize"
+
+    # (6) Forged fake_backend scope on non-fake model fails closed!
+    forged_fake_base = json.loads(orig_unset_r.read_text(encoding="utf-8"))
+    for row in forged_fake_base["samples"]:
+        row["prediction"]["max_pixels"] = None
+        row["prediction"]["max_pixels_scope"] = tp.FAKE_MAX_PIXELS_SCOPE
+    with pytest.raises(InputError, match="fake_backend"):
+        tp.compare_scored_results(
+            forged_fake_base,
+            [(None, forged_fake_base)],
+            records=fx["records"],
+        )
+
+    # (7) Advisory: HttpBackend with extra_body overriding mm_processor_kwargs is refused in run_probe_inference!
+    called = False
+
+    def _never_called(_request: httpx.Request) -> httpx.Response:
+        nonlocal called
+        called = True
+        return httpx.Response(200, json={"choices": [{"message": {"content": raw_ok}}]})
+
+    bad_extra_backend = HttpBackend(
+        endpoint="http://127.0.0.1:8000",
+        model_id="qwen3-vl-8b-test",
+        max_pixels=65536,
+        extra_body={"mm_processor_kwargs": {"max_pixels": 262144}},
+        transport=httpx.MockTransport(_never_called),
+    )
+    try:
+        with pytest.raises(InputError, match="mm_processor_kwargs"):
+            tp.run_probe_inference(
+                fx["records"],
+                fx["manifest"],
+                backend=bad_extra_backend,
+                mode="original",
+                run_id="bad_extra",
+                prompt_id=prompt_id,
+                prompt_text=fx["prompt_text"],
+                model_id="qwen3-vl-8b-test",
+                frames_dir=fx["frames_dir"],
+            )
+    finally:
+        bad_extra_backend.close()
+    assert called is False
+
 
 def test_compare_refuses_attempted_unprocessed_coverage_skew(tmp_path: Path):
     """Reproduce 3/4 baseline vs 3/3 interrupted perturbed run: must fail closed instead of +25pp delta."""
@@ -2182,6 +2341,7 @@ def test_compare_refuses_attempted_unprocessed_coverage_skew(tmp_path: Path):
             "probe_seed": None,
             "num_frames": 8,
             "max_pixels": 65536,
+            "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
         }
         for idx, r in enumerate(fx["records"])
     ]
