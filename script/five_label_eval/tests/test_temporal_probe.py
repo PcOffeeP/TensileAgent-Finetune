@@ -20,7 +20,7 @@ from typing import Any
 import httpx
 import pytest
 
-from script.five_label_eval import score, temporal_probe as tp
+from script.five_label_eval import infer, score, temporal_probe as tp
 from script.five_label_eval.backends.fake_backend import FakeBackend
 from script.five_label_eval.backends.http_backend import HttpBackend
 from script.five_label_eval.errors import InputError
@@ -1219,6 +1219,7 @@ def test_compare_accepts_official_run_a_baseline_and_refuses_non_original_baseli
             "num_frames": 8,
             "max_pixels": 65536,
             "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+            "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         }
         for r in fx["records"]
     ]
@@ -1227,7 +1228,12 @@ def test_compare_accepts_official_run_a_baseline_and_refuses_non_original_baseli
         "model_id": "qwen3-vl",
         "prompt_id": "p1",
         "run_status": "completed",
-        "backend_identity": {"backend": "http", "max_pixels": 65536},
+        "decode_config": {"temperature": 0, "max_tokens": 512, "top_p": None, "seed": None},
+        "backend_identity": {
+            "backend": "http",
+            "max_pixels": 65536,
+            "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+        },
     }
 
     cmp_ok = tp.compare_predictions(
@@ -1284,6 +1290,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "num_frames": 8,
             "max_pixels": 65536,
             "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+            "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         }
         for r in fx["records"]
     ]
@@ -1304,6 +1311,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "num_frames": 8,
             "max_pixels": 65536,
             "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+            "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         },
         {
             "candidate_id": fx["records"][1]["candidate_id"],
@@ -1321,6 +1329,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "num_frames": 8,
             "max_pixels": 65536,
             "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+            "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         },
         {
             "candidate_id": fx["records"][2]["candidate_id"],
@@ -1338,6 +1347,7 @@ def test_compare_handles_non_valid_requests_and_cross_model_and_mode_mismatch_gu
             "num_frames": 8,
             "max_pixels": 65536,
             "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+            "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         },
     ]
 
@@ -1422,6 +1432,7 @@ def test_compare_refuses_run_b_no_image_duplicate_cids_and_truth_mismatch(tmp_pa
             "num_frames": 8,
             "max_pixels": 65536,
             "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+            "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         }
         for r in fx["records"]
     ]
@@ -1608,6 +1619,7 @@ def test_compare_refuses_mismatched_base_input_ids_between_runs_and_records(tmp_
                 "input_review_id": None,
                 "max_pixels": 65536,
                 "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+                "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
             }
             if mode is not None:
                 row["probe_mode"] = mode
@@ -1734,6 +1746,7 @@ def test_compare_json_suppresses_ratios_and_deltas_below_min_sources_and_keeps_a
             "num_frames": 8,
             "max_pixels": 65536,
             "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+            "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         }
         for r in fx["records"]
     ]
@@ -2052,7 +2065,7 @@ def test_compare_verifies_max_pixels_binding_and_refuses_mismatch_or_unverified(
         == 2
     )
 
-    # Write matching sidecar official_run_a.jsonl.meta.json (max_pixels=65536)
+    # Legacy HTTP sidecar WITHOUT explicit max_pixels_scope (e.g. from infer.run_inference()) MUST fail closed!
     official_meta_path = tmp_path / "official_run_a.jsonl.meta.json"
     official_meta_path.write_text(
         json.dumps(
@@ -2061,7 +2074,49 @@ def test_compare_verifies_max_pixels_binding_and_refuses_mismatch_or_unverified(
                 "model_id": "qwen3-vl-8b-test",
                 "prompt_id": prompt_id,
                 "run_status": "completed",
+                "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
                 "backend_identity": {"backend": "http", "max_pixels": 65536},
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    legacy_scope_out = tmp_path / "cmp_legacy_http_no_scope"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(official_res_path),
+                "--baseline-meta",
+                str(official_meta_path),
+                "--perturbed-results",
+                str(rev_65k_r),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(legacy_scope_out),
+            ]
+        )
+        == 2
+    )
+    assert not legacy_scope_out.exists()
+
+    # Write attested sidecar official_run_a.jsonl.meta.json carrying explicit max_pixels_scope & decode_config
+    official_meta_path.write_text(
+        json.dumps(
+            {
+                "run_id": "official_run_a",
+                "model_id": "qwen3-vl-8b-test",
+                "prompt_id": prompt_id,
+                "run_status": "completed",
+                "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
+                "backend_identity": {
+                    "backend": "http",
+                    "max_pixels": 65536,
+                    "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+                },
             },
             ensure_ascii=False,
         )
@@ -2225,6 +2280,7 @@ def test_compare_verifies_max_pixels_binding_and_refuses_mismatch_or_unverified(
         "model_id": "qwen3-vl-8b-test",
         "prompt_id": prompt_id,
         "run_status": "completed",
+        "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         "backend_identity": {
             "backend": "transformers",
             "max_pixels": 65536,
@@ -2250,6 +2306,7 @@ def test_compare_verifies_max_pixels_binding_and_refuses_mismatch_or_unverified(
         "prompt_id": prompt_id,
         "probe_mode": "reverse",
         "run_status": "completed",
+        "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         "backend_identity": {
             "backend": "transformers",
             "max_pixels": 65536,
@@ -2311,6 +2368,262 @@ def test_compare_verifies_max_pixels_binding_and_refuses_mismatch_or_unverified(
         bad_extra_backend.close()
     assert called is False
 
+    # (8) Real infer.run_inference() Run A with HttpBackend extra_body overriding mm_processor_kwargs:
+    # its sidecar lacks explicit max_pixels_scope, so compare MUST refuse it and NOT create a report!
+    observed_infer_max_pixels: list[int] = []
+
+    def _infer_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        observed_infer_max_pixels.append(body["mm_processor_kwargs"]["max_pixels"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": raw_ok}}]})
+
+    overridden_run_a_backend = HttpBackend(
+        endpoint="http://127.0.0.1:8000",
+        model_id="qwen3-vl-8b-test",
+        max_pixels=65536,
+        extra_body={"mm_processor_kwargs": {"max_pixels": 262144}},
+        transport=httpx.MockTransport(_infer_handler),
+    )
+    run_a_override_preds = tmp_path / "run_a_override.jsonl"
+    run_a_override_meta = tmp_path / "run_a_override.jsonl.meta.json"
+    try:
+        infer.run_inference(
+            fx["records"],
+            fx["manifest"],
+            backend=overridden_run_a_backend,
+            run_id="run_a_override",
+            prompt_id=prompt_id,
+            prompt_text=fx["prompt_text"],
+            model_id="qwen3-vl-8b-test",
+            frames_dir=fx["frames_dir"],
+            output_path=run_a_override_preds,
+            meta_output_path=run_a_override_meta,
+        )
+    finally:
+        overridden_run_a_backend.close()
+    assert observed_infer_max_pixels == [262144, 262144, 262144]
+    override_cmp_out = tmp_path / "cmp_run_a_override"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--manifest",
+                str(fx["manifest_path"]),
+                "--reviews",
+                str(fx["reviews_path"]),
+                "--baseline-predictions",
+                str(run_a_override_preds),
+                "--perturbed-predictions",
+                str(rev_65k_p),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(override_cmp_out),
+            ]
+        )
+        == 2
+    )
+    assert not override_cmp_out.exists()
+
+    # (9) Unsupported custom backend passed to run_probe_inference fails closed!
+    class _CustomBackend:
+        backend_name = "custom"
+
+        def run_identity(self) -> dict[str, Any]:
+            return {"backend": "custom", "max_pixels": 65536}
+
+        def infer_one(self, _request: Any) -> Any:
+            raise AssertionError("should never be called")
+
+        def close(self) -> None:
+            return None
+
+    with pytest.raises(InputError, match="only supports FakeBackend or HttpBackend"):
+        tp.run_probe_inference(
+            fx["records"],
+            fx["manifest"],
+            backend=_CustomBackend(),  # type: ignore[arg-type]
+            mode="original",
+            run_id="bad_backend",
+            prompt_id=prompt_id,
+            prompt_text=fx["prompt_text"],
+            model_id="qwen3-vl-8b-test",
+            frames_dir=fx["frames_dir"],
+        )
+
+
+def test_compare_verifies_decode_config_and_refuses_mismatch(tmp_path: Path):
+    """Regression test for PRRT_kwDOV_Kcts696Q8I: compare must verify normalized effective decode_config."""
+    specs = [
+        {"candidate_id": "video_9991_f01", "source_id": "video_9991", "width": 480},
+        {"candidate_id": "video_9992_f01", "source_id": "video_9992", "width": 520},
+        {"candidate_id": "video_9993_f01", "source_id": "video_9993", "width": 640},
+    ]
+    fx = _build_fixture(tmp_path, specs, num_frames=8)
+    raw_ok = json.dumps(_make_labels(state="发生断裂"), ensure_ascii=False)
+    prompt_id = "prompt@sha256:" + "7" * 64
+
+    def _run_http(mode: str, *, run_id: str, max_tokens: int, temperature: float = 0.0, top_p: float | None = None, seed: int | None = None) -> tuple[Path, Path]:
+        def _handler(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"choices": [{"message": {"content": raw_ok}}]})
+
+        backend = HttpBackend(
+            endpoint="http://127.0.0.1:8000",
+            model_id="qwen3-vl-8b-test",
+            max_pixels=65536,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            top_p=top_p,
+            seed=seed,
+            transport=httpx.MockTransport(_handler),
+        )
+        preds_path = tmp_path / f"{run_id}.jsonl"
+        meta_path = tmp_path / f"{run_id}.jsonl.meta.json"
+        tp.run_probe_inference(
+            fx["records"],
+            fx["manifest"],
+            backend=backend,
+            mode=mode,
+            run_id=run_id,
+            prompt_id=prompt_id,
+            prompt_text=fx["prompt_text"],
+            model_id="qwen3-vl-8b-test",
+            frames_dir=fx["frames_dir"],
+            decode_config={"temperature": temperature, "max_tokens": max_tokens, "top_p": top_p, "seed": seed},
+            output_path=preds_path,
+            meta_output_path=meta_path,
+        )
+        backend.close()
+        score_dir = tmp_path / f"score_{run_id}"
+        assert (
+            score.main(
+                [
+                    "--manifest",
+                    str(fx["manifest_path"]),
+                    "--reviews",
+                    str(fx["reviews_path"]),
+                    "--predictions",
+                    str(preds_path),
+                    "--output",
+                    str(score_dir),
+                ]
+            )
+            == 0
+        )
+        return preds_path, score_dir / "results.json"
+
+    orig_512_p, orig_512_r = _run_http("original", run_id="orig_512", max_tokens=512, temperature=0.0)
+    rev_512_p, rev_512_r = _run_http("reverse", run_id="rev_512", max_tokens=512, temperature=0.0)
+    rev_1tok_p, rev_1tok_r = _run_http("reverse", run_id="rev_1tok", max_tokens=1, temperature=0.0)
+    rev_temp_p, rev_temp_r = _run_http("reverse", run_id="rev_temp", max_tokens=512, temperature=0.7)
+
+    # (1) Matching decode_config passes on BOTH CLI paths and records normalized decode_config!
+    ok_res_dir = tmp_path / "cmp_decode_ok_res"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(orig_512_r),
+                "--perturbed-results",
+                str(rev_512_r),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(ok_res_dir),
+            ]
+        )
+        == 0
+    )
+    ok_preds_dir = tmp_path / "cmp_decode_ok_preds"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--manifest",
+                str(fx["manifest_path"]),
+                "--reviews",
+                str(fx["reviews_path"]),
+                "--baseline-predictions",
+                str(orig_512_p),
+                "--perturbed-predictions",
+                str(rev_512_p),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(ok_preds_dir),
+            ]
+        )
+        == 0
+    )
+    cmp_ok = json.loads((ok_res_dir / "comparison.json").read_text(encoding="utf-8"))
+    assert cmp_ok == json.loads((ok_preds_dir / "comparison.json").read_text(encoding="utf-8"))
+    assert cmp_ok["baseline"]["decode_config"] == {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None}
+    assert cmp_ok["baseline"]["decode_config_verified"] is True
+    assert cmp_ok["comparisons"][0]["decode_config"] == {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None}
+
+    # (2) Mismatched max_tokens (512 vs 1) MUST fail closed on BOTH CLI paths without creating output dir!
+    bad_res_dir = tmp_path / "cmp_decode_1tok_res"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--baseline-results",
+                str(orig_512_r),
+                "--perturbed-results",
+                str(rev_1tok_r),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(bad_res_dir),
+            ]
+        )
+        == 2
+    )
+    assert not bad_res_dir.exists()
+
+    bad_preds_dir = tmp_path / "cmp_decode_1tok_preds"
+    assert (
+        tp.main(
+            [
+                "compare",
+                "--manifest",
+                str(fx["manifest_path"]),
+                "--reviews",
+                str(fx["reviews_path"]),
+                "--baseline-predictions",
+                str(orig_512_p),
+                "--perturbed-predictions",
+                str(rev_1tok_p),
+                "--records",
+                str(fx["records_path"]),
+                "--output",
+                str(bad_preds_dir),
+            ]
+        )
+        == 2
+    )
+    assert not bad_preds_dir.exists()
+
+    # (3) Mismatched temperature (0.0 vs 0.7) also fails closed!
+    with pytest.raises(InputError, match="decode_config"):
+        tp.compare_scored_results(
+            json.loads(orig_512_r.read_text(encoding="utf-8")),
+            [(None, json.loads(rev_temp_r.read_text(encoding="utf-8")))],
+            records=fx["records"],
+        )
+
+    # (4) Missing decode_config on non-fake run fails closed!
+    stripped_rev = json.loads(rev_512_r.read_text(encoding="utf-8"))
+    for row in stripped_rev["samples"]:
+        row["prediction"].pop("decode_config", None)
+    with pytest.raises(InputError, match="decode_config"):
+        tp.compare_scored_results(
+            json.loads(orig_512_r.read_text(encoding="utf-8")),
+            [(None, stripped_rev)],
+            records=fx["records"],
+        )
+
 
 def test_compare_refuses_attempted_unprocessed_coverage_skew(tmp_path: Path):
     """Reproduce 3/4 baseline vs 3/3 interrupted perturbed run: must fail closed instead of +25pp delta."""
@@ -2342,6 +2655,7 @@ def test_compare_refuses_attempted_unprocessed_coverage_skew(tmp_path: Path):
             "num_frames": 8,
             "max_pixels": 65536,
             "max_pixels_scope": tp.HTTP_MAX_PIXELS_SCOPE,
+            "decode_config": {"temperature": 0.0, "max_tokens": 512, "top_p": None, "seed": None},
         }
         for idx, r in enumerate(fx["records"])
     ]

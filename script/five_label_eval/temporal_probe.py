@@ -101,6 +101,7 @@ FAKE_MAX_PIXELS_SCOPE = "fake_backend"
 HTTP_MAX_PIXELS_SCOPE = "http_mm_processor_kwargs"
 UNVERIFIED_HTTP_MAX_PIXELS_SCOPE = "http_server_default_unverified"
 UNVERIFIED_MAX_PIXELS_SCOPES = frozenset({"not_applicable", UNVERIFIED_HTTP_MAX_PIXELS_SCOPE})
+DECODE_CONFIG_KEYS = ("temperature", "max_tokens", "top_p", "seed")
 
 SEALED_TEST_SUBSET_ID = "eval-test-v1"
 SEALED_TEST_SPLITS = frozenset({"test_b1", "test"})
@@ -138,8 +139,10 @@ def _dumps_jsonl_line(obj: dict[str, Any]) -> str:
 
 
 def _validate_decode_config(decode_config: dict[str, Any] | None) -> None:
-    if not isinstance(decode_config, dict):
+    if decode_config is None:
         return
+    if not isinstance(decode_config, dict):
+        raise InputError(f"decode_config must be a JSON object, got {type(decode_config).__name__}")
     if "temperature" in decode_config and decode_config["temperature"] is not None:
         val = decode_config["temperature"]
         if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0:
@@ -160,6 +163,22 @@ def _validate_decode_config(decode_config: dict[str, Any] | None) -> None:
         json.dumps(decode_config, ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError) as exc:
         raise InputError(f"decode_config must be strictly JSON-serializable without NaN/Infinity: {exc}") from exc
+
+
+def _normalize_decode_config(decode_config: Any, *, label: str) -> dict[str, Any]:
+    if not isinstance(decode_config, dict):
+        raise InputError(f"{label} decode_config must be a JSON object, got {type(decode_config).__name__}")
+    _validate_decode_config(decode_config)
+    normalized: dict[str, Any] = {
+        "temperature": float(decode_config["temperature"]) if decode_config.get("temperature") is not None else None,
+        "max_tokens": int(decode_config["max_tokens"]) if decode_config.get("max_tokens") is not None else None,
+        "top_p": float(decode_config["top_p"]) if decode_config.get("top_p") is not None else None,
+        "seed": int(decode_config["seed"]) if decode_config.get("seed") is not None else None,
+    }
+    for key in sorted(decode_config):
+        if key not in normalized:
+            normalized[key] = decode_config[key]
+    return normalized
 
 
 # --------------------------------------------------------------------------------------
@@ -958,45 +977,53 @@ def run_probe_inference(
                 merged[key] = value
         return merged
 
-    extra_body = getattr(backend, "extra_body", None)
-    if isinstance(extra_body, dict) and "mm_processor_kwargs" in extra_body:
-        raise InputError(
-            "temporal_probe run refuses backend extra_body overriding 'mm_processor_kwargs'; "
-            "set max_pixels directly on the backend so recorded metadata matches transmitted payloads"
-        )
+    is_fake_backend = isinstance(backend, FakeBackend)
+    if not is_fake_backend:
+        try:
+            from .backends.http_backend import HttpBackend as _HttpBackend
+        except ImportError:
+            _HttpBackend = None  # type: ignore[assignment]
+        if _HttpBackend is None or not isinstance(backend, _HttpBackend):
+            raise InputError(
+                f"temporal_probe run only supports FakeBackend or HttpBackend, got {type(backend).__name__!r}"
+            )
+        extra_body = getattr(backend, "extra_body", None)
+        if extra_body:
+            raise InputError(
+                "temporal_probe run refuses non-empty HttpBackend extra_body "
+                "(e.g. mm_processor_kwargs or decoding overrides); configure max_pixels and decoding "
+                "parameters directly on the backend so recorded metadata matches transmitted payloads"
+            )
 
     raw_backend_id_init = backend.run_identity()
-    is_fake_backend = isinstance(backend, FakeBackend) or (
-        isinstance(raw_backend_id_init, dict) and raw_backend_id_init.get("backend") == "fake"
-    )
+    if not isinstance(raw_backend_id_init, dict):
+        raise InputError("backend.run_identity() must return a JSON object")
+    snapshot_backend_identity = dict(raw_backend_id_init)
     backend_max_pixels: int | None = None
     backend_max_pixels_scope: str | None = None
     if is_fake_backend:
         backend_max_pixels = None
         backend_max_pixels_scope = FAKE_MAX_PIXELS_SCOPE
     else:
-        if isinstance(raw_backend_id_init, dict) and "max_pixels" in raw_backend_id_init:
-            raw_mp = raw_backend_id_init["max_pixels"]
+        if "max_pixels" in snapshot_backend_identity:
+            raw_mp = snapshot_backend_identity["max_pixels"]
             if raw_mp is not None and (isinstance(raw_mp, bool) or not isinstance(raw_mp, int) or raw_mp <= 0):
                 raise InputError(f"backend max_pixels must be a positive integer or None, got {raw_mp!r}")
             backend_max_pixels = raw_mp
-        declared_scope = raw_backend_id_init.get("max_pixels_scope") if isinstance(raw_backend_id_init, dict) else None
+        declared_scope = snapshot_backend_identity.get("max_pixels_scope")
         if isinstance(declared_scope, str) and declared_scope.strip():
             backend_max_pixels_scope = declared_scope.strip()
-        elif isinstance(raw_backend_id_init, dict) and raw_backend_id_init.get("backend") == "http":
+        elif snapshot_backend_identity.get("backend") == "http":
             backend_max_pixels_scope = (
                 HTTP_MAX_PIXELS_SCOPE if backend_max_pixels is not None else UNVERIFIED_HTTP_MAX_PIXELS_SCOPE
             )
+    if "max_pixels_scope" not in snapshot_backend_identity and backend_max_pixels_scope is not None:
+        snapshot_backend_identity["max_pixels_scope"] = backend_max_pixels_scope
+    effective_decode_config = _normalize_decode_config(
+        _effective_decode_config(snapshot_backend_identity), label="temporal_probe run"
+    )
 
     def _build_meta(run_status: str) -> dict[str, Any]:
-        raw_backend_id = backend.run_identity()
-        backend_identity = dict(raw_backend_id) if isinstance(raw_backend_id, dict) else raw_backend_id
-        if (
-            isinstance(backend_identity, dict)
-            and "max_pixels_scope" not in backend_identity
-            and backend_max_pixels_scope is not None
-        ):
-            backend_identity["max_pixels_scope"] = backend_max_pixels_scope
         meta: dict[str, Any] = {
             "schema": PROBE_SCHEMA,
             "run_id": run_id,
@@ -1007,9 +1034,9 @@ def run_probe_inference(
             "probe_seed": effective_seed,
             "source_num_frames": source_k,
             "num_frames": effective_num_frames,
-            "decode_config": _effective_decode_config(backend_identity),
+            "decode_config": dict(effective_decode_config),
             "sampling_policy": batch_policy,
-            "backend_identity": backend_identity,
+            "backend_identity": dict(snapshot_backend_identity),
             "total_requests": len(predictions),
             "status_counts": {
                 status: sum(1 for row in predictions if row["status"] == status)
@@ -1124,6 +1151,7 @@ def run_probe_inference(
                 "num_frames": len(perm),
                 "max_pixels": backend_max_pixels,
                 "max_pixels_scope": backend_max_pixels_scope,
+                "decode_config": dict(effective_decode_config),
             }
             if effective_subset_id is not None:
                 row["eval_subset_id"] = effective_subset_id
@@ -1318,15 +1346,9 @@ def _resolve_run_max_pixels(
         if not meta_scope_known and "max_pixels_scope" in run_meta:
             meta_scope_val = _validate_max_pixels_scope(run_meta["max_pixels_scope"], f"{label} metadata")
             meta_scope_known = meta_scope_val is not None
-        if not meta_scope_known:
-            if meta_backend == "fake":
-                meta_scope_val = FAKE_MAX_PIXELS_SCOPE
-                meta_scope_known = True
-            elif meta_backend == "http":
-                meta_scope_val = (
-                    HTTP_MAX_PIXELS_SCOPE if meta_mp_val is not None else UNVERIFIED_HTTP_MAX_PIXELS_SCOPE
-                )
-                meta_scope_known = True
+        if not meta_scope_known and meta_backend == "fake":
+            meta_scope_val = FAKE_MAX_PIXELS_SCOPE
+            meta_scope_known = True
 
     if pred_mp_known and meta_mp_known and pred_mp_val != meta_mp_val:
         raise InputError(
@@ -1346,8 +1368,9 @@ def _resolve_run_max_pixels(
     if not eff_scope_known or eff_scope_val is None:
         raise InputError(
             f"cannot verify {label} effective max_pixels_scope per docs/eval/eval-subset.md §4 "
-            f"(max_pixels={eff_mp_val!r}); supply sidecar run metadata (--baseline-meta / --perturbed-meta) "
-            "or predictions carrying max_pixels and max_pixels_scope"
+            f"(max_pixels={eff_mp_val!r}); sidecars without explicit max_pixels_scope cannot attest "
+            "that mm_processor_kwargs was not overridden — generate runs via temporal_probe run --max-pixels ... "
+            "or supply metadata carrying explicit max_pixels and max_pixels_scope"
         )
     if eff_scope_val in UNVERIFIED_MAX_PIXELS_SCOPES:
         raise InputError(
@@ -1371,6 +1394,45 @@ def _resolve_run_max_pixels(
     return eff_mp_val, eff_scope_val
 
 
+def _resolve_run_decode_config(
+    pred_decode_val: dict[str, Any] | None,
+    run_meta: dict[str, Any] | None,
+    *,
+    is_fake_run: bool,
+    label: str,
+) -> dict[str, Any] | None:
+    """Extract, normalize, and verify effective ``decode_config`` from sidecar metadata and/or predictions."""
+    meta_decode: dict[str, Any] | None = None
+    if isinstance(run_meta, dict):
+        raw_top = run_meta.get("decode_config")
+        backend_id = run_meta.get("backend_identity")
+        raw_backend_decode = backend_id.get("decode_config") if isinstance(backend_id, dict) else None
+        if raw_top is not None:
+            meta_decode = _normalize_decode_config(raw_top, label=f"{label} metadata")
+        elif raw_backend_decode is not None:
+            meta_decode = _normalize_decode_config(raw_backend_decode, label=f"{label} metadata backend_identity")
+
+    if pred_decode_val is not None and meta_decode is not None and pred_decode_val != meta_decode:
+        raise InputError(
+            f"{label}: prediction decode_config {pred_decode_val!r} disagrees with run metadata "
+            f"decode_config {meta_decode!r}"
+        )
+
+    effective_decode = meta_decode if meta_decode is not None else pred_decode_val
+    if is_fake_run:
+        return effective_decode
+    if effective_decode is None:
+        raise InputError(
+            f"cannot verify {label} effective decode_config; supply sidecar run metadata "
+            "(--baseline-meta / --perturbed-meta) or predictions carrying decode_config"
+        )
+    if effective_decode.get("temperature") is None or effective_decode.get("max_tokens") is None:
+        raise InputError(
+            f"{label} decode_config must explicitly specify temperature and max_tokens, got {effective_decode!r}"
+        )
+    return effective_decode
+
+
 def _discover_sidecar_meta_path(input_path: Path, *, is_results: bool) -> Path | None:
     candidates = (
         [
@@ -1392,7 +1454,12 @@ def _discover_sidecar_meta_path(input_path: Path, *, is_results: bool) -> Path |
 
 def _extract_run_summary(
     scored_result: dict[str, Any], *, explicit_mode: str | None = None
-) -> tuple[dict[str, Any], dict[str, str | None], tuple[bool, int | None, bool, str | None]]:
+) -> tuple[
+    dict[str, Any],
+    dict[str, str | None],
+    tuple[bool, int | None, bool, str | None],
+    dict[str, Any] | None,
+]:
     if scored_result.get("no_image") is True:
         raise InputError("temporal_probe compare refuses Run B (no_image=True) text-only results")
     rows = scored_result.get("samples")
@@ -1412,6 +1479,9 @@ def _extract_run_summary(
     pred_scopes_seen: set[str | None] = set()
     pred_has_scope = False
     pred_missing_scope = False
+    pred_decode_seen: dict[str, dict[str, Any]] = {}
+    pred_has_decode = False
+    pred_missing_decode = False
     for idx, row in enumerate(rows):
         if not isinstance(row, dict) or not isinstance(row.get("sample"), dict):
             raise InputError(f"scored results sample[{idx}] must be an object containing sample metadata")
@@ -1456,6 +1526,13 @@ def _extract_run_summary(
             pred_has_scope = True
         else:
             pred_missing_scope = True
+        if "decode_config" in pred and pred["decode_config"] is not None:
+            norm_decode = _normalize_decode_config(pred["decode_config"], label=f"prediction {cid}")
+            decode_key = json.dumps(norm_decode, sort_keys=True, ensure_ascii=False, allow_nan=False)
+            pred_decode_seen[decode_key] = norm_decode
+            pred_has_decode = True
+        else:
+            pred_missing_decode = True
         parsed = parse_probe_input_id(raw_input_id)
         row_mode = pred.get("probe_mode")
         row_seed = pred.get("probe_seed")
@@ -1504,6 +1581,10 @@ def _extract_run_summary(
         )
     if pred_has_scope and pred_missing_scope:
         raise InputError("scored result mixes predictions with and without max_pixels_scope metadata")
+    if len(pred_decode_seen) > 1:
+        raise InputError(f"scored result mixes multiple decode_config values: {list(pred_decode_seen.values())}")
+    if pred_has_decode and pred_missing_decode:
+        raise InputError("scored result mixes predictions with and without decode_config metadata")
 
     detected_mode = next(iter(modes)) if modes else None
     detected_seed = next(iter(seeds)) if seeds else None
@@ -1534,7 +1615,8 @@ def _extract_run_summary(
         pred_has_scope and pred_scope_val is not None,
         pred_scope_val,
     )
-    return summary, base_input_ids, pred_mp_info
+    pred_decode_val = next(iter(pred_decode_seen.values())) if pred_has_decode else None
+    return summary, base_input_ids, pred_mp_info, pred_decode_val
 
 
 def _index_compare_records(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -2043,7 +2125,7 @@ def compare_scored_results(
     else:
         active_exclusions = None
 
-    base_summary, base_input_ids, base_mp_info = _extract_run_summary(baseline_result)
+    base_summary, base_input_ids, base_mp_info, base_pred_decode = _extract_run_summary(baseline_result)
     if base_summary["probe_mode"] is not None and base_summary["probe_mode"] != "original":
         raise InputError(
             f"baseline result must be 'original' (or official Run A), got probe_mode={base_summary['probe_mode']!r}"
@@ -2057,9 +2139,17 @@ def compare_scored_results(
         baseline_meta,
         label="baseline",
     )
+    base_decode_config = _resolve_run_decode_config(
+        base_pred_decode,
+        baseline_meta,
+        is_fake_run=(base_max_pixels_scope == FAKE_MAX_PIXELS_SCOPE),
+        label="baseline",
+    )
     base_summary["max_pixels"] = base_max_pixels
     base_summary["max_pixels_scope"] = base_max_pixels_scope
     base_summary["max_pixels_verified"] = True
+    base_summary["decode_config"] = base_decode_config
+    base_summary["decode_config_verified"] = True
 
     def _index_scored_rows(
         rows: list[Any], *, label: str
@@ -2137,7 +2227,7 @@ def compare_scored_results(
                 [r["sample"] for r in pert_rows if isinstance(r, dict) and isinstance(r.get("sample"), dict)],
                 context="temporal_probe compare perturbed",
             )
-        pert_summary, pert_input_ids, pert_mp_info = _extract_run_summary(
+        pert_summary, pert_input_ids, pert_mp_info, pert_pred_decode = _extract_run_summary(
             pert_result, explicit_mode=explicit_mode
         )
         if pert_summary["probe_mode"] is None:
@@ -2156,6 +2246,18 @@ def compare_scored_results(
                 f"perturbed ({pert_summary['probe_mode']}) max_pixels ({pert_max_pixels!r}, "
                 f"scope={pert_max_pixels_scope!r}); cross-max_pixels or cross-scope comparison is forbidden "
                 "per docs/eval/eval-subset.md §4"
+            )
+        pert_decode_config = _resolve_run_decode_config(
+            pert_pred_decode,
+            pert_meta,
+            is_fake_run=(pert_max_pixels_scope == FAKE_MAX_PIXELS_SCOPE),
+            label=f"perturbed ({pert_summary['probe_mode']})",
+        )
+        if pert_decode_config != base_decode_config:
+            raise InputError(
+                f"baseline decode_config {base_decode_config!r} != "
+                f"perturbed ({pert_summary['probe_mode']}) decode_config {pert_decode_config!r}; "
+                "decoding configuration mismatch cannot be attributed to temporal perturbation"
             )
         if not allow_cross_model:
             if (
@@ -2259,6 +2361,8 @@ def compare_scored_results(
                 "max_pixels": pert_max_pixels,
                 "max_pixels_scope": pert_max_pixels_scope,
                 "max_pixels_verified": True,
+                "decode_config": pert_decode_config,
+                "decode_config_verified": True,
                 "by_source_type": by_source_type,
             }
         )
