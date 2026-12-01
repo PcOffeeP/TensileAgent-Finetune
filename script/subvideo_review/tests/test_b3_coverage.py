@@ -1312,6 +1312,24 @@ class B3CoverageTests(unittest.TestCase):
         self.assertEqual(private_report.read_text(encoding="utf-8"), '{"updated": true}\n')
         self.assertEqual(stat.S_IMODE(private_report.stat().st_mode), 0o600)
 
+        # 3) Overwriting an existing 0644 report under stricter umask 077 MUST tighten output to 0600!
+        public_report = self.out_root / "public_to_private_sample.json"
+        public_report.write_text('{"blind": true}\n', encoding="utf-8")
+        os.chmod(public_report, 0o644)
+        old_umask = os.umask(0o077)
+        try:
+            cov.safe_write_text(
+                public_report,
+                '{"blind": false}\n',
+                project_root=self.root,
+                protected_inputs=frozenset(),
+                overwrite=True,
+            )
+        finally:
+            os.umask(old_umask)
+        self.assertEqual(public_report.read_text(encoding="utf-8"), '{"blind": false}\n')
+        self.assertEqual(stat.S_IMODE(public_report.stat().st_mode), 0o600)
+
     def test_drift_diff_requires_nonempty_matching_manifest_sha256(self) -> None:
         self.ws.append_revision("s_tr_lo1_fracture_01", status="confirmed", labels=make_labels(**{"断裂状态": "发生断裂"}))
         ctx = cov.load_snapshot(self.root)

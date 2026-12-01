@@ -443,8 +443,9 @@ def safe_write_text(
                     os.close(fd)
             return resolved_target
 
-        # Overwrite via private temp file (0600) + atomic os.replace inside verified dir_fd.
-        # Preserves restrictive existing permissions without ever widening (e.g. 0600 stays 0600).
+        # Overwrite via private temp file (0600 throughout write+fsync) + atomic os.replace inside verified dir_fd.
+        # Final mode is capped by the intersection of existing permissions and current umask policy
+        # (never widens 0600 under umask 022, and tightens 0644 -> 0600 under umask 077).
         tmp_name = f".{target.name}.tmp-{secrets.token_hex(8)}"
         tmp_created = False
         fd = -1
@@ -456,14 +457,21 @@ def safe_write_text(
                 dir_fd=dir_fd,
             )
             tmp_created = True
-            if existing_st is not None:
-                preserved_mode = stat.S_IMODE(existing_st.st_mode) & 0o644
-                os.fchmod(fd, preserved_mode)
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 fd = -1
                 stream.write(content)
                 stream.flush()
                 os.fsync(stream.fileno())
+                cur_umask = os.umask(0o077)
+                os.umask(cur_umask)
+                allowed_by_umask = 0o644 & ~cur_umask
+                final_mode = (
+                    stat.S_IMODE(existing_st.st_mode) & allowed_by_umask
+                    if existing_st is not None
+                    else allowed_by_umask
+                )
+                if final_mode != 0o600:
+                    os.fchmod(stream.fileno(), final_mode)
             os.replace(tmp_name, target.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
             tmp_created = False
         except OSError as exc:
@@ -1208,26 +1216,29 @@ def _select_temporally_spread(
     if not confirmed:
         if k == 1:
             return [unreviewed[len(unreviewed) // 2]]
-        # Seed initial pair maximizing interval-overlap-aware temporal distance (not blind first/last).
+        # Seed initial pair maximizing interval-overlap-aware temporal distance (O(1) endpoints when timestamps absent).
         n_unrev = len(unreviewed)
-        best_i, best_j = max(
-            ((i, j) for i in range(n_unrev) for j in range(i + 1, n_unrev)),
-            key=lambda pair: (
-                round(
-                    _temporal_distance(
-                        unreviewed[pair[0]][0],
-                        unreviewed[pair[0]][1],
-                        unreviewed[pair[1]][0],
-                        unreviewed[pair[1]][1],
-                        total_len=total_len,
-                        time_span=time_span,
+        if time_span is None:
+            best_i, best_j = 0, n_unrev - 1
+        else:
+            best_i, best_j = max(
+                ((i, j) for i in range(n_unrev) for j in range(i + 1, n_unrev)),
+                key=lambda pair: (
+                    round(
+                        _temporal_distance(
+                            unreviewed[pair[0]][0],
+                            unreviewed[pair[0]][1],
+                            unreviewed[pair[1]][0],
+                            unreviewed[pair[1]][1],
+                            total_len=total_len,
+                            time_span=time_span,
+                        ),
+                        9,
                     ),
-                    9,
+                    -unreviewed[pair[0]][0],
+                    unreviewed[pair[1]][0],
                 ),
-                -unreviewed[pair[0]][0],
-                unreviewed[pair[1]][0],
-            ),
-        )
+            )
         first = unreviewed[best_i]
         second = unreviewed[best_j]
         remaining = [item for idx, item in enumerate(unreviewed) if idx not in (best_i, best_j)]
