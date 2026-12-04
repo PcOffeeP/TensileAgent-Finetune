@@ -10,6 +10,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -73,14 +74,156 @@ def _is_safe_relpath_under(rel_path: str, prefix: str | None = None) -> tuple[bo
     if not isinstance(rel_path, str) or not rel_path.strip():
         return False, None
     path = Path(rel_path)
-    if path.is_absolute():
+    if path.is_absolute() or "\\" in rel_path or "\x00" in rel_path:
         return False, None
-    parts = path.parts
+    parts = rel_path.split("/")
     if not parts or any(part in ("", ".", "..") for part in parts):
         return False, None
-    if prefix is not None and (len(parts) < 2 or parts[0] != prefix):
+    if prefix is not None and (len(parts) != 2 or parts[0] != prefix or path.suffix.lower() != ".mp4"):
         return False, None
     return True, path
+
+
+NON_NUMERIC = {"", "无", "无法判断", "无法确认", "不适用"}
+FRACTURE_STATES = {"未断裂", "发生断裂", "已断裂", "无法判断", "无法确认", "不适用"}
+STRICT_ASCII_INT_RE = re.compile(r"^[+-]?[0-9]+$")
+
+
+def _parse_finite_float(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            n = float(value)
+        except (ValueError, OverflowError):
+            return None
+        return n if math.isfinite(n) else None
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    if not stripped:
+        return None
+    try:
+        n = float(stripped)
+    except (ValueError, OverflowError):
+        return None
+    return n if math.isfinite(n) else None
+
+
+def _parse_strict_int_str(value: str) -> int | None:
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    if not STRICT_ASCII_INT_RE.fullmatch(stripped):
+        return None
+    try:
+        return int(stripped)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _record_video(item: dict[str, Any], paths: dict[str, str], errors: list[str], source: str) -> None:
+    """Index declared identities independently of the availability of media bytes."""
+    vid, path = item.get("id"), item.get("video_path")
+    if (
+        not isinstance(vid, str)
+        or not vid
+        or vid.strip() != vid
+        or vid in (".", "..")
+        or any(c in vid for c in "/\\\x00")
+    ):
+        errors.append(f"{source} 非法 id: {vid!r}")
+        return
+    if vid in paths:
+        errors.append(f"{source} 重复 id: {vid!r}")
+    else:
+        paths[vid] = path if isinstance(path, str) else ""
+    if path != f"videos/{vid}.mp4":
+        errors.append(f"{source} video_path 与 id 不符: {vid!r}, {path!r}")
+
+
+def _check_row(row: dict[str, str], paths: dict[str, str], errors: list[str], source: str) -> None:
+    _record_video(row, paths, errors, source)
+    if not _is_safe_relpath_under(row["video_path"], "videos")[0]:
+        errors.append(f"{source} 非法 video_path: {row['video_path']!r}")
+
+    duration = _parse_finite_float(row["视频时长"])
+    fps = _parse_finite_float(row["视频帧率"])
+    total = _parse_strict_int_str(row["视频总帧数"])
+    if duration is None or duration <= 0:
+        errors.append(f"{source} 视频时长 非法: {row['视频时长']!r}")
+    if fps is None or fps <= 0:
+        errors.append(f"{source} 视频帧率 非法: {row['视频帧率']!r}")
+    if total is None or total <= 0:
+        errors.append(f"{source} 视频总帧数 非法: {row['视频总帧数']!r}")
+
+    state = row["断裂状态"].strip()
+    before, after = row["断裂帧_前"].strip(), row["断裂帧_后"].strip()
+    point = row["断裂时间点"].strip()
+    low, high = row["断裂时间范围_下界"].strip(), row["断裂时间范围_上界"].strip()
+    if state not in FRACTURE_STATES:
+        errors.append(f"{source} 非法断裂状态: {row['断裂状态']!r}")
+
+    before_int: int | None = None
+    after_int: int | None = None
+    if before not in NON_NUMERIC:
+        parsed_before = _parse_strict_int_str(row["断裂帧_前"])
+        if parsed_before is None or parsed_before < 0 or (total is not None and total > 0 and parsed_before >= total):
+            errors.append(f"{source} 断裂帧_前 越界或不是整数: {row['断裂帧_前']!r}")
+        else:
+            before_int = parsed_before
+    if after not in NON_NUMERIC:
+        parsed_after = _parse_strict_int_str(row["断裂帧_后"])
+        if parsed_after is None or parsed_after < 0 or (total is not None and total > 0 and parsed_after >= total):
+            errors.append(f"{source} 断裂帧_后 越界或不是整数: {row['断裂帧_后']!r}")
+        else:
+            after_int = parsed_after
+
+    if before_int is not None and after_int is not None and before_int >= after_int:
+        errors.append(f"{source} 断裂帧_前 必须小于 断裂帧_后: {before_int} >= {after_int}")
+
+    point_val: float | None = None
+    if point not in NON_NUMERIC:
+        point_val = _parse_finite_float(point)
+        if point_val is None or point_val < 0 or (duration is not None and duration > 0 and point_val > duration + 1e-3):
+            errors.append(f"{source} 断裂时间点非法: {row['断裂时间点']!r}")
+
+    low_val: float | None = None
+    high_val: float | None = None
+    if low not in NON_NUMERIC:
+        low_val = _parse_finite_float(low)
+        if low_val is None or low_val < 0 or (duration is not None and duration > 0 and low_val > duration + 1e-3):
+            errors.append(f"{source} 断裂时间范围下界非法: {row['断裂时间范围_下界']!r}")
+    if high not in NON_NUMERIC:
+        high_val = _parse_finite_float(high)
+        if (
+            high_val is None
+            or high_val < 0
+            or (state == "发生断裂" and high_val == 0)
+            or (duration is not None and duration > 0 and high_val > duration + 1e-3)
+        ):
+            errors.append(f"{source} 断裂时间范围上界非法: {row['断裂时间范围_上界']!r}")
+    if (low not in NON_NUMERIC and high == "") or (high not in NON_NUMERIC and low == ""):
+        errors.append(
+            f"{source} 断裂时间范围未完整填写（单侧不可辨须填 '无' 或 '无法判断'）: "
+            f"({row['断裂时间范围_下界']!r}, {row['断裂时间范围_上界']!r})"
+        )
+    elif low_val is not None and high_val is not None and low_val >= high_val:
+        errors.append(f"{source} 断裂时间范围非法: ({row['断裂时间范围_下界']!r}, {row['断裂时间范围_上界']!r})")
+
+    has_numeric_anchor = any(v is not None for v in (before_int, after_int, point_val, low_val, high_val))
+    has_uncertainty_anchor = any(v in {"无法判断", "无法确认"} for v in (before, after, point, low, high))
+    unclamped = row["异常_未夹紧"].strip() == "是"
+    if state == "发生断裂":
+        if not has_numeric_anchor and not has_uncertainty_anchor and "无" in (before, after, point, low, high):
+            errors.append(f"{source} 发生断裂与断裂锚点矛盾")
+        elif point == "无" and not unclamped and after_int is not None:
+            errors.append(f"{source} 发生断裂已给出断裂后帧但断裂时间点填无矛盾")
+    if state == "未断裂" and (
+        any(v not in ("", "无", "不适用") for v in (before, after, point, low, high))
+        or "是" in (row["异常_爆炸性断裂"].strip(), row["现象_断后脱夹"].strip())
+    ):
+        errors.append(f"{source} 未断裂与断裂标注矛盾")
 
 
 def check_dataset(dataset_dir: Path) -> dict[str, Any]:
@@ -123,7 +266,7 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
     else:
         try:
             loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             manifest_errors.append(f"manifest.json 不是合法 JSON: {exc}")
         else:
             if not isinstance(loaded, dict):
@@ -167,16 +310,17 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
             upstream_errors.append(
                 f"upstream.working_tree_dirty 必须严格为 false，实际为 {dirty!r}"
             )
-        git_branch = upstream.get("git_branch")
-        if not isinstance(git_branch, str) or not git_branch.strip():
-            upstream_errors.append("upstream.git_branch 必须为非空字符串")
+        for field in ("repo", "dataset_path", "git_branch"):
+            value = upstream.get(field)
+            if not isinstance(value, str) or not value.strip():
+                upstream_errors.append(f"upstream.{field} 必须为非空字符串")
         git_head = upstream.get("git_head")
-        if not isinstance(git_head, str) or not HEX40_RE.match(git_head):
+        if not isinstance(git_head, str) or not HEX40_RE.fullmatch(git_head):
             upstream_errors.append(
                 f"upstream.git_head 必须为 40 位十六进制字符串，实际为 {git_head!r}"
             )
         upstream_manifest_sha = upstream.get("manifest_sha256")
-        if not isinstance(upstream_manifest_sha, str) or not HEX64_RE.match(upstream_manifest_sha):
+        if not isinstance(upstream_manifest_sha, str) or not HEX64_RE.fullmatch(upstream_manifest_sha):
             upstream_errors.append(
                 "upstream.manifest_sha256 必须为 64 位十六进制字符串，"
                 f"实际为 {upstream_manifest_sha!r}"
@@ -187,6 +331,8 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
 
     # 3) labels.csv 检查
     labels_errors: list[str] = []
+    label_paths: dict[str, str] = {}
+    labels_rows_checked = False
     labels_meta = manifest.get("labels")
     if not isinstance(labels_meta, dict):
         labels_errors.append("manifest.labels 必须为对象")
@@ -197,14 +343,15 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
             labels_errors.append(f"manifest.labels.path 非法: {labels_rel!r}")
         else:
             labels_file = dataset_dir / rel_path_obj
-            if labels_file.is_symlink():
+            ancestors = (dataset_dir / p for p in reversed(rel_path_obj.parents) if p != Path("."))
+            if any(parent.is_symlink() for parent in ancestors) or labels_file.is_symlink():
                 labels_errors.append(f"{labels_rel} 不允许为软链接")
             elif not labels_file.exists() or not labels_file.is_file():
                 labels_errors.append(f"缺少标注文件: {labels_rel}")
             else:
                 expected_sha = labels_meta.get("sha256")
                 actual_sha = _sha256_file(labels_file)
-                if not isinstance(expected_sha, str) or not HEX64_RE.match(expected_sha):
+                if not isinstance(expected_sha, str) or not HEX64_RE.fullmatch(expected_sha):
                     labels_errors.append(
                         f"manifest.labels.sha256 必须为 64 位十六进制字符串，实际为 {expected_sha!r}"
                     )
@@ -228,7 +375,22 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
                                     f"{labels_rel} 缺少必需列头 ({len(missing_cols)} 列): "
                                     + ", ".join(missing_cols)
                                 )
-                            row_count = sum(1 for _ in reader)
+                            if len(header) != len(set(header)):
+                                labels_errors.append(f"{labels_rel} 有重复列头")
+                            if extras := set(header).difference(REQUIRED_LABEL_COLUMNS):
+                                labels_errors.append(f"{labels_rel} 多余列: {sorted(extras)}")
+                            if tuple(header) != REQUIRED_LABEL_COLUMNS:
+                                labels_errors.append(f"{labels_rel} 表头与规定的 28 列顺序不符")
+                            row_count = 0
+                            can_check_rows = not missing_cols and len(header) == len(set(header))
+                            if can_check_rows:
+                                labels_rows_checked = True
+                            for row_count, cells in enumerate(reader, 1):
+                                source = f"{labels_rel} 数据行 {row_count}"
+                                if len(cells) != len(header):
+                                    labels_errors.append(f"{source} 字段数不符")
+                                elif can_check_rows:
+                                    _check_row(dict(zip(header, cells)), label_paths, labels_errors, source)
                             stats["label_rows"] = row_count
                             expected_rows = labels_meta.get("row_count")
                             if not _is_strict_int(expected_rows):
@@ -242,8 +404,7 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
                 except (OSError, UnicodeDecodeError, csv.Error) as exc:
                     labels_errors.append(f"读取 {labels_rel} 失败: {exc}")
 
-    checks["labels"] = len(labels_errors) == 0
-    errors.extend(labels_errors)
+    manifest_paths = {}
 
     # 4) videos/ 与逐条视频检查
     videos_errors: list[str] = []
@@ -283,6 +444,19 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
                 videos_errors.append(f"manifest.videos[{idx}] 必须为对象")
                 continue
 
+            source = f"manifest.videos[{idx}]"
+            _record_video(item, manifest_paths, videos_errors, source)
+            for field in ("duration_s", "fps", "frames"):
+                value = item.get(field)
+                if value is None:
+                    continue
+                if field == "frames":
+                    valid = _is_strict_int(value) and value > 0
+                else:
+                    parsed_num = _parse_finite_float(value) if isinstance(value, (int, float)) else None
+                    valid = parsed_num is not None and parsed_num > 0
+                if not valid:
+                    videos_errors.append(f"{source}.{field} 非法: {value!r}")
             vpath_raw = item.get("video_path")
             ok_vpath, vpath_rel = _is_safe_relpath_under(vpath_raw, prefix="videos")
             if not ok_vpath or vpath_rel is None:
@@ -297,6 +471,8 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
             manifest_video_relpaths.add(vpath_posix)
 
             full_vpath = dataset_dir / vpath_rel
+            if videos_dir.is_symlink():
+                continue
             if full_vpath.is_symlink():
                 videos_errors.append(f"视频文件不允许为软链接: {vpath_posix}")
                 continue
@@ -318,7 +494,7 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
                 )
 
             expected_vsha = item.get("sha256")
-            if not isinstance(expected_vsha, str) or not HEX64_RE.match(expected_vsha):
+            if not isinstance(expected_vsha, str) or not HEX64_RE.fullmatch(expected_vsha):
                 videos_errors.append(
                     f"manifest.videos[{idx}].sha256 必须为 64 位十六进制字符串: {expected_vsha!r}"
                 )
@@ -351,6 +527,16 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
                 + ", ".join(extra_mp4s)
             )
 
+    if labels_rows_checked and isinstance(videos_list, list):
+        for vid in sorted(manifest_paths.keys() - label_paths.keys()):
+            labels_errors.append(f"labels.csv 缺少 manifest.videos id: {vid!r}")
+        for vid in sorted(label_paths.keys() - manifest_paths.keys()):
+            labels_errors.append(f"labels.csv 孤立 id: {vid!r}")
+        for vid in sorted(label_paths.keys() & manifest_paths.keys()):
+            if label_paths[vid] != manifest_paths[vid]:
+                labels_errors.append(f"labels.csv 与 manifest.videos 的 video_path 不一致: {vid!r}")
+    checks["labels"] = not labels_errors
+    errors.extend(labels_errors)
     checks["videos"] = len(videos_errors) == 0
     errors.extend(videos_errors)
 
