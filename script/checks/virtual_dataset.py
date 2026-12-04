@@ -167,13 +167,17 @@ def _check_row(row: dict[str, str], paths: dict[str, str], errors: list[str], so
     before_int: int | None = None
     after_int: int | None = None
     if before not in NON_NUMERIC:
-        before_int = _parse_strict_int_str(row["断裂帧_前"])
-        if before_int is None or before_int < 0 or (total is not None and total > 0 and before_int >= total):
+        parsed_before = _parse_strict_int_str(row["断裂帧_前"])
+        if parsed_before is None or parsed_before < 0 or (total is not None and total > 0 and parsed_before >= total):
             errors.append(f"{source} 断裂帧_前 越界或不是整数: {row['断裂帧_前']!r}")
+        else:
+            before_int = parsed_before
     if after not in NON_NUMERIC:
-        after_int = _parse_strict_int_str(row["断裂帧_后"])
-        if after_int is None or after_int < 0 or (total is not None and total > 0 and after_int >= total):
+        parsed_after = _parse_strict_int_str(row["断裂帧_后"])
+        if parsed_after is None or parsed_after < 0 or (total is not None and total > 0 and parsed_after >= total):
             errors.append(f"{source} 断裂帧_后 越界或不是整数: {row['断裂帧_后']!r}")
+        else:
+            after_int = parsed_after
 
     if before_int is not None and after_int is not None and before_int >= after_int:
         errors.append(f"{source} 断裂帧_前 必须小于 断裂帧_后: {before_int} >= {after_int}")
@@ -213,8 +217,8 @@ def _check_row(row: dict[str, str], paths: dict[str, str], errors: list[str], so
     if state == "发生断裂":
         if not has_numeric_anchor and not has_uncertainty_anchor and "无" in (before, after, point, low, high):
             errors.append(f"{source} 发生断裂与断裂锚点矛盾")
-        elif point == "无" and not unclamped and low_val is None and high_val is None:
-            errors.append(f"{source} 发生断裂与断裂时间点为无矛盾")
+        elif point == "无" and not unclamped and after_int is not None:
+            errors.append(f"{source} 发生断裂已给出断裂后帧但断裂时间点填无矛盾")
     if state == "未断裂" and (
         any(v not in ("", "无", "不适用") for v in (before, after, point, low, high))
         or "是" in (row["异常_爆炸性断裂"].strip(), row["现象_断后脱夹"].strip())
