@@ -93,7 +93,10 @@ def _parse_finite_float(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        n = float(value)
+        try:
+            n = float(value)
+        except (ValueError, OverflowError):
+            return None
         return n if math.isfinite(n) else None
     if not isinstance(value, str):
         return None
@@ -113,7 +116,10 @@ def _parse_strict_int_str(value: str) -> int | None:
     stripped = value.strip()
     if not STRICT_ASCII_INT_RE.fullmatch(stripped):
         return None
-    return int(stripped)
+    try:
+        return int(stripped)
+    except (ValueError, OverflowError):
+        return None
 
 
 def _record_video(item: dict[str, Any], paths: dict[str, str], errors: list[str], source: str) -> None:
@@ -169,32 +175,46 @@ def _check_row(row: dict[str, str], paths: dict[str, str], errors: list[str], so
         if after_int is None or after_int < 0 or (total is not None and total > 0 and after_int >= total):
             errors.append(f"{source} 断裂帧_后 越界或不是整数: {row['断裂帧_后']!r}")
 
-    if (before in NON_NUMERIC) != (after in NON_NUMERIC):
-        errors.append(f"{source} 断裂帧只填写一侧")
-    elif before_int is not None and after_int is not None and before_int >= after_int:
+    if before_int is not None and after_int is not None and before_int >= after_int:
         errors.append(f"{source} 断裂帧_前 必须小于 断裂帧_后: {before_int} >= {after_int}")
 
+    point_val: float | None = None
     if point not in NON_NUMERIC:
         point_val = _parse_finite_float(point)
         if point_val is None or point_val < 0 or (duration is not None and duration > 0 and point_val > duration + 1e-3):
             errors.append(f"{source} 断裂时间点非法: {row['断裂时间点']!r}")
-    if low not in NON_NUMERIC or high not in NON_NUMERIC:
+
+    low_val: float | None = None
+    high_val: float | None = None
+    if low not in NON_NUMERIC:
         low_val = _parse_finite_float(low)
+        if low_val is None or low_val < 0 or (duration is not None and duration > 0 and low_val > duration + 1e-3):
+            errors.append(f"{source} 断裂时间范围下界非法: {row['断裂时间范围_下界']!r}")
+    if high not in NON_NUMERIC:
         high_val = _parse_finite_float(high)
         if (
-            low_val is None
-            or high_val is None
-            or low_val < 0
-            or low_val >= high_val
+            high_val is None
+            or high_val < 0
+            or (state == "发生断裂" and high_val == 0)
             or (duration is not None and duration > 0 and high_val > duration + 1e-3)
         ):
-            errors.append(f"{source} 断裂时间范围非法: ({row['断裂时间范围_下界']!r}, {row['断裂时间范围_上界']!r})")
+            errors.append(f"{source} 断裂时间范围上界非法: {row['断裂时间范围_上界']!r}")
+    if (low not in NON_NUMERIC and high == "") or (high not in NON_NUMERIC and low == ""):
+        errors.append(
+            f"{source} 断裂时间范围未完整填写（单侧不可辨须填 '无' 或 '无法判断'）: "
+            f"({row['断裂时间范围_下界']!r}, {row['断裂时间范围_上界']!r})"
+        )
+    elif low_val is not None and high_val is not None and low_val >= high_val:
+        errors.append(f"{source} 断裂时间范围非法: ({row['断裂时间范围_下界']!r}, {row['断裂时间范围_上界']!r})")
 
-    if state == "发生断裂" and (
-        point == "无"
-        or ("无" in (before, after, low, high) and all(v in NON_NUMERIC for v in (before, after, point, low, high)))
-    ):
-        errors.append(f"{source} 发生断裂与断裂锚点矛盾")
+    has_numeric_anchor = any(v is not None for v in (before_int, after_int, point_val, low_val, high_val))
+    has_uncertainty_anchor = any(v in {"无法判断", "无法确认"} for v in (before, after, point, low, high))
+    unclamped = row["异常_未夹紧"].strip() == "是"
+    if state == "发生断裂":
+        if not has_numeric_anchor and not has_uncertainty_anchor and "无" in (before, after, point, low, high):
+            errors.append(f"{source} 发生断裂与断裂锚点矛盾")
+        elif point == "无" and not unclamped and low_val is None and high_val is None:
+            errors.append(f"{source} 发生断裂与断裂时间点为无矛盾")
     if state == "未断裂" and (
         any(v not in ("", "无", "不适用") for v in (before, after, point, low, high))
         or "是" in (row["异常_爆炸性断裂"].strip(), row["现象_断后脱夹"].strip())
@@ -242,7 +262,7 @@ def check_dataset(dataset_dir: Path) -> dict[str, Any]:
     else:
         try:
             loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             manifest_errors.append(f"manifest.json 不是合法 JSON: {exc}")
         else:
             if not isinstance(loaded, dict):

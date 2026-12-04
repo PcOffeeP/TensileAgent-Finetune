@@ -277,10 +277,11 @@ UNBROKEN = {"断裂状态": "未断裂", "断裂帧_前": "无", "断裂帧_后"
 
 @pytest.mark.parametrize("changes", [
     {"断裂帧_前": "480"}, {"断裂帧_前": "481"}, {"断裂帧_前": "-1"}, {"断裂帧_后": "600"},
-    {"断裂帧_后": ""}, {"断裂帧_后": "无法判断"}, {"断裂帧_前": "4_79"},
+    {"断裂帧_前": "4_79"}, {"视频总帧数": "9" * 4301},
     {"视频帧率": "0"}, {"视频时长": "-1"}, {"视频总帧数": "0"}, {"视频总帧数": "600.5"},
     {"断裂状态": ""}, {"视频帧率": "nan"}, {"断裂时间点": "20.002"}, {"断裂时间点": "无"},
     {"断裂时间范围_上界": "1"}, {"断裂时间范围_下界": "5", "断裂时间范围_上界": "5"},
+    {"断裂时间点": "", "断裂帧_前": "无", "断裂帧_后": "无", "断裂时间范围_下界": "无", "断裂时间范围_上界": "0"},
     {"断裂时间点": "", "断裂帧_前": "无", "断裂帧_后": "无"},
     *[{**UNBROKEN, field: value} for field, value in [
         ("断裂帧_前", "0"), ("断裂时间点", "0"), ("异常_爆炸性断裂", "是"), ("现象_断后脱夹", "是")]],
@@ -294,15 +295,61 @@ def test_bad_row(tmp_path, changes):
         assert any("labels.csv" in e and "重复 id" in e for e in result["errors"])
 
 
-@pytest.mark.parametrize("changes", [UNBROKEN,
+@pytest.mark.parametrize("changes", [
+    UNBROKEN,
     {"断裂状态": "无法判断", "断裂帧_前": "无法确认", "断裂帧_后": "无法判断", "断裂时间点": "无",
      "断裂模式": "不适用", "断裂位置": "无法判断"},
     {"断裂时间点": "", "断裂帧_前": "无", "断裂帧_后": "无", "断裂时间范围_下界": "4", "断裂时间范围_上界": "5"},
+    {"断裂状态": "已断裂", "断裂帧_前": "无", "断裂帧_后": "0", "断裂时间点": "0"},
+    {"断裂状态": "发生断裂", "异常_未夹紧": "是", "断裂模式": "无", "断裂位置": "无",
+     "断裂帧_前": "无", "断裂帧_后": "无", "断裂时间点": "无", "断裂时间范围_下界": "4", "断裂时间范围_上界": "5"},
+    {"断裂状态": "发生断裂", "断裂帧_前": "无", "断裂帧_后": "无", "断裂时间点": "",
+     "断裂时间范围_下界": "无", "断裂时间范围_上界": "5"},
+    {"断裂状态": "发生断裂", "断裂帧_前": "479", "断裂帧_后": "无", "断裂时间点": ""},
 ])
 def test_valid_special_values(tmp_path, changes):
     ds = _build_synthetic_dataset(tmp_path, video_payloads={"sample_01": b"one", "sample_v0.3": b"two"},
                                   row_overrides={"sample_01": changes})
     assert check_dataset(ds)["ok"]
+
+
+def test_extreme_numeric_overflow_returns_structured_json_exit_1(tmp_path: Path, capsys) -> None:
+    ds_fps = _build_synthetic_dataset(tmp_path, dataset_id="video-V-huge-fps")
+    m = _manifest(ds_fps)
+    m["videos"][0]["fps"] = 10**309
+    _save(ds_fps, m)
+
+    rc_fps = main(["--dataset-dir", str(ds_fps)])
+    assert rc_fps == 1
+    out_fps = json.loads(capsys.readouterr().out)
+    assert out_fps["ok"] is False
+    assert out_fps["datasets"][0]["checks"]["videos"] is False
+
+    ds_frames = _build_synthetic_dataset(
+        tmp_path,
+        dataset_id="video-V-huge-frames",
+        row_overrides={"sample_01": {"视频总帧数": "9" * 4301}},
+    )
+    rc_frames = main(["--dataset-dir", str(ds_frames)])
+    assert rc_frames == 1
+    out_frames = json.loads(capsys.readouterr().out)
+    assert out_frames["ok"] is False
+    assert out_frames["datasets"][0]["checks"]["labels"] is False
+
+    # --all 扫描遇到极端数值数据集时不得中断其余数据集检查
+    ds_huge_json = _build_synthetic_dataset(tmp_path, dataset_id="video-V-huge-json")
+    raw_json = (ds_huge_json / "manifest.json").read_text(encoding="utf-8")
+    (ds_huge_json / "manifest.json").write_text(
+        raw_json.replace('"fps": 30', f'"fps": {"9" * 4301}'),
+        encoding="utf-8",
+    )
+    _build_synthetic_dataset(tmp_path, dataset_id="video-V-good")
+    rc_all = main(["--all", "--virtual-root", str(tmp_path)])
+    assert rc_all == 1
+    out_all = json.loads(capsys.readouterr().out)
+    assert out_all["checked_count"] == 4
+    assert out_all["passed_count"] == 1
+    assert out_all["failed_count"] == 3
 
 
 def test_disjoint_ids_without_media(tmp_path):

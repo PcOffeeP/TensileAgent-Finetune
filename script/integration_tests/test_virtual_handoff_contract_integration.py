@@ -150,9 +150,9 @@ def test_downstream_column_contract_alignment(tmp_path: Path) -> None:
     assert len(columns) == len(set(columns)) == 28
 
     annotation_csv = ROOT / "data/annotation-table-full.csv"
-    if annotation_csv.is_file():
-        with annotation_csv.open(encoding="utf-8-sig", newline="") as fh:
-            assert tuple(next(csv.reader(fh))) == columns
+    assert annotation_csv.is_file()
+    with annotation_csv.open(encoding="utf-8-sig", newline="") as fh:
+        assert tuple(next(csv.reader(fh))) == columns
 
     assert set(FIELDS_BY_COLUMN) <= set(columns)
     assert len(set(COVERAGE_ANCHOR_FIELDS)) == 5
