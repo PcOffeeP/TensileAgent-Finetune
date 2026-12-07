@@ -21,9 +21,9 @@
 
 | 文件 | 承担内容 |
 | --- | --- |
-| [`base-model-eval-plan.md`](base-model-eval-plan.md) | 基座模型三层测评实验方案与跑通判据（`eval-dev-v1` 第一梯队 11 组基线 Run 已归档见 [`runs/README.md`](runs/README.md)；封存测试集终测未执行） |
-| [`temporal-sensitivity-probe.md`](temporal-sensitivity-probe.md) | 时序敏感度与倒序/静帧防捷径探针方案（PR #3 落地，配套 `script/five_label_eval/temporal_probe.py`） |
-| [`runs/README.md`](runs/README.md) | `eval-dev-v1` 正式评测结果总入口与三画幅档分档报告（[`runs/width-band-breakdown.md`](runs/width-band-breakdown.md)，已归档 11 组 Run） |
+| [`base-model-eval-plan.md`](base-model-eval-plan.md) | 基座模型三层测评实验方案与跑通判据（`eval-dev-v1` 第一梯队 14 组基线 Run 与 1 组 5 模式时序探针已归档见 [`runs/README.md`](runs/README.md)；封存测试集终测未执行） |
+| [`temporal-sensitivity-probe.md`](temporal-sensitivity-probe.md) | 时序敏感度与倒序/静帧防捷径探针方案（PR #3 落地，配套 `script/five_label_eval/temporal_probe.py`；`Qwen3-VL-8B-Instruct` 零样本 1,050 请求实跑已归档） |
+| [`runs/README.md`](runs/README.md) | `eval-dev-v1` 正式评测结果总入口与三画幅档分档报告（[`runs/width-band-breakdown.md`](runs/width-band-breakdown.md)，已归档 14 组标准 Run + 1 组时序探针） |
 | [`agent-handoff-contract-draft.md`](agent-handoff-contract-draft.md) | 向 `TensileAgent` 交付新一代视觉模型（拟 `tensile-vlm/v5`）的跨仓契约草案（未冻结） |
 
 ## 范围界定
