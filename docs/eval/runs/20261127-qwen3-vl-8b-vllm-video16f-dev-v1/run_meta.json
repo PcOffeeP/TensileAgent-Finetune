@@ -1,0 +1,75 @@
+{
+  "run_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1",
+  "model_id": "Qwen3-VL-8B-Instruct",
+  "model_path": "/data/models/Qwen3-VL-8B-Instruct",
+  "eval_subset_id": "eval-dev-v1",
+  "backend": "http",
+  "channel": "native_video_preextracted_png_list",
+  "channel_wire_format": "video_url:data:video/jpeg;base64,<png0_b64>,...,<pngN_b64> (vLLM ImageMediaIO.load_base64 decodes lossless PNG)",
+  "serving_engine": "vllm 0.34.0 (torch 2.14.0+cu130, python 3.12.16, transformers 5.22.2)",
+  "vllm_serve_args": [
+    "--served-model-name",
+    "Qwen3-VL-8B-Instruct",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "18080",
+    "--dtype",
+    "bfloat16",
+    "--gpu-memory-utilization",
+    "0.88",
+    "--max-model-len",
+    "8192",
+    "--max-num-seqs",
+    "1",
+    "--limit-mm-per-prompt",
+    "{\"video\": 1, \"image\": 0}",
+    "--media-io-kwargs",
+    "{\"video\": {\"num_frames\": -1, \"fps\": 2.0}}",
+    "--mm-processor-kwargs",
+    "{\"videos_kwargs\": {\"do_sample_frames\": false, \"cap_pixels_per_frame\": false}}"
+  ],
+  "effective_video_processor": {
+    "processor_class": "Qwen3VLVideoProcessor",
+    "size_shortest_edge_total_pixels": 4096,
+    "size_longest_edge_total_pixels": 25165824,
+    "patch_size": 16,
+    "merge_size": 2,
+    "temporal_patch_size": 2,
+    "do_sample_frames": false,
+    "cap_pixels_per_frame": false,
+    "fps": 2.0,
+    "num_frames": 16,
+    "llamafactory_aligned_video_max_pixels_per_frame": 1200000,
+    "llamafactory_aligned_video_min_pixels_per_frame": 256
+  },
+  "trust_remote_code": false,
+  "prompt_file": "script/five_label_eval/prompts/five_label_v2.txt",
+  "prompt_id": "prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf",
+  "decode_config": {
+    "temperature": 0.0,
+    "max_tokens": 512,
+    "seed": null
+  },
+  "status_counts": {
+    "success": 210,
+    "request_failed": 0,
+    "timeout": 0
+  },
+  "prompt_tokens_stats": {
+    "count": 210,
+    "min": 712,
+    "median": 1064.0,
+    "mean": 1956.11,
+    "max": 7480
+  },
+  "completion_tokens_stats": {
+    "count": 210,
+    "min": 93,
+    "median": 93.0,
+    "mean": 94.38,
+    "max": 101
+  },
+  "total_elapsed_seconds": 406.2,
+  "gpu": "NVIDIA GeForce RTX 4090 (24564 MiB)"
+}

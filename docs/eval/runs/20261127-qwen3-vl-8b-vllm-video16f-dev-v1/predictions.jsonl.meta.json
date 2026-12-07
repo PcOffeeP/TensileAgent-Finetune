@@ -1,0 +1,3614 @@
+{
+  "run_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1",
+  "model_id": "Qwen3-VL-8B-Instruct",
+  "prompt_id": "prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf",
+  "eval_subset_id": "eval-dev-v1",
+  "run_status": "completed",
+  "modality": "video_frame_list",
+  "channel_identity": "openai_chat_completions:video_url:data:video/jpeg;base64(lossless_png_seq)",
+  "sampling_policy": {
+    "sampling_rule": "evenly_spaced_inclusive",
+    "target_frame_count": 16,
+    "short_clip_policy": "fail_closed",
+    "resize": null
+  },
+  "decode_config": {
+    "temperature": 0.0,
+    "max_tokens": 512,
+    "seed": null
+  },
+  "total_requests": 210,
+  "status_counts": {
+    "success": 210,
+    "request_failed": 0,
+    "timeout": 0
+  },
+  "prompt_tokens_stats": {
+    "count": 210,
+    "min": 712,
+    "median": 1064.0,
+    "mean": 1956.11,
+    "max": 7480
+  },
+  "completion_tokens_stats": {
+    "count": 210,
+    "min": 93,
+    "median": 93.0,
+    "mean": 94.38,
+    "max": 101
+  },
+  "total_elapsed_seconds": 406.2,
+  "mean_latency_seconds": 1.924,
+  "requests": [
+    {
+      "candidate_id": "video_0001_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0001_fracture_02",
+      "input_id": "video16f:input@sha256:60e4e26072c441a7a6017938bde985f705dee81ed61dad219951bd140e399b2b",
+      "status": "success",
+      "latency_seconds": 1.7616644860245287,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1184,
+          "total_tokens": 1277,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0002_unclamped_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0002_unclamped_01",
+      "input_id": "video16f:input@sha256:79190c417c131158e2c4085061e01438349f522a4b17292faf542e462151f371",
+      "status": "success",
+      "latency_seconds": 2.089568587951362,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3080,
+          "total_tokens": 3173,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0002_unclamped_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0002_unclamped_02",
+      "input_id": "video16f:input@sha256:3391b1a565a7064b77edcaa0745d60516191dafa07ccbb584fa728bbcd189d6c",
+      "status": "success",
+      "latency_seconds": 2.0874273986555636,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3080,
+          "total_tokens": 3173,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0002_unclamped_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0002_unclamped_03",
+      "input_id": "video16f:input@sha256:70d83f7f38e0b200346885fc1ec59d6aaedf6b7cd8d6429ae57e3b49cd01e49d",
+      "status": "success",
+      "latency_seconds": 2.0875458028167486,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3080,
+          "total_tokens": 3173,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0003_pre_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0003_pre_03",
+      "input_id": "video16f:input@sha256:e18cc11c919c53f78ddb3bb8dcdd8a77fe9cdfe4391ef372f0cd474a834dfd31",
+      "status": "success",
+      "latency_seconds": 1.8527300958521664,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1800,
+          "total_tokens": 1893,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0004_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0004_fracture_02",
+      "input_id": "video16f:input@sha256:cdd8398e90f50d1be935da18d99e8567f2ae6c4f0bf3c42c7313e197cbf75d60",
+      "status": "success",
+      "latency_seconds": 1.7593504451215267,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0004_pre_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0004_pre_05",
+      "input_id": "video16f:input@sha256:c26f7cb7c91c48fb72f3b9c257a2e7f6e0f33c3e0f99fcf919168d3b08382bd7",
+      "status": "success",
+      "latency_seconds": 1.6920988308265805,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 965,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0007_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0007_fracture_01",
+      "input_id": "video16f:input@sha256:b567354e503ecdc4fa2ec094ebc64b54ccd33f58555fcf5494d49932dd6f2f5f",
+      "status": "success",
+      "latency_seconds": 1.8420759630389512,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1720,
+          "total_tokens": 1813,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0007_pre_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0007_pre_10",
+      "input_id": "video16f:input@sha256:113ef8903edd4448398542574a8414debe16261bc1a5df14a2870b0e363be8b4",
+      "status": "success",
+      "latency_seconds": 1.8426977912895381,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1720,
+          "total_tokens": 1813,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0009_pre_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0009_pre_04",
+      "input_id": "video16f:input@sha256:473d55b44f554496ba501200df446156dd3699c67e935ba5242256892ec18c26",
+      "status": "success",
+      "latency_seconds": 1.771411038003862,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1017,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0009_pre_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0009_pre_08",
+      "input_id": "video16f:input@sha256:f2f4c3f72c58d82123f80ccf2ab0edcd96dd99f6df2cc3abc2e6144a2230086b",
+      "status": "success",
+      "latency_seconds": 1.7703478150069714,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1017,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0011_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0011_fracture_02",
+      "input_id": "video16f:input@sha256:50f4b50cab2f79bae5aafde7042943ccbd043223c552bf856a8e5198e585e81f",
+      "status": "success",
+      "latency_seconds": 1.6843189471401274,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 840,
+          "total_tokens": 933,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0011_pre_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0011_pre_05",
+      "input_id": "video16f:input@sha256:e74c5e578a3df3b7e3bd00ebb20119bd17e35ea69969ac817fef1efc1c7dc158",
+      "status": "success",
+      "latency_seconds": 1.8217245819978416,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 840,
+          "total_tokens": 941,
+          "completion_tokens": 101
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0012_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0012_fracture_01",
+      "input_id": "video16f:input@sha256:cba9ca8ddd41cd264ae3b406c877db7c672dde8188db006792ba9b62def44985",
+      "status": "success",
+      "latency_seconds": 2.2150087510235608,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3808,
+          "total_tokens": 3901,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0012_pre_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0012_pre_05",
+      "input_id": "video16f:input@sha256:fe5acef337859bcdc7cd03a7340e3c24b819aa51df627fa2bea52f45f50db12e",
+      "status": "success",
+      "latency_seconds": 2.2390342010185122,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3808,
+          "total_tokens": 3901,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_fracture_01",
+      "input_id": "video16f:input@sha256:c7b1a35f0ccf60938af669c6ab036b2b37d66346152d100574d6b5f4150113d9",
+      "status": "success",
+      "latency_seconds": 2.6512584439478815,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_01",
+      "input_id": "video16f:input@sha256:3ecd7149999f520337463fd3d0affaec5287aae9ecb3e553be8d404299a86c33",
+      "status": "success",
+      "latency_seconds": 2.65026197116822,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_02",
+      "input_id": "video16f:input@sha256:7316c2b102a67daf9f7f50ec9e629e991056105381d553f46eee77045bfd2076",
+      "status": "success",
+      "latency_seconds": 2.633629897143692,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_03",
+      "input_id": "video16f:input@sha256:5ce3567b9713b643b509c097b52054c17425a06a7acbf2ae543714f28b481459",
+      "status": "success",
+      "latency_seconds": 2.6556290732696652,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_04",
+      "input_id": "video16f:input@sha256:d9e0bd1dbcbfe5e4579dc99657a271f760463c001daff7aa2dca4d0c7539daed",
+      "status": "success",
+      "latency_seconds": 2.6351393358781934,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_05",
+      "input_id": "video16f:input@sha256:67752de2b255717189f6d349e8a52cf248d467f87e8e392b2274b01ea925d62b",
+      "status": "success",
+      "latency_seconds": 2.636957556940615,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_06",
+      "input_id": "video16f:input@sha256:74215bef2e79a77910d1aa6c7b9b15ac4f8ee25e5f5b958a1cf9f8a0ecee9596",
+      "status": "success",
+      "latency_seconds": 2.6301252907142043,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_07",
+      "input_id": "video16f:input@sha256:a1bba3319999f2b61178d8454c5170bfdf7233addae27e6e0ca8a13837e4cb04",
+      "status": "success",
+      "latency_seconds": 2.6330432021059096,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_08",
+      "input_id": "video16f:input@sha256:4313aed6031de32b778833457c4bdd5f247ed691c211273e3682822b8d38a698",
+      "status": "success",
+      "latency_seconds": 2.631265374366194,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_09",
+      "input_id": "video16f:input@sha256:4135207bbf765602e1491300c6c31023994fc45f5cd5a0a7b806b9c9f8052498",
+      "status": "success",
+      "latency_seconds": 2.6295835277996957,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_10",
+      "input_id": "video16f:input@sha256:c3cbf75c2632a7743fe0fa23278b888c7499ad7f9d07ee8e0407f7bbce84131e",
+      "status": "success",
+      "latency_seconds": 2.6363347889855504,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_11",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_11",
+      "input_id": "video16f:input@sha256:aea9f6f0c2d3d0b7174121373a850415f8b6d5df245da992a6ab58c93261e8ae",
+      "status": "success",
+      "latency_seconds": 2.656497795134783,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_12",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_12",
+      "input_id": "video16f:input@sha256:11628ae59941c078c8c072fafe3531f9b18110b1312baa141f8b88bbbcb373e2",
+      "status": "success",
+      "latency_seconds": 2.6342609701678157,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_13",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_13",
+      "input_id": "video16f:input@sha256:26ebb8034fd0e53b0265c700369e05aad15dbe5195810a1e99c2ea81a964d68c",
+      "status": "success",
+      "latency_seconds": 2.636012999340892,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_14",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_14",
+      "input_id": "video16f:input@sha256:40965f2fff61dd40ff5b73eb62dbd508d228cd04265ea7df7f94d8d937795cda",
+      "status": "success",
+      "latency_seconds": 2.6306720026768744,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0013_pre_15",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0013_pre_15",
+      "input_id": "video16f:input@sha256:31cf28160eda91816325d2fc90383b40e1b03a8229b39aa6083871b7f789d990",
+      "status": "success",
+      "latency_seconds": 2.635104287881404,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5784,
+          "total_tokens": 5877,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0014_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0014_fracture_01",
+      "input_id": "video16f:input@sha256:ce6a0d5ab4483eb58b4d086b1856ee35244b9ad869afc4b3346083f3a8a49e6d",
+      "status": "success",
+      "latency_seconds": 2.025110770948231,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2696,
+          "total_tokens": 2789,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0014_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0014_pre_02",
+      "input_id": "video16f:input@sha256:20aa652d2362148a7865515bc13e14ef1ff4b5a63c7be6228a3d939c24e9cf84",
+      "status": "success",
+      "latency_seconds": 2.022688209079206,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2696,
+          "total_tokens": 2789,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0014_pre_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0014_pre_06",
+      "input_id": "video16f:input@sha256:f9fe0abce23585fd337c490c0fcb95481c745182381c30c17457a47c0eb85123",
+      "status": "success",
+      "latency_seconds": 2.021308461204171,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2696,
+          "total_tokens": 2789,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0015_coverage_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0015_coverage_01",
+      "input_id": "video16f:input@sha256:882b8046e95b3aec819cf8c30215bcc1f10a97c070ff294c1f7d658b136c9971",
+      "status": "success",
+      "latency_seconds": 2.746282245963812,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 6200,
+          "total_tokens": 6293,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0016_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0016_fracture_01",
+      "input_id": "video16f:input@sha256:92fe1f63fb219a08d8b431843715f50e54eb75f0143dbdf88cf638ed212ee832",
+      "status": "success",
+      "latency_seconds": 1.784296807833016,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1384,
+          "total_tokens": 1477,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0017_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0017_fracture_01",
+      "input_id": "video16f:input@sha256:aa1810a8be0b057a93cbccfca6a5d00c8b73c8c68b309fc4aa8d058ba8949cc0",
+      "status": "success",
+      "latency_seconds": 1.7086591739207506,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0017_fracture_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0017_fracture_04",
+      "input_id": "video16f:input@sha256:8879b9bcb03aea50ec73a3c86e72a87219159ccfa190c7564414cb75b163ffb2",
+      "status": "success",
+      "latency_seconds": 1.7084899642504752,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0017_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0017_pre_09",
+      "input_id": "video16f:input@sha256:92036d3232e132698568037b3d3b997a885cbc834aad0482fbee622ea75aa3f2",
+      "status": "success",
+      "latency_seconds": 1.776455273386091,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0020_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0020_fracture_02",
+      "input_id": "video16f:input@sha256:5ed63022245009f4f0326b3b115901cb86091411f0e46df020cc97b0a4265934",
+      "status": "success",
+      "latency_seconds": 1.7473282096907496,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1184,
+          "total_tokens": 1277,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0020_fracture_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0020_fracture_10",
+      "input_id": "video16f:input@sha256:51c06817d1b27cb307c45aea5964688dd7b1ac8e7de740e8b350a91e6ec5b59c",
+      "status": "success",
+      "latency_seconds": 1.7487082229927182,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1184,
+          "total_tokens": 1277,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0021_coverage_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0021_coverage_01",
+      "input_id": "video16f:input@sha256:ad14531028f12e28b400cbafb44da93b5ea0caced5f37f0aef1004d86fcaa435",
+      "status": "success",
+      "latency_seconds": 2.959522651974112,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 7480,
+          "total_tokens": 7573,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0022_post_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0022_post_03",
+      "input_id": "video16f:input@sha256:2be3c39ff1165fc53bd4e4c8c8325e0233a0fb2533995ee468c4bf92c464b794",
+      "status": "success",
+      "latency_seconds": 1.7856735507957637,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1384,
+          "total_tokens": 1477,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0022_pre_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0022_pre_08",
+      "input_id": "video16f:input@sha256:272ce8ad6e1dc4e5b1a4acc76e255f58b917f7104af7cf440454a02ef5f3c088",
+      "status": "success",
+      "latency_seconds": 1.7873651580885053,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1384,
+          "total_tokens": 1477,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0023_pre_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0023_pre_04",
+      "input_id": "video16f:input@sha256:36beff6bd2dc9f4d1de078039cb4d6b25c92363eea7a59bea8d559d13038008e",
+      "status": "success",
+      "latency_seconds": 1.899540483020246,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2000,
+          "total_tokens": 2093,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0024_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0024_fracture_01",
+      "input_id": "video16f:input@sha256:5c469179abb8526455751c07e138f34d00c09898038df5d3390fda77be2b4630",
+      "status": "success",
+      "latency_seconds": 1.70680378889665,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0024_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0024_fracture_02",
+      "input_id": "video16f:input@sha256:c30d8fa934185c7658b9c250298222b2755a6219246a122242f94273e21f6cc8",
+      "status": "success",
+      "latency_seconds": 1.7068206761032343,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0024_fracture_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0024_fracture_03",
+      "input_id": "video16f:input@sha256:19fa33a6e1d3d532aa05b3c1fff1bc72b3c08c2ae1b05d7de7da1b24d1c38d9e",
+      "status": "success",
+      "latency_seconds": 1.7064455836080015,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0024_fracture_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0024_fracture_04",
+      "input_id": "video16f:input@sha256:9653053bf069af452809cf165186a9066ac07cc7f9970782eb261319e7276bfc",
+      "status": "success",
+      "latency_seconds": 1.7077885642647743,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0026_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0026_fracture_01",
+      "input_id": "video16f:input@sha256:6e9e19aba058a51e0ce352797a43145a0668604d56e767cdc1b58ead8bcb1001",
+      "status": "success",
+      "latency_seconds": 1.7320601767860353,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0026_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0026_fracture_02",
+      "input_id": "video16f:input@sha256:4730f5205d9bd1810269dfbfc19443b0ef663e323cb30e78a581eb08571d234e",
+      "status": "success",
+      "latency_seconds": 1.7414226732216775,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0026_fracture_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0026_fracture_03",
+      "input_id": "video16f:input@sha256:bddbea9b594a3fef5ba5fd82a0b9986db3c6b440a5ff7229e3f6cdf116de3aed",
+      "status": "success",
+      "latency_seconds": 1.804646274074912,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0026_pre_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0026_pre_01",
+      "input_id": "video16f:input@sha256:db5b26357db9f976db1614db6f413a8a23553903fb572c367472cf2b3e7d2880",
+      "status": "success",
+      "latency_seconds": 1.735652879346162,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0026_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0026_pre_02",
+      "input_id": "video16f:input@sha256:7057053a85c521152af608031003362b7149bc1f90951678f8b28b07745eb277",
+      "status": "success",
+      "latency_seconds": 1.7370022130198777,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0026_pre_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0026_pre_03",
+      "input_id": "video16f:input@sha256:b78bf0f89f9d9614661171433767973c8069a1f9a8ad47e37837e52de2e6ea38",
+      "status": "success",
+      "latency_seconds": 1.8013068018481135,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0027_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0027_pre_02",
+      "input_id": "video16f:input@sha256:854d990b8d88e0c66320a0295a83af988cb8dac0294e53cf7fb61c4cbffbec3d",
+      "status": "success",
+      "latency_seconds": 1.7043996346183121,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1013,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0027_pre_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0027_pre_03",
+      "input_id": "video16f:input@sha256:39d9f946a2ee7560ccb68b2526e54e61145fd4bd60943a74a0b3e6d19853e4b0",
+      "status": "success",
+      "latency_seconds": 1.7052527857013047,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1013,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0028_pre_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0028_pre_03",
+      "input_id": "video16f:input@sha256:b1b471c01fb3543f4e476fed9cb1874623fe7d200a8d61eeacf22a219fe41c49",
+      "status": "success",
+      "latency_seconds": 1.7113171806558967,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0028_pre_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0028_pre_06",
+      "input_id": "video16f:input@sha256:6a270b89a7acb4dc36e193f8a1b4dc2e1738cf6f3537d89cd48600d1f92da0ce",
+      "status": "success",
+      "latency_seconds": 1.7815536712296307,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0028_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0028_pre_09",
+      "input_id": "video16f:input@sha256:cfe3f17a443ffb2969ee766347f8ed7ff5a8a0741e147665d047ea94ca142a8c",
+      "status": "success",
+      "latency_seconds": 1.7807778981514275,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0029_fracture_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0029_fracture_07",
+      "input_id": "video16f:input@sha256:61b8a29c500b6c92243baafb4d509e665b0666b89f1ebe3c694ba129c57f8299",
+      "status": "success",
+      "latency_seconds": 1.7613848526962101,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0029_fracture_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0029_fracture_09",
+      "input_id": "video16f:input@sha256:14359c15fce65c069e1789a6a7cc469a578a063529a81eb67cdfb7dfa9d89283",
+      "status": "success",
+      "latency_seconds": 1.7605826673097908,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0030_fracture_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0030_fracture_10",
+      "input_id": "video16f:input@sha256:ea2d9497f2aad1a8986dfeeda0873685db0d290a3c06250e637964228dbde292",
+      "status": "success",
+      "latency_seconds": 1.7619998869486153,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0030_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0030_pre_02",
+      "input_id": "video16f:input@sha256:cf1328f4c9e23acf92b47ff9ffd63d60cc259fc80c4c5df346f2ca30eeb6eb65",
+      "status": "success",
+      "latency_seconds": 1.760455357376486,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0031_fracture_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0031_fracture_07",
+      "input_id": "video16f:input@sha256:0d7eeca5e77ae8dda44ccf61737463408ac8f87474cb1e22adb1dadb308d7eef",
+      "status": "success",
+      "latency_seconds": 1.7586835357360542,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0033_fracture_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0033_fracture_06",
+      "input_id": "video16f:input@sha256:4b890526fccf1f472fcd3371d1f8a1bd9634b42c340cecedc93f3615bcfaaa2b",
+      "status": "success",
+      "latency_seconds": 1.7787694837898016,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1384,
+          "total_tokens": 1477,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0033_pre_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0033_pre_07",
+      "input_id": "video16f:input@sha256:a032c399c7f3edbf96ce7cc98b97dd8c8dbe247592d08be2863fdf86cb53069a",
+      "status": "success",
+      "latency_seconds": 1.7832093639299273,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1384,
+          "total_tokens": 1477,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0034_coverage_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0034_coverage_01",
+      "input_id": "video16f:input@sha256:a6b031fe97a80f4717a1292003c89c6c427e659f8b6805a5da58a2bf9cccaa23",
+      "status": "success",
+      "latency_seconds": 1.702167812269181,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1013,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0035_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0035_fracture_01",
+      "input_id": "video16f:input@sha256:91aebc9a480e3affa55d9875f11399c874cf79beb149bd6abd1c2436ac7a37a3",
+      "status": "success",
+      "latency_seconds": 1.9811470699496567,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2552,
+          "total_tokens": 2645,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0036_coverage_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0036_coverage_03",
+      "input_id": "video16f:input@sha256:04f444eb6b769de78d86405e459cea3410dc46233e131c2ea3c41dd3464f08be",
+      "status": "success",
+      "latency_seconds": 1.7019847710616887,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1013,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0039_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0039_pre_02",
+      "input_id": "video16f:input@sha256:576486e25b1f279d5d182b357028eb723d4adf2069f03cbec8b6ff08a2a72e60",
+      "status": "success",
+      "latency_seconds": 1.7245359090156853,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0039_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0039_pre_09",
+      "input_id": "video16f:input@sha256:2d38078c862a8a824f0e4c280f5dbc55ddb05cbe8b96a63c04eedc00b8bc9d1e",
+      "status": "success",
+      "latency_seconds": 1.7257595481351018,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_01",
+      "input_id": "video16f:input@sha256:775cf15578b7d070f60968219008b8cda11ba336afea909034a6b6630825e8b7",
+      "status": "success",
+      "latency_seconds": 1.831736131105572,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 973,
+          "completion_tokens": 101
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_02",
+      "input_id": "video16f:input@sha256:9e227e6dff696ff6bda99e3629f04b3c762f4558ecc43ce955ae7c7e16cf1894",
+      "status": "success",
+      "latency_seconds": 1.762492388021201,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_03",
+      "input_id": "video16f:input@sha256:80a62da4f44a39ee74ef9d4eaeee747d5f61d99fc74a3e20d80c1be9aeced59b",
+      "status": "success",
+      "latency_seconds": 1.7601117230951786,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_04",
+      "input_id": "video16f:input@sha256:5c8ee0aa046aa2175d64ff5bf4d6c81be34ed24c77edd5cbe9b313fcd00322cf",
+      "status": "success",
+      "latency_seconds": 1.7607370289042592,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_05",
+      "input_id": "video16f:input@sha256:6e885f16bdf40e9d027ab8454ce6385ff4e1f44ebf2f9c608269dbb501628129",
+      "status": "success",
+      "latency_seconds": 1.7636033101007342,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_06",
+      "input_id": "video16f:input@sha256:f89dd2d186e86adc80fc57e6b41b40f859668c69edf346cb9cc4426ec5d1e84d",
+      "status": "success",
+      "latency_seconds": 1.8299348577857018,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 973,
+          "completion_tokens": 101
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_07",
+      "input_id": "video16f:input@sha256:b2fad3865d00c91c218c83c774c41343dd19da73e6d7147e63ed0626b8974cbc",
+      "status": "success",
+      "latency_seconds": 1.7618676368147135,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_08",
+      "input_id": "video16f:input@sha256:d628e01507a551e9c786884049137214f75310103805d4052e502a0ba0e14c8f",
+      "status": "success",
+      "latency_seconds": 1.8142048921436071,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 972,
+          "completion_tokens": 100
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_09",
+      "input_id": "video16f:input@sha256:a114076c566adcfc4e88532fbe3465929cdcb3005d8b0b23e8fe85132f36283e",
+      "status": "success",
+      "latency_seconds": 1.7626674971543252,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_10",
+      "input_id": "video16f:input@sha256:b892320c6c41d8e076697c00b6f4e6d8187c989b0f90d149fd4f84a663ed343c",
+      "status": "success",
+      "latency_seconds": 1.7606243817135692,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_11",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_11",
+      "input_id": "video16f:input@sha256:84ce25e6ebfa43050ca315d31d5b7f6a47732a2881b2d370078ce6d2c24f05d7",
+      "status": "success",
+      "latency_seconds": 1.7598566771484911,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_12",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_12",
+      "input_id": "video16f:input@sha256:ad0870a45327724d421c3bf35f60088f5756ee13c19341a2d2db1b1f7c41e526",
+      "status": "success",
+      "latency_seconds": 1.829007911030203,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 973,
+          "completion_tokens": 101
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_13",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_13",
+      "input_id": "video16f:input@sha256:17a751a9d90db71e010748ddd562a18b3693d773059c54ded3f6135abdd2f1a1",
+      "status": "success",
+      "latency_seconds": 1.7616086541675031,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 969,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_14",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_14",
+      "input_id": "video16f:input@sha256:8afeca8104377d04f04187129a593d9b903346ee69a81ed427688f7e32d1838e",
+      "status": "success",
+      "latency_seconds": 1.8121473542414606,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 972,
+          "completion_tokens": 100
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0040_pre_15",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0040_pre_15",
+      "input_id": "video16f:input@sha256:370ca5c6e5207a892e864ac2ca2a509178381645c6585585efb0e11692eba9c7",
+      "status": "success",
+      "latency_seconds": 1.812041730619967,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 972,
+          "completion_tokens": 100
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0042_coverage_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0042_coverage_03",
+      "input_id": "video16f:input@sha256:6c9ba4061d9f7a80a776301cdf9f4d2cdc0667a544510e2c73d24c7b193e032d",
+      "status": "success",
+      "latency_seconds": 1.7074897889979184,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0043_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0043_fracture_01",
+      "input_id": "video16f:input@sha256:a52f38a41404b3eb39ac5965550943ed0c9da719f2094b2641670261e10c6251",
+      "status": "success",
+      "latency_seconds": 1.6884992979466915,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 840,
+          "total_tokens": 933,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0043_post_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0043_post_02",
+      "input_id": "video16f:input@sha256:cfe01b9853ab0b8b09ca480ec824191d7022343dc530b1115d6ead4e95d4b251",
+      "status": "success",
+      "latency_seconds": 1.6883939430117607,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 840,
+          "total_tokens": 933,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0044_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0044_fracture_02",
+      "input_id": "video16f:input@sha256:1cef150be8177e978a7f1271ad174935d876206144efcbbd93bcd48f2df5cf5c",
+      "status": "success",
+      "latency_seconds": 1.6882504089735448,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 840,
+          "total_tokens": 933,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0044_fracture_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0044_fracture_03",
+      "input_id": "video16f:input@sha256:4309f7d9f6e96026eb8bb75e1ce40ded4424b9269ce2e25eb405ccdb2156c137",
+      "status": "success",
+      "latency_seconds": 1.6871132738888264,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 840,
+          "total_tokens": 933,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0045_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0045_fracture_01",
+      "input_id": "video16f:input@sha256:54d212e7c08de79e7275573732a887a776604ff014c6f01c0c0e81cd8d439721",
+      "status": "success",
+      "latency_seconds": 2.114046167116612,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3080,
+          "total_tokens": 3173,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0045_pre_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0045_pre_01",
+      "input_id": "video16f:input@sha256:713869ee904449d07cfbc6af7b3c02a4b09688040bef827f5ef75aa26738798c",
+      "status": "success",
+      "latency_seconds": 2.123468718957156,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3080,
+          "total_tokens": 3173,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0045_pre_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0045_pre_08",
+      "input_id": "video16f:input@sha256:d0d0a2a514aa37225b28eade5411117c4fc4d0e2656cbf7602008dc131141c52",
+      "status": "success",
+      "latency_seconds": 2.11830236017704,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3080,
+          "total_tokens": 3173,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0045_pre_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0045_pre_10",
+      "input_id": "video16f:input@sha256:47fb99c174dbd69c6739262d928aeea30d9cc1ffc172d11aa3485919498a06cd",
+      "status": "success",
+      "latency_seconds": 2.1224474608898163,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3080,
+          "total_tokens": 3173,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0046_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0046_pre_02",
+      "input_id": "video16f:input@sha256:73f22f0c14bb52ea2ba90a79196b94eecc39749bcb57eeb29015e5f6d5b429f4",
+      "status": "success",
+      "latency_seconds": 2.095492393244058,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3080,
+          "total_tokens": 3173,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0046_pre_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0046_pre_04",
+      "input_id": "video16f:input@sha256:79855ddf5034c2dd53d1073e147c2cbb26ebc277d14243bf58f1d688b32a2545",
+      "status": "success",
+      "latency_seconds": 2.092038569971919,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3080,
+          "total_tokens": 3173,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0047_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0047_fracture_02",
+      "input_id": "video16f:input@sha256:265adca7176a646d41ccee7ebd9763d1b542aac5831fde7e48102e2825a9d4be",
+      "status": "success",
+      "latency_seconds": 1.672741952817887,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 728,
+          "total_tokens": 821,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0047_fracture_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0047_fracture_03",
+      "input_id": "video16f:input@sha256:d0707584c65b488f9e62227faac4a47d6dc24d3434efa3077706c2526f61fb88",
+      "status": "success",
+      "latency_seconds": 1.6679687001742423,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 728,
+          "total_tokens": 821,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0048_fracture_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0048_fracture_06",
+      "input_id": "video16f:input@sha256:1870e9533f96441bbedd3127881da3329a9c1bfed0a23610b225c804f0c95e55",
+      "status": "success",
+      "latency_seconds": 1.7711180630140007,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1017,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0049_coverage_12",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0049_coverage_12",
+      "input_id": "video16f:input@sha256:d71bdca836e7d58ec8a6d7ec823e03277f104b72d13d232dfa1b933269541f23",
+      "status": "success",
+      "latency_seconds": 1.7726695057936013,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1017,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0050_coverage_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0050_coverage_01",
+      "input_id": "video16f:input@sha256:ea70accf910e45111794f9f3e8fbd4d577f8f8d987d9a8a92dce6be1567c5558",
+      "status": "success",
+      "latency_seconds": 1.9971689190715551,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2448,
+          "total_tokens": 2541,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0050_coverage_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0050_coverage_02",
+      "input_id": "video16f:input@sha256:cf3fcfea3cf08d3ce77b29881c11386de1e9e2c4b01fc7796c4472ecbf1c8df4",
+      "status": "success",
+      "latency_seconds": 2.000088596716523,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2448,
+          "total_tokens": 2541,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0050_coverage_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0050_coverage_03",
+      "input_id": "video16f:input@sha256:9c2ba100ee06711c760dd1f4edd4578c9e3167ab5c40f02d2aa0ca543585a594",
+      "status": "success",
+      "latency_seconds": 2.001978049054742,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2448,
+          "total_tokens": 2541,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0050_coverage_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0050_coverage_04",
+      "input_id": "video16f:input@sha256:06131a54546e6e93e339d5a212eba48876ce9c58953f723f1f60fade8e67174d",
+      "status": "success",
+      "latency_seconds": 1.9986249152570963,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2448,
+          "total_tokens": 2541,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0051_pre_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0051_pre_04",
+      "input_id": "video16f:input@sha256:e9271645a77bff9e0f98d20bd1b8bff452b262506393949919e131f93af834f6",
+      "status": "success",
+      "latency_seconds": 2.332972005009651,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 4136,
+          "total_tokens": 4229,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0052_no_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0052_no_fracture_01",
+      "input_id": "video16f:input@sha256:2438bba7de6407fe98075d6c9d90a998d483cef6df3cecd55b97d35eb81a8d69",
+      "status": "success",
+      "latency_seconds": 1.7705900161527097,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1017,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0052_no_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0052_no_fracture_02",
+      "input_id": "video16f:input@sha256:c2e00a1d570de851e3afde4213c4ba091d7f983cd73381ec8937c563c8cf5b6d",
+      "status": "success",
+      "latency_seconds": 1.7701229848898947,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1017,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0052_no_fracture_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0052_no_fracture_03",
+      "input_id": "video16f:input@sha256:54f645f47b08b337d8bba4c4ae7b95881405f5cbf6930acb7233d7e235f26335",
+      "status": "success",
+      "latency_seconds": 1.7699292958714068,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1017,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0052_no_fracture_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0052_no_fracture_04",
+      "input_id": "video16f:input@sha256:72b91eb81e11a25f57b065615b06f52559f5c6f582e3b901043bb74140ead1b9",
+      "status": "success",
+      "latency_seconds": 1.7697641062550247,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1017,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0053_fracture_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0053_fracture_08",
+      "input_id": "video16f:input@sha256:860ac1a646464f3f31683883a456c1debe04973171cfb11275ab6d5931f50173",
+      "status": "success",
+      "latency_seconds": 1.6813952936790884,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 776,
+          "total_tokens": 869,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0054_coverage_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0054_coverage_03",
+      "input_id": "video16f:input@sha256:4c20c572c6303d8246deaefdbab50d971bf1b798778cf25fc0a7197f2738b21b",
+      "status": "success",
+      "latency_seconds": 1.6738473088480532,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 712,
+          "total_tokens": 805,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0055_pre_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0055_pre_06",
+      "input_id": "video16f:input@sha256:4b8a366565b8ce32da3f51b9e5b2d310c284f7315993f802f2428d8c4710f4b2",
+      "status": "success",
+      "latency_seconds": 1.7376363319344819,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0056_coverage_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0056_coverage_01",
+      "input_id": "video16f:input@sha256:150a6eee77445ca7795fcd7644eeaa85ce73d1eaacd18f8e4fa3a77e66f25423",
+      "status": "success",
+      "latency_seconds": 1.6939008557237685,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 965,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0057_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0057_pre_09",
+      "input_id": "video16f:input@sha256:89152afb9fb9f18e8de9378c9345da8caf0e1262cfaf52d2fa8185c536ff2e2d",
+      "status": "success",
+      "latency_seconds": 1.7779733021743596,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0057_pre_14",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0057_pre_14",
+      "input_id": "video16f:input@sha256:6d889f9477ad2bebb4c1df6d0cdde29808abb5204dc3b1a31f2ea7f77222e23c",
+      "status": "success",
+      "latency_seconds": 1.7772483341395855,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0058_coverage_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0058_coverage_01",
+      "input_id": "video16f:input@sha256:6f8f6fb3d0a9926ed2e67a62a101b224b7cbec0ee428d952b701ba1cf6712dcb",
+      "status": "success",
+      "latency_seconds": 1.944080492015928,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0059_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0059_fracture_02",
+      "input_id": "video16f:input@sha256:86d3b6226db32203b5bf0fad739f155642e3839dc97b8b6f2b635b82a429dab7",
+      "status": "success",
+      "latency_seconds": 1.7021033391356468,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1013,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0059_fracture_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0059_fracture_05",
+      "input_id": "video16f:input@sha256:2052947b0d055e746d81eac14b51113a53066e801b678125e897f78be29e71f0",
+      "status": "success",
+      "latency_seconds": 1.7018365091644228,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1013,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0059_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0059_post_01",
+      "input_id": "video16f:input@sha256:f9a5e3c06d7f5c251b085afef37e4685b261331cf74543026bd401b350214f65",
+      "status": "success",
+      "latency_seconds": 1.6997845531441271,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1013,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0060_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0060_fracture_01",
+      "input_id": "video16f:input@sha256:f4ff1cd3d39a24c20b74d5a6664938569c7d2585bde896bd2cd233f7104f9b50",
+      "status": "success",
+      "latency_seconds": 1.7333124349825084,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0060_fracture_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0060_fracture_04",
+      "input_id": "video16f:input@sha256:4ad63802a67a4cae902f9978c1d897fa6061f22e228d30ac6c052102bb1429db",
+      "status": "success",
+      "latency_seconds": 1.7305089700967073,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0061_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0061_fracture_02",
+      "input_id": "video16f:input@sha256:be75166b08385ab6042bf9595b9c594824e755517ed4c1c96be45112309a5f9a",
+      "status": "success",
+      "latency_seconds": 2.0109874168410897,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2696,
+          "total_tokens": 2789,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0064_coverage_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0064_coverage_03",
+      "input_id": "video16f:input@sha256:4adf977d6e99440fe3502ee8e25ad4ea624a15389916ae312af0aa65e0b3847c",
+      "status": "success",
+      "latency_seconds": 1.7994135008193552,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0065_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0065_fracture_02",
+      "input_id": "video16f:input@sha256:819f51ee315b44b5361fe57ea64e73959a65c259c77a53799c0f7f72d170cf91",
+      "status": "success",
+      "latency_seconds": 2.529108703136444,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5000,
+          "total_tokens": 5096,
+          "completion_tokens": 96
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0066_pre_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0066_pre_10",
+      "input_id": "video16f:input@sha256:07f3baf71736fafa49a5895aab811e449395bb997956dfa08849a67e1a62f45b",
+      "status": "success",
+      "latency_seconds": 1.7275706799700856,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_01",
+      "input_id": "video16f:input@sha256:262a24e4774f8dc14dbde13e34003559590d73d5ad77d2cb56decdbf58db19ab",
+      "status": "success",
+      "latency_seconds": 1.9348072540014982,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_02",
+      "input_id": "video16f:input@sha256:9ae9a96fa7f33e88a9a33b90bb88509df8090f3d88d755aea6c24913fc7000e0",
+      "status": "success",
+      "latency_seconds": 1.9370128349401057,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_03",
+      "input_id": "video16f:input@sha256:1d1fabdfdbf88a7293915738489ca1b56216ad141fc90a55bb20f62265c5b370",
+      "status": "success",
+      "latency_seconds": 1.935315711889416,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_04",
+      "input_id": "video16f:input@sha256:0ef21e6179e545260d5181539f534f36ce66559b64050e137edd6ca40f4a539d",
+      "status": "success",
+      "latency_seconds": 1.935660165734589,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_05",
+      "input_id": "video16f:input@sha256:3994681e7f101b9fd90f5c4d56b53dc54784cc2f63e9ea2665c729ade9bb16ed",
+      "status": "success",
+      "latency_seconds": 1.9366842149756849,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_06",
+      "input_id": "video16f:input@sha256:60558823df9bd557d3c2692e09a6585ba26d4ef790c550325236eafe7443cb47",
+      "status": "success",
+      "latency_seconds": 1.9384225839748979,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_07",
+      "input_id": "video16f:input@sha256:5f2379aea15ae7f3b9685014335097873935df117af1027b21eb7b3b4d7f576e",
+      "status": "success",
+      "latency_seconds": 1.9387586838565767,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_08",
+      "input_id": "video16f:input@sha256:ecff9d2737ddc18d03fe91d7e7f94e2a5cdddab827fd05952276cc9f08e90892",
+      "status": "success",
+      "latency_seconds": 1.9397406768985093,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_09",
+      "input_id": "video16f:input@sha256:1456cc4d5407ccf227f4146a2a6bcd15e62db047dfe0475557b6b66a350e0839",
+      "status": "success",
+      "latency_seconds": 1.9403641419485211,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0068_pre_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0068_pre_10",
+      "input_id": "video16f:input@sha256:6df4f1f95ca01dc696fc643b3b7d2abc0c4b2ffe663952311fe23239f6902073",
+      "status": "success",
+      "latency_seconds": 1.9414381165988743,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0069_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0069_fracture_01",
+      "input_id": "video16f:input@sha256:2ba5b7be887c35eaee4893a0348eeb6a249aeb8aee74d60801579e6e459ce633",
+      "status": "success",
+      "latency_seconds": 1.703416037838906,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1013,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0069_pre_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0069_pre_08",
+      "input_id": "video16f:input@sha256:2ff6c5fd78f7611f3cfe04a0d8bc15cd12bd720049dd49f11f2ec93581935251",
+      "status": "success",
+      "latency_seconds": 1.7054714770056307,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 920,
+          "total_tokens": 1013,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0070_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0070_post_01",
+      "input_id": "video16f:input@sha256:85c39883d6896e56a380df17c602158bc0b4c01eb8a806e582f3484b4a94f37d",
+      "status": "success",
+      "latency_seconds": 1.8221338610164821,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1544,
+          "total_tokens": 1637,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0070_pre_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0070_pre_06",
+      "input_id": "video16f:input@sha256:cda1301a4fb147f8c9e5cec9577444b27a3f7a10476513fe5958a0dfdabbbe21",
+      "status": "success",
+      "latency_seconds": 1.8880597930401564,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1544,
+          "total_tokens": 1641,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0071_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0071_fracture_01",
+      "input_id": "video16f:input@sha256:4deb9b32df78674acbf93a8b7310fbfe3c6c0512b6ae128f6ee83771ac514177",
+      "status": "success",
+      "latency_seconds": 2.570638075005263,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5384,
+          "total_tokens": 5477,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0071_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0071_pre_02",
+      "input_id": "video16f:input@sha256:33c705fbe2587bf4ae59d5121d08481ceebdc9d8bec667fadd53e8d48cb7d80f",
+      "status": "success",
+      "latency_seconds": 2.5741563057526946,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 5384,
+          "total_tokens": 5477,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0072_fracture_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0072_fracture_07",
+      "input_id": "video16f:input@sha256:4887482f16e49cbfa7e66e2977d6aad8a7d3a225914829082d31b5a82e6a2449",
+      "status": "success",
+      "latency_seconds": 1.707001836039126,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0072_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0072_post_01",
+      "input_id": "video16f:input@sha256:bc9f6db52b62a0cccbce048ea9ee6ba0256280fe1930afa0eec14633b73a6efc",
+      "status": "success",
+      "latency_seconds": 1.829990244936198,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1060,
+          "completion_tokens": 100
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0073_fracture_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0073_fracture_08",
+      "input_id": "video16f:input@sha256:2deaeb1dd9ee5f8d3d74e17d085c5e2ea3cc70b99ba3f7a4a925caba119f4534",
+      "status": "success",
+      "latency_seconds": 1.6916277329437435,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 965,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0073_pre_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0073_pre_10",
+      "input_id": "video16f:input@sha256:8b2d68c712e1929616e297811bd4190305e795e175a337a294cc373882c7ec85",
+      "status": "success",
+      "latency_seconds": 1.692250750027597,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 965,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0074_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0074_fracture_01",
+      "input_id": "video16f:input@sha256:51c938d66acb8e479a2ead3dbf04bd74b42f8197864fb9ea63f3bb801985aac9",
+      "status": "success",
+      "latency_seconds": 1.9478696072474122,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0074_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0074_fracture_02",
+      "input_id": "video16f:input@sha256:840bdbb9f3365eb628cdc65bd2cc3cfc4d8c28b62be4ef50907388db53c8b633",
+      "status": "success",
+      "latency_seconds": 1.9451401298865676,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0074_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0074_post_01",
+      "input_id": "video16f:input@sha256:b28b835d951f1f4e4868a3ad40e5ce25b7b373b6b81bb0a12e0a1c45a411be6a",
+      "status": "success",
+      "latency_seconds": 2.0058703017421067,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2313,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0074_post_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0074_post_03",
+      "input_id": "video16f:input@sha256:ac48d39be1b7643c67303cf747d437394df68cb39c52a3e6a5d7e95e2f68aafb",
+      "status": "success",
+      "latency_seconds": 2.0527610168792307,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2316,
+          "completion_tokens": 100
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0074_pre_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0074_pre_01",
+      "input_id": "video16f:input@sha256:ae7f854b82f77aff4596e0fb1371ddaf0a2b8f755f6e980c0bd28236cbd701f5",
+      "status": "success",
+      "latency_seconds": 1.9538755901157856,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2216,
+          "total_tokens": 2309,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0075_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0075_fracture_02",
+      "input_id": "video16f:input@sha256:546975458dfc6ae1bd536bd0b7492648f82632fab88e5bd30e4987928809fbce",
+      "status": "success",
+      "latency_seconds": 1.7088053142651916,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0075_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0075_post_01",
+      "input_id": "video16f:input@sha256:da50f8e603f2a4f8f6c4dd959a0f69a5443caf707629d765e36b53aba2b0b747",
+      "status": "success",
+      "latency_seconds": 1.7081787129864097,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0076_fracture_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0076_fracture_05",
+      "input_id": "video16f:input@sha256:4ea6f6e1f670a6a06d0e7d4663c766a396289e75268591059ea9e105e61a2e33",
+      "status": "success",
+      "latency_seconds": 1.6929429229348898,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 965,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0076_fracture_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0076_fracture_06",
+      "input_id": "video16f:input@sha256:61bbadef1f04946dcad5eb55f19ccc0c2c3fb13f2ea82deb5897edf9f6dc1f43",
+      "status": "success",
+      "latency_seconds": 1.6938692647963762,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 872,
+          "total_tokens": 965,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0077_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0077_fracture_01",
+      "input_id": "video16f:input@sha256:ce443a86ca84f3685339972e63faf63e7ec85f3e24e553a888904f53c6ff5146",
+      "status": "success",
+      "latency_seconds": 1.6715434286743402,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 728,
+          "total_tokens": 821,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0077_fracture_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0077_fracture_05",
+      "input_id": "video16f:input@sha256:b2e46590f8d4c16e61981bba5a812b535c862a634ae38780ce401d2a7b671e91",
+      "status": "success",
+      "latency_seconds": 1.6683131190948188,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 728,
+          "total_tokens": 821,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0080_fracture_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0080_fracture_04",
+      "input_id": "video16f:input@sha256:7be787cb11865c321d85739f6e0148df06b6b8ee498b66f0a8d49bfd1701867d",
+      "status": "success",
+      "latency_seconds": 2.329696170054376,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 4136,
+          "total_tokens": 4229,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0080_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0080_post_01",
+      "input_id": "video16f:input@sha256:ba651766bd444393591809cae3299935be73a36801f76e512c37163912f1c717",
+      "status": "success",
+      "latency_seconds": 2.322634111624211,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 4136,
+          "total_tokens": 4229,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0080_post_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0080_post_02",
+      "input_id": "video16f:input@sha256:2e51a1077911d2eee34c6e514b432b7b504b0935bbc20ee238f3283d022bc6e7",
+      "status": "success",
+      "latency_seconds": 2.32671886542812,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 4136,
+          "total_tokens": 4229,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0080_pre_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0080_pre_07",
+      "input_id": "video16f:input@sha256:8a8d6c87c77f865f0332f4c0b2401cb953ca050a2861fa98698aba0184a3da3c",
+      "status": "success",
+      "latency_seconds": 2.3409356456249952,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 4136,
+          "total_tokens": 4229,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0081_fracture_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0081_fracture_05",
+      "input_id": "video16f:input@sha256:cb8d579cc4389a835a613a5b166196b664cd7e35a0c2e775b7cb2493c8c1bb99",
+      "status": "success",
+      "latency_seconds": 1.782583296764642,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1320,
+          "total_tokens": 1413,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0083_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0083_fracture_01",
+      "input_id": "video16f:input@sha256:6b66308cb11a502b84c2ffc4642d34a35272cd6554b51b09de3c3620b642c4f4",
+      "status": "success",
+      "latency_seconds": 1.732201721984893,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0083_fracture_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0083_fracture_06",
+      "input_id": "video16f:input@sha256:6df262678c53f0b133d7c59cba54566f3d33bf2594489ec02de3e2cf80f11881",
+      "status": "success",
+      "latency_seconds": 1.7314581903629005,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0083_fracture_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0083_fracture_07",
+      "input_id": "video16f:input@sha256:75f2099d8228a15fd763ec040c3cf432c3ba0cab1cca0927037e957ddae240ad",
+      "status": "success",
+      "latency_seconds": 1.7343088262714446,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0084_pre_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0084_pre_05",
+      "input_id": "video16f:input@sha256:1c373f8b3e0b40d8a82f480cb8441b2200336f7b14434b6d3294f15f7d790e3c",
+      "status": "success",
+      "latency_seconds": 1.8791217571124434,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1800,
+          "total_tokens": 1893,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0084_pre_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0084_pre_08",
+      "input_id": "video16f:input@sha256:8072bbef436f69d27b099fb46fbc7bffc2c7a77db47db393fe289aa8f1629ba3",
+      "status": "success",
+      "latency_seconds": 1.8752733301371336,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1800,
+          "total_tokens": 1893,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0085_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0085_fracture_02",
+      "input_id": "video16f:input@sha256:98b93c01e35190ccefe7512a56e3fead61e0cefac650607f1fa7acd2e4732b19",
+      "status": "success",
+      "latency_seconds": 1.7050527799874544,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1053,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0086_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0086_fracture_01",
+      "input_id": "video16f:input@sha256:856ee4b843f7b96f726b91ebb216b8db5a157366b5b8a6c81c59f769e72c9658",
+      "status": "success",
+      "latency_seconds": 1.6672436129301786,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 728,
+          "total_tokens": 821,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0090_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0090_fracture_01",
+      "input_id": "video16f:input@sha256:d37632c4e35b223cc3b67468a626e5830c06d1c5e3d83acf9c8d010551c1803c",
+      "status": "success",
+      "latency_seconds": 1.827852520160377,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1544,
+          "total_tokens": 1637,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0090_pre_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0090_pre_03",
+      "input_id": "video16f:input@sha256:8b3a673204c8259ba09264c655712bd3ab2781b093530129db318e08e04ae09b",
+      "status": "success",
+      "latency_seconds": 1.8200466511771083,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1544,
+          "total_tokens": 1637,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0091_fracture_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0091_fracture_03",
+      "input_id": "video16f:input@sha256:592d8cf1f14ba0637b5a50638ba51242232404321e4549e340327f5ad3e5b364",
+      "status": "success",
+      "latency_seconds": 1.8225355972535908,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1544,
+          "total_tokens": 1637,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0091_fracture_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0091_fracture_04",
+      "input_id": "video16f:input@sha256:6ebcedc9005f0483c6378881ca29beb2cd209ba7a75c307072e287b5d4b81d54",
+      "status": "success",
+      "latency_seconds": 1.8229685998521745,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1544,
+          "total_tokens": 1637,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0092_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0092_pre_02",
+      "input_id": "video16f:input@sha256:80fe0ea39f4809aa3cd3a8107970865b782f217914db1008dc296dcedab6591d",
+      "status": "success",
+      "latency_seconds": 1.817052838858217,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1184,
+          "total_tokens": 1281,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0096_coverage_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0096_coverage_01",
+      "input_id": "video16f:input@sha256:e3b1b439b645277969b2017b64fa9a51daddc4d52c019bb6c04d8c509114bfdd",
+      "status": "success",
+      "latency_seconds": 1.822596485260874,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1184,
+          "total_tokens": 1281,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0096_coverage_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0096_coverage_07",
+      "input_id": "video16f:input@sha256:450102d3fab314ba8cb31d65b844fe7dc0d4135401975d648b14a6fdc7856aa9",
+      "status": "success",
+      "latency_seconds": 1.8229041057638824,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1184,
+          "total_tokens": 1281,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0097_fracture_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0097_fracture_06",
+      "input_id": "video16f:input@sha256:a2112a7e835420c982c9f548df45d623de42e6b68bae8fcaa463b8a1cc5291b4",
+      "status": "success",
+      "latency_seconds": 2.3986734631471336,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 4136,
+          "total_tokens": 4229,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0097_pre_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0097_pre_10",
+      "input_id": "video16f:input@sha256:c1c6bf62405ef5d6665cd3a6f4246a9bdb28aeccab49d0520a056084f76bb8df",
+      "status": "success",
+      "latency_seconds": 2.383839371148497,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 4136,
+          "total_tokens": 4229,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0098_fracture_10",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0098_fracture_10",
+      "input_id": "video16f:input@sha256:6d98a8afd7b19e406ed20e06daf3bdc25f4d9febf161c91393e364427f5c78f4",
+      "status": "success",
+      "latency_seconds": 1.681849277112633,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 776,
+          "total_tokens": 869,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0098_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0098_pre_09",
+      "input_id": "video16f:input@sha256:4d8ff9ee0f121129338a1572606a472c97c9adbe3ec0b7773cd3115a817272c1",
+      "status": "success",
+      "latency_seconds": 1.7508034510537982,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 776,
+          "total_tokens": 873,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0098_pre_14",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0098_pre_14",
+      "input_id": "video16f:input@sha256:89cf63e3ab32c605f957f2e8af016adcc1d5e0b57685328b20bead66a1b05be5",
+      "status": "success",
+      "latency_seconds": 1.6821975959464908,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 776,
+          "total_tokens": 869,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0099_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0099_fracture_01",
+      "input_id": "video16f:input@sha256:f321330dd8816b5324abd6e97343662ea343fadef0011e675b80ed21ec020fca",
+      "status": "success",
+      "latency_seconds": 2.0072227930650115,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2448,
+          "total_tokens": 2541,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0099_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0099_fracture_02",
+      "input_id": "video16f:input@sha256:d5702429be1f123d0ae9d8b046f9549fe60be358752a6ab9b78553ae4bdc9151",
+      "status": "success",
+      "latency_seconds": 2.0023059411905706,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2448,
+          "total_tokens": 2541,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0099_post_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0099_post_02",
+      "input_id": "video16f:input@sha256:2bd84ebffd94c8acefe70cffabfd041499759dc67b75311c271c386e5b4c9215",
+      "status": "success",
+      "latency_seconds": 2.00388058507815,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2448,
+          "total_tokens": 2541,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0099_pre_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0099_pre_08",
+      "input_id": "video16f:input@sha256:e8f5a218bb7cfc46b9e453b0aaf8fd5bade5974dd7b9a28570e8674bba032f7d",
+      "status": "success",
+      "latency_seconds": 2.0041541885584593,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2448,
+          "total_tokens": 2541,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0100_fracture_08",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0100_fracture_08",
+      "input_id": "video16f:input@sha256:b8ef93026df221bd39cb55770726e8b4a546c55519fcde64443a8333166f1716",
+      "status": "success",
+      "latency_seconds": 2.280280733946711,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3808,
+          "total_tokens": 3901,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0100_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0100_post_01",
+      "input_id": "video16f:input@sha256:673f6993deaaa6b000df4e44e4c32d33a9493289b2fdee5b063c7883a915aee8",
+      "status": "success",
+      "latency_seconds": 2.27443702891469,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3808,
+          "total_tokens": 3901,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0101_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0101_fracture_01",
+      "input_id": "video16f:input@sha256:23859cf0b291868d96b7f765fe464f8c318ac0dddb1937e1aa92969bc0d9ccd0",
+      "status": "success",
+      "latency_seconds": 2.1886696564033628,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3368,
+          "total_tokens": 3461,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0101_pre_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0101_pre_02",
+      "input_id": "video16f:input@sha256:3df219ed9acccd3f5605deb2aaddd4a4bd0c863d48ac2b8040375c0626d862ce",
+      "status": "success",
+      "latency_seconds": 2.1856052433140576,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3368,
+          "total_tokens": 3461,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0102_fracture_06",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0102_fracture_06",
+      "input_id": "video16f:input@sha256:0133cd6d0054562a44bbdf20b1b0832279c267deac5c15d32b3aad0c497e403d",
+      "status": "success",
+      "latency_seconds": 1.7799281300976872,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0102_post_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0102_post_02",
+      "input_id": "video16f:input@sha256:e06e9d22787496ccdb8b197079e1cdec0367ac720c5b1a37ec8ab6e23a3e02a7",
+      "status": "success",
+      "latency_seconds": 1.7779976422898471,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0102_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0102_pre_09",
+      "input_id": "video16f:input@sha256:41ee9dc57e8fd09088fb6025ca441a4a8c9a9b3ebaf3c8fa2247a9d8be5b20f5",
+      "status": "success",
+      "latency_seconds": 1.778327242936939,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0103_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0103_post_01",
+      "input_id": "video16f:input@sha256:de2ff332fa542b3f865aab502384c9f806d4576dfc0b7123a9c0423a012c149a",
+      "status": "success",
+      "latency_seconds": 1.7993928557261825,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0104_fracture_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0104_fracture_02",
+      "input_id": "video16f:input@sha256:0ee6056826583e92d0854ebb4950e8bbb5b0af6ebd030a1666f67e903df95546",
+      "status": "success",
+      "latency_seconds": 1.7773693413473666,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0104_pre_03",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0104_pre_03",
+      "input_id": "video16f:input@sha256:671d29c2eef5feddb3419250b50bda19326d61909a694e1cdeb70700e9081b8a",
+      "status": "success",
+      "latency_seconds": 1.777292714919895,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0105_post_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0105_post_02",
+      "input_id": "video16f:input@sha256:78e486a0ebc9a5555a5d83d642985c398c9ae02251c82951b2bb547e6743476d",
+      "status": "success",
+      "latency_seconds": 1.7790877469815314,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0105_pre_07",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0105_pre_07",
+      "input_id": "video16f:input@sha256:a90567962097a675c6a2511fd79cf3528663ebd3a8276ac201739c601d862716",
+      "status": "success",
+      "latency_seconds": 1.7781403036788106,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0106_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0106_fracture_01",
+      "input_id": "video16f:input@sha256:ee36f4e43a2a8bc95510ec6c44791d82bf3aa2c8d1c19362df070f8805739536",
+      "status": "success",
+      "latency_seconds": 1.7983526289463043,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0106_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0106_post_01",
+      "input_id": "video16f:input@sha256:3e85d9e3a3a0230c2841adbed5c75f41d346ff19915f1505cb408e74cba53a3e",
+      "status": "success",
+      "latency_seconds": 1.7974632591940463,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0106_post_02",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0106_post_02",
+      "input_id": "video16f:input@sha256:a7d565f1f0a8f910d2eca87d619c28d9e16091e2858e540c0278282bf01725b3",
+      "status": "success",
+      "latency_seconds": 1.7975361431017518,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0106_pre_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0106_pre_01",
+      "input_id": "video16f:input@sha256:c14158828ef2e9a5c75035667692ea96eff764a0636085e1482a9deb17f60e61",
+      "status": "success",
+      "latency_seconds": 1.797749768011272,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0106_pre_05",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0106_pre_05",
+      "input_id": "video16f:input@sha256:8ea7b6848ae14c1ecc1e6fe3f3f046e058916cbab70ea30a5d65cc51e953c196",
+      "status": "success",
+      "latency_seconds": 1.7984302658587694,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0107_coverage_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0107_coverage_04",
+      "input_id": "video16f:input@sha256:1103833ee2de0e16629723172cdad9109291d052789378cb8db1de7d33cc5886",
+      "status": "success",
+      "latency_seconds": 1.7992038428783417,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0108_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0108_post_01",
+      "input_id": "video16f:input@sha256:70801e4039f5bc429a2bc06f283886c54d317f0576fa4bd47483fa09b186bd29",
+      "status": "success",
+      "latency_seconds": 1.7979462458752096,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0108_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0108_pre_09",
+      "input_id": "video16f:input@sha256:8ea4df07ad5fac1801a4e7e9c4861b302e1dbaa857ca7b6b54be813dca28bf70",
+      "status": "success",
+      "latency_seconds": 1.798128506168723,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1161,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0109_post_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0109_post_01",
+      "input_id": "video16f:input@sha256:e832dcf0f4c7d1f0538e29d240d1065b094afc407d618b9cbc33702cdab57cac",
+      "status": "success",
+      "latency_seconds": 1.7789228269830346,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0109_pre_09",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0109_pre_09",
+      "input_id": "video16f:input@sha256:f5d9f05231c41a03a1026c422bd250783fde8284ca774b14e24da85b42387bf7",
+      "status": "success",
+      "latency_seconds": 1.7796809352003038,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 960,
+          "total_tokens": 1057,
+          "completion_tokens": 97
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0110_fracture_01",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0110_fracture_01",
+      "input_id": "video16f:input@sha256:e1e004c21e01b2de26588246d3bcf7e427f13a23f2d96eabb6474302793d8af7",
+      "status": "success",
+      "latency_seconds": 1.729914725292474,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "candidate_id": "video_0110_fracture_04",
+      "request_id": "20261127-qwen3-vl-8b-vllm-video16f-dev-v1/video_0110_fracture_04",
+      "input_id": "video16f:input@sha256:467b1527d07c7d2d2a3d50d4e0a24a08173ce538fcae9023b00d6d4e11b51e42",
+      "status": "success",
+      "latency_seconds": 1.7294741799123585,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1064,
+          "total_tokens": 1157,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      }
+    }
+  ]
+}
