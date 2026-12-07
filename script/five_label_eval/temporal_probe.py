@@ -2460,6 +2460,7 @@ def render_comparison_markdown(comparison: dict[str, Any]) -> str:
         f"- 契约版本：`{comparison['schema']}`",
         f"- 基线（`original`）：`run_id={base.get('run_id')}`，`model_id={base.get('model_id')}`，`prompt_id={base.get('prompt_id')}`，`max_pixels={base.get('max_pixels')}`（`scope={base.get('max_pixels_scope')}`）",
         "- **硬约束（`docs/eval/eval-subset.md` §3）**：三档画幅（`w_le_200`、`w_200_400`、`w_gt_400`）与 `real`/`virtual` 严格分档独立报告，**严禁跨档合并标签准确率、无法判断率或翻转率**；来源数 `< 3` 时仅报个案与计数、不报比例。",
+        f"- **失效条件**：当评测子集成员、`script/five_label_eval/score.py`、`script/five_label_eval/temporal_probe.py` 对比契约（当前 `{comparison['schema']}`）、三画幅档判据（`width_rule_le200_lt400`：`width <= 200` / `200 < width < 400` / `width >= 400`）或基线/扰动评分产物（`results.json` / `comparison.json`）变更时，本报告结论须重新核对并重新生成。",
         "",
     ]
     for comp in comparison["comparisons"]:

@@ -3,6 +3,7 @@
 - 契约版本：`five-label-temporal-probe-compare/1`
 - 基线（`original`）：`run_id=20261207-qwen3-vl-8b-vllm-tp-original-dev-v1`，`model_id=Qwen3-VL-8B-Instruct`，`prompt_id=prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`，`max_pixels=16777216`（`scope=http_mm_processor_kwargs`）
 - **硬约束（`docs/eval/eval-subset.md` §3）**：三档画幅（`w_le_200`、`w_200_400`、`w_gt_400`）与 `real`/`virtual` 严格分档独立报告，**严禁跨档合并标签准确率、无法判断率或翻转率**；来源数 `< 3` 时仅报个案与计数、不报比例。
+- **失效条件**：当评测子集成员、`script/five_label_eval/score.py`、`script/five_label_eval/temporal_probe.py` 对比契约（当前 `five-label-temporal-probe-compare/1`）、三画幅档判据（`width_rule_le200_lt400`：`width <= 200` / `200 < width < 400` / `width >= 400`）或基线/扰动评分产物（`results.json` / `comparison.json`）变更时，本报告结论须重新核对并重新生成。
 
 ## 扰动模式：`reverse`, num_frames=8
 
