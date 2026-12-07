@@ -30,6 +30,7 @@
         "num_frames": 8,
         "payload_format": "openai_text_only",
         "max_pixels": null,
+        "effective_video_processor": null,
         "decode_config": {
           "temperature": 0.0,
           "max_tokens": 512,
@@ -66,7 +67,8 @@
           "results_json": "docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/results.json",
           "results_sha256": "fc32adb3a08ec8f0a8e6f358d6ad7ed02daaba817e8035eb6359bc7f5ec455c9",
           "run_meta_json": "docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/run_meta.json",
-          "predictions_meta_json": "docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/predictions.jsonl.meta.json"
+          "predictions_meta_json": "docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/predictions.jsonl.meta.json",
+          "snapshot_identity_json": "docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/snapshot_identity.json"
         }
       },
       "basis": "full_clip",
@@ -2822,6 +2824,7 @@
         "num_frames": 8,
         "payload_format": null,
         "max_pixels": null,
+        "effective_video_processor": null,
         "decode_config": {
           "temperature": 0.0,
           "max_tokens": 512,
@@ -2839,7 +2842,8 @@
           "results_json": "docs/eval/runs/20261125-minicpm-v45-vllm-dev-v1/results.json",
           "results_sha256": "b895d2de0aca752c8ee954ed291dc63ec47e5c34224f25d094ad4d993c03a49b",
           "run_meta_json": null,
-          "predictions_meta_json": "docs/eval/runs/20261125-minicpm-v45-vllm-dev-v1/predictions.jsonl.meta.json"
+          "predictions_meta_json": "docs/eval/runs/20261125-minicpm-v45-vllm-dev-v1/predictions.jsonl.meta.json",
+          "snapshot_identity_json": "docs/eval/runs/20261125-minicpm-v45-vllm-dev-v1/snapshot_identity.json"
         }
       },
       "basis": "full_clip",

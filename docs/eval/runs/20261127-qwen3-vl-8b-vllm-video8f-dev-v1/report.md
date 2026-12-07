@@ -6,8 +6,8 @@
 
 ## 20261127-qwen3-vl-8b-vllm-video8f-dev-v1（`Qwen3-VL-8B-Instruct`）
 
-- **运行身份**：`run_id=20261127-qwen3-vl-8b-vllm-video8f-dev-v1` · `model_id=Qwen3-VL-8B-Instruct` · `subset=eval-dev-v1` · `backend=http` · `modality=video_frame_list` · `input_modality=未记录` · `num_frames=8` · `payload_format=未记录` · `max_pixels=null/未记录`
-- **评分产物**：`docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/results.json`
+- **运行身份**：`run_id=20261127-qwen3-vl-8b-vllm-video8f-dev-v1` · `model_id=Qwen3-VL-8B-Instruct` · `subset=eval-dev-v1` · `backend=http` · `modality=video_frame_list` · `input_modality=未记录` · `num_frames=8` · `payload_format=未记录` · `video_total_pixels=[4096,25165824]` · `cap_pixels_per_frame=false`
+- **评分产物**：`docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/results.json` · **快照身份**：`docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/snapshot_identity.json`
 
 ### 分档总览（含来源数与请求状态三分列）（`real / full_clip`）
 

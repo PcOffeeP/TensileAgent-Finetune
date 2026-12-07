@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -780,6 +781,11 @@ def test_newly_archived_runs_omit_cross_band_groups_and_reproduce_paired_reports
         assert "five-label-score/3" not in report_md, f"{run_name}/report.md must not publish raw pooled score.py report"
         assert "/210" not in report_md, f"{run_name}/report.md must not contain pooled /210 ratios"
         assert "w_le_200" in report_md and "w_200_400" in report_md and "w_gt_400" in report_md
+        assert f"{run_name}/snapshot_identity.json" in report_md
+        if "video" in run_name:
+            assert "video_total_pixels=[4096,25165824]" in report_md
+            assert "cap_pixels_per_frame=false" in report_md
+            assert "max_pixels=null/未记录" not in report_md
 
         # Single-run recomputation yields exact 112 / 42 / 56 band counts.
         single = width_band_report.build_width_band_report(
@@ -902,3 +908,43 @@ def test_newly_archived_snapshot_identities_match_run_id_and_effective_processor
     assert runb_snap["modality"] == runb_meta["modality"] == "text_only"
     assert runb_snap["no_image"] is True
     assert runb_snap["resolved_visual_processor"]["visual_inputs_sent"] is False
+
+
+def test_eval_runs_readme_omits_cross_band_label_ratios_while_keeping_format_validity():
+    """Guard eval-subset.md §3: overview table & prose must not publish cross-band pooled label ratios."""
+    readme_text = (RUNS_DIR / "README.md").read_text(encoding="utf-8")
+    lines = readme_text.splitlines()
+
+    # 1. Inspect §2 overview table rows: col[2] is 状态, col[3] is 格式严格合法 (allowed overall).
+    sec2_start = next(i for i, ln in enumerate(lines) if ln.startswith("## 2. "))
+    sec3_start = next(i for i, ln in enumerate(lines) if ln.startswith("## 3. "))
+    table_rows = [
+        ln for ln in lines[sec2_start:sec3_start]
+        if ln.startswith("| **`")
+    ]
+    assert len(table_rows) == 15
+
+    band_scope_re = re.compile(r"(w_le_200|w_200_400|w_gt_400|三画幅档|三档)")
+    pooled_ratio_re = re.compile(r"(\d+/210\b|\b\d+(?:\.\d+)?%)")
+    format_valid_re = re.compile(r"^[\d,]+/[\d,]+\s+\(\d+\.\d+%\)$")
+
+    for row in table_rows:
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        status_cell = cells[2]
+        fmt_cell = cells[3]
+        # Allowed overall format validity column must remain populated.
+        assert format_valid_re.match(fmt_cell), f"unexpected 格式严格合法 cell: {fmt_cell!r}"
+        # Status column must never emit cross-band pooled ratios (ratios allowed only when explicitly band-scoped).
+        if pooled_ratio_re.search(status_cell):
+            assert band_scope_re.search(status_cell), (
+                f"overview status cell publishes cross-band pooled ratio without width-band scope: {status_cell!r}"
+            )
+
+    # 2. Inspect §3.2 prose (before §3.3): no cross-band pooled 无法判断/unc ratios.
+    sec32_start = next(i for i, ln in enumerate(lines) if ln.startswith("### 3.2 "))
+    sec33_start = next(i for i, ln in enumerate(lines) if ln.startswith("### 3.3 "))
+    pooled_unc_re = re.compile(
+        r"(100(?:\.0+)?%\s*(?:诚实输出\s*)?`?无法判断`?|全字段\s*`?unc=0(?:\.0+)?%`?|全档\s*100%\s*`?unc`?|全部\s*210\s*条[^。\n]*100%)"
+    )
+    for ln in lines[sec32_start:sec33_start]:
+        assert not pooled_unc_re.search(ln), f"§3.2 prose publishes cross-band pooled label ratio: {ln!r}"

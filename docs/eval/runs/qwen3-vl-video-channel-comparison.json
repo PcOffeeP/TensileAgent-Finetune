@@ -30,6 +30,7 @@
         "num_frames": 8,
         "payload_format": null,
         "max_pixels": null,
+        "effective_video_processor": null,
         "decode_config": {
           "temperature": 0.0,
           "max_tokens": 512,
@@ -64,7 +65,8 @@
           "results_json": "docs/eval/runs/20261126-qwen3-vl-8b-vllm-dev-v1/results.json",
           "results_sha256": "95917af6c4e385b35cde3681631859c5b04c5ad53e6b9e9ccf62f12fb5670c63",
           "run_meta_json": "docs/eval/runs/20261126-qwen3-vl-8b-vllm-dev-v1/run_meta.json",
-          "predictions_meta_json": "docs/eval/runs/20261126-qwen3-vl-8b-vllm-dev-v1/predictions.jsonl.meta.json"
+          "predictions_meta_json": "docs/eval/runs/20261126-qwen3-vl-8b-vllm-dev-v1/predictions.jsonl.meta.json",
+          "snapshot_identity_json": "docs/eval/runs/20261126-qwen3-vl-8b-vllm-dev-v1/snapshot_identity.json"
         }
       },
       "basis": "full_clip",
@@ -2820,6 +2822,20 @@
         "num_frames": 8,
         "payload_format": null,
         "max_pixels": null,
+        "effective_video_processor": {
+          "processor_class": "Qwen3VLVideoProcessor",
+          "size_shortest_edge_total_pixels": 4096,
+          "size_longest_edge_total_pixels": 25165824,
+          "patch_size": 16,
+          "merge_size": 2,
+          "temporal_patch_size": 2,
+          "do_sample_frames": false,
+          "cap_pixels_per_frame": false,
+          "fps": 2.0,
+          "num_frames": 8,
+          "llamafactory_aligned_video_max_pixels_per_frame": 1200000,
+          "llamafactory_aligned_video_min_pixels_per_frame": 256
+        },
         "decode_config": {
           "temperature": 0.0,
           "max_tokens": 512,
@@ -2858,7 +2874,8 @@
           "results_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/results.json",
           "results_sha256": "d2615e307384d25a1a3a24e8877373007f8e4480c37421aa7344a237e8eab307",
           "run_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/run_meta.json",
-          "predictions_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/predictions.jsonl.meta.json"
+          "predictions_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/predictions.jsonl.meta.json",
+          "snapshot_identity_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/snapshot_identity.json"
         }
       },
       "basis": "full_clip",
@@ -5614,6 +5631,20 @@
         "num_frames": 16,
         "payload_format": null,
         "max_pixels": null,
+        "effective_video_processor": {
+          "processor_class": "Qwen3VLVideoProcessor",
+          "size_shortest_edge_total_pixels": 4096,
+          "size_longest_edge_total_pixels": 25165824,
+          "patch_size": 16,
+          "merge_size": 2,
+          "temporal_patch_size": 2,
+          "do_sample_frames": false,
+          "cap_pixels_per_frame": false,
+          "fps": 2.0,
+          "num_frames": 16,
+          "llamafactory_aligned_video_max_pixels_per_frame": 1200000,
+          "llamafactory_aligned_video_min_pixels_per_frame": 256
+        },
         "decode_config": {
           "temperature": 0.0,
           "max_tokens": 512,
@@ -5652,7 +5683,8 @@
           "results_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/results.json",
           "results_sha256": "240ba77a041ac8bcb89b0223816b2da66bc6194e1344531ad33b7d70cc048dc0",
           "run_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/run_meta.json",
-          "predictions_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/predictions.jsonl.meta.json"
+          "predictions_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/predictions.jsonl.meta.json",
+          "snapshot_identity_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/snapshot_identity.json"
         }
       },
       "basis": "full_clip",

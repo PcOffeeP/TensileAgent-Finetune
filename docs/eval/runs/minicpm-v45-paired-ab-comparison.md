@@ -7,7 +7,7 @@
 ## minicpm_vllm_runB（`MiniCPM-V-4.5` / `20261207-minicpm-v45-vllm-runb-noimage-dev-v1`）
 
 - **运行身份**：`run_id=20261207-minicpm-v45-vllm-runb-noimage-dev-v1` · `model_id=MiniCPM-V-4.5` · `subset=eval-dev-v1` · `backend=http` · `modality=text_only` · `input_modality=images` · `num_frames=8` · `payload_format=openai_text_only` · `max_pixels=null/未记录`
-- **评分产物**：`docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/results.json`
+- **评分产物**：`docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/results.json` · **快照身份**：`docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/snapshot_identity.json`
 
 ### 分档总览（含来源数与请求状态三分列）（`real / full_clip`）
 
@@ -38,7 +38,7 @@
 ## minicpm_vllm_runA（`MiniCPM-V-4.5` / `20261125-minicpm-v45-vllm-dev-v1`）
 
 - **运行身份**：`run_id=20261125-minicpm-v45-vllm-dev-v1` · `model_id=MiniCPM-V-4.5` · `subset=eval-dev-v1` · `backend=http` · `modality=未记录` · `input_modality=未记录` · `num_frames=8` · `payload_format=未记录` · `max_pixels=null/未记录`
-- **评分产物**：`docs/eval/runs/20261125-minicpm-v45-vllm-dev-v1/results.json`
+- **评分产物**：`docs/eval/runs/20261125-minicpm-v45-vllm-dev-v1/results.json` · **快照身份**：`docs/eval/runs/20261125-minicpm-v45-vllm-dev-v1/snapshot_identity.json`
 
 ### 分档总览（含来源数与请求状态三分列）（`real / full_clip`）
 
