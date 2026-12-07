@@ -10,7 +10,7 @@
     ],
     "small_sample_min_sources": 3,
     "basis": "full_clip",
-    "subvideo_manifest": "/Users/pcoffeep/AgentPlayground/active-projects/TensileAgent-Finetune-eval-video-probe-minicpm/data/sub_video/manifest.json",
+    "subvideo_manifest": "data/sub_video/manifest.json",
     "subvideo_manifest_sha256": "c70686630c8fa0277305cc25a09821bc04ab853f6ce8a6ac3ca795998c08ac0f"
   },
   "runs": [
@@ -2856,7 +2856,7 @@
         },
         "artifacts": {
           "results_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/results.json",
-          "results_sha256": "b3153036fefa4833890eb3c282f8e1fb4b71a0dfe966a1ca7dde9d66631d9946",
+          "results_sha256": "d2615e307384d25a1a3a24e8877373007f8e4480c37421aa7344a237e8eab307",
           "run_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/run_meta.json",
           "predictions_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video8f-dev-v1/predictions.jsonl.meta.json"
         }
@@ -5650,7 +5650,7 @@
         },
         "artifacts": {
           "results_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/results.json",
-          "results_sha256": "84ef13eb7f5c114d952e2fbfdd10a5a51b65246cbd4e7d97ad3c9742208b6bc6",
+          "results_sha256": "240ba77a041ac8bcb89b0223816b2da66bc6194e1344531ad33b7d70cc048dc0",
           "run_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/run_meta.json",
           "predictions_meta_json": "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/predictions.jsonl.meta.json"
         }

@@ -1,10 +1,18 @@
 {
-  "run_id": "20261126-qwen3-vl-8b-vllm-dev-v1",
+  "run_id": "20261207-qwen3-vl-8b-vllm-temporal-probe-dev-v1",
   "model_id": "Qwen3-VL-8B-Instruct",
   "model_path": "/data/models/Qwen3-VL-8B-Instruct",
+  "weight_snapshot_source_run_id": "20261126-qwen3-vl-8b-vllm-dev-v1",
   "verified_at": "2026-11-26T01:24:05+08:00",
   "verified_host": "dell-Precision-3660 (100.70.83.68)",
   "snapshot_mtime_utc8": "2026-11-25 22:08",
+  "probe_mode_run_ids": {
+    "original": "20261207-qwen3-vl-8b-vllm-tp-original-dev-v1",
+    "reverse": "20261207-qwen3-vl-8b-vllm-tp-reverse-dev-v1",
+    "shuffle": "20261207-qwen3-vl-8b-vllm-tp-shuffle-dev-v1",
+    "repeat_first": "20261207-qwen3-vl-8b-vllm-tp-repeat_first-dev-v1",
+    "single_mid": "20261207-qwen3-vl-8b-vllm-tp-single_mid-dev-v1"
+  },
   "file_sha256": {
     "config.json": "5cd452860dc1e9c29dd71cc3cef7f39b338b7a40793f7a260655c2d3568f3661",
     "preprocessor_config.json": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
@@ -19,6 +27,7 @@
   ],
   "resolved_visual_processor": {
     "processor_class": "Qwen3VLProcessor",
+    "active_channel": "image",
     "image_processor_type": "Qwen2VLImageProcessorFast",
     "shortest_edge_min_pixels": 65536,
     "longest_edge_max_pixels": 16777216,
@@ -26,6 +35,10 @@
     "merge_size": 2,
     "temporal_patch_size": 2,
     "grid_stride_pixels": 32,
-    "mm_processor_kwargs_override": null
+    "mm_processor_kwargs_override": {
+      "max_pixels": 16777216
+    },
+    "max_pixels_scope": "http_mm_processor_kwargs_max_pixels",
+    "vllm_trust_request_mm_kwargs": true
   }
 }

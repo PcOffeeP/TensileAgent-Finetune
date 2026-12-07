@@ -1,6 +1,6 @@
 # 三画幅档完整必报项分档报告（`eval-dev-v1`）
 
-> 本报告按 [`docs/eval/eval-subset.md`](../eval-subset.md) §1、§3、§4 契约要求，基于各 Run 原样归档的 `results.json` 与 `data/sub_video/manifest.json`，使用 `script.five_label_eval.score.aggregate` 按三画幅档（`w_le_200` / `w_200_400` / `w_gt_400`）逐 Run 独立汇总，覆盖每档来源数、片段数、请求失败／超时／未处理三分列计数以及全部 11 个叶字段的准确率与 `无法判断` 比例。`eval-dev-v1` 全部 210 条均为 `source_type = real`（虚拟数据 0 条）。
+> 本报告按 [`docs/eval/eval-subset.md`](../eval-subset.md) §1、§3、§4 契约要求，基于各 Run 归档的逐样本 `results.json`（早期历史 Run 保留原件，2026-11-27 / 2026-12-07 新增 Run 经 `strip_cross_band_groups` 剔除跨档 `groups`）与 `data/sub_video/manifest.json`，使用 `script.five_label_eval.score.aggregate` 按三画幅档（`w_le_200` / `w_200_400` / `w_gt_400`）逐 Run 独立汇总，覆盖每档来源数、片段数、请求失败／超时／未处理三分列计数以及全部 11 个叶字段的准确率与 `无法判断` 比例。`eval-dev-v1` 全部 210 条均为 `source_type = real`（虚拟数据 0 条）。
 
 **失效条件：** 当 `eval-dev-v1` 成员、`script/five_label_eval/score.py`（当前 `five-label-score/3`）、三画幅档判据（`width <= 200` / `200 < width < 400` / `width >= 400`）或对应 Run 归档文件变更时，须重新生成本报告。
 

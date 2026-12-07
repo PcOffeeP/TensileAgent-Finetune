@@ -10,7 +10,7 @@
     ],
     "small_sample_min_sources": 3,
     "basis": "full_clip",
-    "subvideo_manifest": "/Users/pcoffeep/AgentPlayground/active-projects/TensileAgent-Finetune-eval-video-probe-minicpm/data/sub_video/manifest.json",
+    "subvideo_manifest": "data/sub_video/manifest.json",
     "subvideo_manifest_sha256": "c70686630c8fa0277305cc25a09821bc04ab853f6ce8a6ac3ca795998c08ac0f"
   },
   "runs": [
@@ -64,7 +64,7 @@
         },
         "artifacts": {
           "results_json": "docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/results.json",
-          "results_sha256": "650afd9847bb5397033d91886320b2ef61ed7341805a66b31e2846f910153dd9",
+          "results_sha256": "fc32adb3a08ec8f0a8e6f358d6ad7ed02daaba817e8035eb6359bc7f5ec455c9",
           "run_meta_json": "docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/run_meta.json",
           "predictions_meta_json": "docs/eval/runs/20261207-minicpm-v45-vllm-runb-noimage-dev-v1/predictions.jsonl.meta.json"
         }

@@ -760,3 +760,145 @@ def test_truth_mismatch_sets_paired_exact_false_and_renders_markdown_note(tmp_pa
     ok_md = width_band_report.render_markdown(ok)
     assert "| `w_gt_400` | 宽 ≥ 400 | 是 | 3 |" in ok_md
     assert "人审真值快照不一致" not in ok_md
+
+
+def test_newly_archived_runs_omit_cross_band_groups_and_reproduce_paired_reports():
+    """Guard eval-subset.md §3: new archived runs omit pooled cross-band groups & reports, yet reproduce paired deltas."""
+    new_run_names = (
+        "20261127-qwen3-vl-8b-vllm-video8f-dev-v1",
+        "20261127-qwen3-vl-8b-vllm-video16f-dev-v1",
+        "20261207-minicpm-v45-vllm-runb-noimage-dev-v1",
+    )
+    for run_name in new_run_names:
+        rdir = RUNS_DIR / run_name
+        results = json.loads((rdir / "results.json").read_text(encoding="utf-8"))
+        assert "groups" not in results, f"{run_name}/results.json must omit cross-band pooled groups"
+        assert "groups_omitted_policy" in results
+        assert len(results["samples"]) == 210
+
+        report_md = (rdir / "report.md").read_text(encoding="utf-8")
+        assert "five-label-score/3" not in report_md, f"{run_name}/report.md must not publish raw pooled score.py report"
+        assert "/210" not in report_md, f"{run_name}/report.md must not contain pooled /210 ratios"
+        assert "w_le_200" in report_md and "w_200_400" in report_md and "w_gt_400" in report_md
+
+        # Single-run recomputation yields exact 112 / 42 / 56 band counts.
+        single = width_band_report.build_width_band_report(
+            [f"{run_name}={rdir}"],
+            subvideo_manifest_path=SUBVIDEO_MANIFEST,
+        )
+        bands = single["runs"][0]["source_types"]["real"]["bands"]
+        assert (bands["w_le_200"]["clips"], bands["w_200_400"]["clips"], bands["w_gt_400"]["clips"]) == (112, 42, 56)
+
+    # Paired Qwen video-channel report matches archived JSON verbatim (incl. results_sha256 & all deltas).
+    qwen_recomputed = width_band_report.build_width_band_report(
+        [
+            f"images_8f={RUNS_DIR / '20261126-qwen3-vl-8b-vllm-dev-v1'}",
+            f"video_8f={RUNS_DIR / '20261127-qwen3-vl-8b-vllm-video8f-dev-v1'}",
+            f"video_16f={RUNS_DIR / '20261127-qwen3-vl-8b-vllm-video16f-dev-v1'}",
+        ],
+        subvideo_manifest_path=SUBVIDEO_MANIFEST,
+        compare_pairs=["images_8f:video_8f", "images_8f:video_16f", "video_8f:video_16f"],
+        require_paired=True,
+    )
+    qwen_archived = json.loads((RUNS_DIR / "qwen3-vl-video-channel-comparison.json").read_text(encoding="utf-8"))
+    assert qwen_recomputed["comparisons"] == qwen_archived["comparisons"]
+    for rec_run, arc_run in zip(qwen_recomputed["runs"], qwen_archived["runs"]):
+        assert rec_run["provenance"]["artifacts"]["results_sha256"] == arc_run["provenance"]["artifacts"]["results_sha256"]
+
+    # Paired MiniCPM Run A/B report matches archived JSON verbatim.
+    minicpm_recomputed = width_band_report.build_width_band_report(
+        [
+            f"minicpm_vllm_runB={RUNS_DIR / '20261207-minicpm-v45-vllm-runb-noimage-dev-v1'}",
+            f"minicpm_vllm_runA={RUNS_DIR / '20261125-minicpm-v45-vllm-dev-v1'}",
+        ],
+        subvideo_manifest_path=SUBVIDEO_MANIFEST,
+        compare_pairs=["minicpm_vllm_runB:minicpm_vllm_runA"],
+        require_paired=True,
+    )
+    minicpm_archived = json.loads((RUNS_DIR / "minicpm-v45-paired-ab-comparison.json").read_text(encoding="utf-8"))
+    assert minicpm_recomputed["comparisons"] == minicpm_archived["comparisons"]
+    for rec_run, arc_run in zip(minicpm_recomputed["runs"], minicpm_archived["runs"]):
+        assert rec_run["provenance"]["artifacts"]["results_sha256"] == arc_run["provenance"]["artifacts"]["results_sha256"]
+
+
+def test_newly_archived_snapshot_identities_match_run_id_and_effective_processor():
+    """Guard snapshot_identity.json consistency with run_meta.json / predictions.jsonl.meta.json on newly added archives."""
+    qwen_base_snap = json.loads((QWEN_RUN_A / "snapshot_identity.json").read_text(encoding="utf-8"))
+
+    # 1. Qwen native <video> 8f & 16f
+    for run_name, expected_frames in (
+        ("20261127-qwen3-vl-8b-vllm-video8f-dev-v1", 8),
+        ("20261127-qwen3-vl-8b-vllm-video16f-dev-v1", 16),
+    ):
+        rdir = RUNS_DIR / run_name
+        snap = json.loads((rdir / "snapshot_identity.json").read_text(encoding="utf-8"))
+        run_meta = json.loads((rdir / "run_meta.json").read_text(encoding="utf-8"))
+        pred_meta = json.loads((rdir / "predictions.jsonl.meta.json").read_text(encoding="utf-8"))
+
+        assert snap["run_id"] == run_name == run_meta["run_id"] == pred_meta["run_id"]
+        assert snap["weight_snapshot_source_run_id"] == QWEN_RUN_A.name
+        assert snap["file_sha256"] == qwen_base_snap["file_sha256"]
+        assert snap["weight_shards"] == qwen_base_snap["weight_shards"]
+
+        rvp = snap["resolved_visual_processor"]
+        evp = run_meta["effective_video_processor"]
+        assert rvp["active_channel"] == "video"
+        assert rvp["video_processor_type"] == evp["processor_class"] == "Qwen3VLVideoProcessor"
+        assert "image_processor_type" not in rvp
+        for key in (
+            "size_shortest_edge_total_pixels",
+            "size_longest_edge_total_pixels",
+            "patch_size",
+            "merge_size",
+            "temporal_patch_size",
+            "do_sample_frames",
+            "cap_pixels_per_frame",
+            "fps",
+            "num_frames",
+        ):
+            assert rvp[key] == evp[key], f"{run_name}: snapshot vs run_meta mismatch on {key}"
+        assert rvp["num_frames"] == expected_frames
+
+    # 2. Qwen 5-mode temporal probe
+    tp_dir = RUNS_DIR / "20261207-qwen3-vl-8b-vllm-temporal-probe-dev-v1"
+    tp_snap = json.loads((tp_dir / "snapshot_identity.json").read_text(encoding="utf-8"))
+    tp_meta = json.loads((tp_dir / "run_meta.json").read_text(encoding="utf-8"))
+    assert tp_snap["run_id"] == tp_dir.name == tp_meta["run_id"]
+    assert tp_snap["weight_snapshot_source_run_id"] == QWEN_RUN_A.name
+    assert tp_snap["file_sha256"] == qwen_base_snap["file_sha256"]
+    assert tp_snap["weight_shards"] == qwen_base_snap["weight_shards"]
+    assert tp_snap["resolved_visual_processor"]["active_channel"] == "image"
+    assert tp_snap["resolved_visual_processor"]["mm_processor_kwargs_override"] == {"max_pixels": tp_meta["max_pixels"]}
+    assert tp_snap["resolved_visual_processor"]["vllm_trust_request_mm_kwargs"] is True
+    for mode in tp_meta["probe_modes"]:
+        mode_meta = json.loads((tp_dir / mode / "predictions.jsonl.meta.json").read_text(encoding="utf-8"))
+        assert tp_snap["probe_mode_run_ids"][mode] == mode_meta["run_id"]
+
+    # 3. MiniCPM-V-4.5 (tf, vllm, and 20261207 paired Run B)
+    minicpm_snaps = {}
+    for run_name in (
+        "20261125-minicpm-v45-tf-dev-v1",
+        "20261125-minicpm-v45-vllm-dev-v1",
+        "20261207-minicpm-v45-vllm-runb-noimage-dev-v1",
+    ):
+        rdir = RUNS_DIR / run_name
+        snap = json.loads((rdir / "snapshot_identity.json").read_text(encoding="utf-8"))
+        pred_meta = json.loads((rdir / "predictions.jsonl.meta.json").read_text(encoding="utf-8"))
+        assert snap["run_id"] == run_name == pred_meta["run_id"]
+        minicpm_snaps[run_name] = snap
+
+    tf_snap = minicpm_snaps["20261125-minicpm-v45-tf-dev-v1"]
+    vllm_snap = minicpm_snaps["20261125-minicpm-v45-vllm-dev-v1"]
+    runb_snap = minicpm_snaps["20261207-minicpm-v45-vllm-runb-noimage-dev-v1"]
+    assert tf_snap["file_sha256"] == vllm_snap["file_sha256"] == runb_snap["file_sha256"]
+    assert tf_snap["weight_shards"] == vllm_snap["weight_shards"] == runb_snap["weight_shards"]
+    assert tf_snap["resolved_visual_processor"]["effective_max_slice_nums"] == 1
+    assert vllm_snap["resolved_visual_processor"]["effective_max_slice_nums"] == 9
+    runb_meta = json.loads(
+        (RUNS_DIR / "20261207-minicpm-v45-vllm-runb-noimage-dev-v1/run_meta.json").read_text(encoding="utf-8")
+    )
+    assert runb_snap["run_id"] == runb_meta["run_id"]
+    assert runb_snap["paired_with_run_id"] == runb_meta["paired_with_run_id"]
+    assert runb_snap["modality"] == runb_meta["modality"] == "text_only"
+    assert runb_snap["no_image"] is True
+    assert runb_snap["resolved_visual_processor"]["visual_inputs_sent"] is False
