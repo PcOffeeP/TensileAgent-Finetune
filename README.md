@@ -12,8 +12,8 @@
 
 ### 当前状态
 
-- 本轮真实源视频的人工标注及结果整理已完成，源级材料与使用边界见[设计与规则导航](docs/guide.md)与[数据目录说明](data/README.md)。
-- 五类评价口径与离线评测设计持续推进中，详见[整体模型测评设计](docs/design-test.md)与[项目 TODO](docs/TODO.md)；正式阈值、真实模型测评及晋级衔接尚未落地。
+- 本轮 110 条真实源视频的人工标注、第 2 批 1,633 条候选子视频生成及 1,027/1,633 逐片人工审核（B0/B1/B2 全部完成，B3 全开发集 `_fracture_` 与 `fold_0_train` 非 `pre` 已清零）已完成；源级材料、审核进度与使用边界见[设计与规则导航](docs/guide.md)、[项目 TODO](docs/TODO.md) 与[数据目录说明](data/README.md)。
+- 离线评测与微调前置工具链已就位：已冻结 `eval-dev-v1`（210 条 / 87 源）与封存终测集 `eval-test-v1`（314 条 / 21 源），在[正式评测结果总入口](docs/eval/runs/README.md)归档第一梯队基座 11 组 `eval-dev-v1` 基线 Run 并按 [DEC-008](docs/decisions/0008-finetune-base-model-and-sft-recipe.md) 锁定 `Qwen3-VL-8B-Instruct` 主基座与 4090 QLoRA 配方，SFT 双通道数据管线与三层帧血缘审计、`8f/16f <video>` 评测与自动分档报告、时序敏感度探针及 B3 覆盖率/防漂移工具均已合入主线；**正式三折微调训练、正式通过阈值、封存测试集终测及下游晋级衔接尚未落地**。
 - 原 `mVllm_2` 工作区维护的冻结 `v4.1` 四字段契约（原路径 `pipeline/contracts/tensile_vlm_v4_1.json`）及历史模型清单（原路径 `docs/results/model-inventory.md`）均属于历史冻结线，不能与本工作区新五类标签直接混用。
 
 当前任务、依赖和下一步以[项目 TODO](docs/TODO.md)为准，设计与代码事实以[项目事实](docs/facts.yaml)为准。
@@ -58,7 +58,7 @@
 
 | 路径 | 用途 |
 | --- | --- |
-| [script/](script/) | 当前在用的工程脚本：标注（`annotation/`）、ROI（`roi/`）、数据划分（`data_split/`）、子视频生成（`subvideo_generation/`）、人工审核（`subvideo_review/`）、离线五类评测（`five_label_eval/`）、SFT 数据与审计（`five_label_sft/`）、一致性检查（`checks/`）与集成测试（`integration_tests/`） |
+| [script/](script/) | 当前在用的工程脚本：标注（`annotation/`）、ROI（`roi/`）、数据划分（`data_split/`）、子视频生成（`subvideo_generation/`）、人工审核与 B3 覆盖率/防漂移工具（`subvideo_review/`）、帧对应抽帧取证（`frame_correspondence/`）、离线五类评测与时序探针（`five_label_eval/`）、SFT 双通道数据与血缘审计（`five_label_sft/`）、一致性与交接契约检查（`checks/`）、集成测试（`integration_tests/`）及工作树同步清理脚本（`sync_and_clean.sh`） |
 | [data/](data/) | 真实视频链路记录（标注表、ROI、划分、子视频清单、审核记录）与 `virtual/<version>/` 虚拟数据集（视频媒体不入 Git，详见[数据目录说明](data/README.md)） |
 | [config/](config/) | 离线评测路径等配置文件（如 `eval_paths.json`） |
 | [docs/](docs/) | 专题设计、规则导航、决策记录（`decisions/`）、评测契约（`eval/`）、任务台账与事实库 |
