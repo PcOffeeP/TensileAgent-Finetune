@@ -44,11 +44,14 @@
     "slice_mode": true,
     "default_max_slice_nums": 9,
     "effective_max_slice_nums": 1,
+    "default_use_image_id": true,
+    "effective_use_image_id": false,
+    "use_image_id": false,
     "mm_processor_kwargs_override": {
-      "max_slice_nums": 1
+      "max_slice_nums": 1,
+      "use_image_id": false
     },
     "image_feature_size": 64,
-    "use_image_id": true,
     "verified_eval_dev_v1_effective_bounds": {
       "all_210_clips_resized_wh": [
         392,

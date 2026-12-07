@@ -911,7 +911,26 @@ def test_newly_archived_snapshot_identities_match_run_id_and_effective_processor
     runb_snap = minicpm_snaps["20261207-minicpm-v45-vllm-runb-noimage-dev-v1"]
     assert tf_snap["file_sha256"] == vllm_snap["file_sha256"] == runb_snap["file_sha256"]
     assert tf_snap["weight_shards"] == vllm_snap["weight_shards"] == runb_snap["weight_shards"]
-    assert tf_snap["resolved_visual_processor"]["effective_max_slice_nums"] == 1
+    tf_rvp = tf_snap["resolved_visual_processor"]
+    assert tf_rvp["effective_max_slice_nums"] == 1
+    assert tf_rvp["default_use_image_id"] is True
+    assert tf_rvp["effective_use_image_id"] is False
+    assert tf_rvp["use_image_id"] is False
+    assert tf_rvp["mm_processor_kwargs_override"] == {"max_slice_nums": 1, "use_image_id": False}
+
+    # Verify every historical request in MiniCPM tf predictions.jsonl.meta.json agrees with snapshot effective overrides.
+    tf_pred_meta = json.loads(
+        (RUNS_DIR / "20261125-minicpm-v45-tf-dev-v1/predictions.jsonl.meta.json").read_text(encoding="utf-8")
+    )
+    assert tf_pred_meta["backend_identity"]["max_slice_nums"] == tf_rvp["effective_max_slice_nums"]
+    for fname, sha in tf_snap["file_sha256"].items():
+        assert tf_pred_meta["backend_identity"]["verified_snapshot_sha256"][fname] == sha
+    assert len(tf_pred_meta["requests"]) == 210
+    for req in tf_pred_meta["requests"]:
+        extra = req["extra_meta"]
+        assert extra["max_slice_nums"] == tf_rvp["effective_max_slice_nums"]
+        assert extra["use_image_id"] is tf_rvp["use_image_id"] is tf_rvp["effective_use_image_id"]
+
     assert vllm_snap["resolved_visual_processor"]["effective_max_slice_nums"] == 9
     runb_meta = json.loads(
         (RUNS_DIR / "20261207-minicpm-v45-vllm-runb-noimage-dev-v1/run_meta.json").read_text(encoding="utf-8")
