@@ -778,22 +778,35 @@ def test_newly_archived_runs_omit_cross_band_groups_and_reproduce_paired_reports
         assert len(results["samples"]) == 210
 
         report_md = (rdir / "report.md").read_text(encoding="utf-8")
-        assert "five-label-score/3" not in report_md, f"{run_name}/report.md must not publish raw pooled score.py report"
-        assert "/210" not in report_md, f"{run_name}/report.md must not contain pooled /210 ratios"
-        assert "w_le_200" in report_md and "w_200_400" in report_md and "w_gt_400" in report_md
-        assert f"{run_name}/snapshot_identity.json" in report_md
-        if "video" in run_name:
-            assert "video_total_pixels=[4096,25165824]" in report_md
-            assert "cap_pixels_per_frame=false" in report_md
-            assert "max_pixels=null/未记录" not in report_md
 
-        # Single-run recomputation yields exact 112 / 42 / 56 band counts.
+        # Single-run recomputation yields exact 112 / 42 / 56 band counts, and regenerated Markdown matches guards.
         single = width_band_report.build_width_band_report(
             [f"{run_name}={rdir}"],
             subvideo_manifest_path=SUBVIDEO_MANIFEST,
         )
         bands = single["runs"][0]["source_types"]["real"]["bands"]
         assert (bands["w_le_200"]["clips"], bands["w_200_400"]["clips"], bands["w_gt_400"]["clips"]) == (112, 42, 56)
+
+        rendered_md = width_band_report.render_markdown(single)
+        for source_label, md in (("archived", report_md), ("rendered", rendered_md)):
+            assert "five-label-score/3" not in md, (
+                f"{run_name} ({source_label}) must not publish raw pooled score.py report"
+            )
+            assert "/210" not in md, f"{run_name} ({source_label}) must not contain pooled /210 ratios"
+            assert "w_le_200" in md and "w_200_400" in md and "w_gt_400" in md
+            assert f"{run_name}/snapshot_identity.json" in md, (
+                f"{run_name} ({source_label}) must link snapshot_identity.json"
+            )
+            if "video" in run_name:
+                assert "video_total_pixels=[4096,25165824]" in md, (
+                    f"{run_name} ({source_label}) must render video_total_pixels budget"
+                )
+                assert "cap_pixels_per_frame=false" in md, (
+                    f"{run_name} ({source_label}) must render cap_pixels_per_frame=false"
+                )
+                assert "max_pixels=null/未记录" not in md, (
+                    f"{run_name} ({source_label}) must not fall back to max_pixels=null/未记录"
+                )
 
     # Paired Qwen video-channel report matches archived JSON verbatim (incl. results_sha256 & all deltas).
     qwen_recomputed = width_band_report.build_width_band_report(
@@ -910,8 +923,85 @@ def test_newly_archived_snapshot_identities_match_run_id_and_effective_processor
     assert runb_snap["resolved_visual_processor"]["visual_inputs_sent"] is False
 
 
+_CLAUSE_SPLIT_RE = re.compile(r"[。；;！？\n]+")
+_BULLET_BAND_HEADER_RE = re.compile(
+    r"^\s*[-*]\s*(?:\*\*)?`?(?:w_le_200|w_200_400|w_gt_400)`?(?:\*\*)?[^。；;！？\n：:]*[：:]"
+)
+_BAND_CROSSREF_RE = re.compile(
+    r"(?:(?:三画幅档|三档|逐档)(?:各自)?(?:明细|比例|结果|表)?\s*(?:详见|参见|见)"
+    r"|(?:详见|参见|见)\s*(?:§[\d.]+)?[^，,。；;！？\n]*?(?:三画幅档|三档|逐档))"
+)
+_BAND_SCOPE_RE = re.compile(r"(?:w_le_200|w_200_400|w_gt_400|三画幅档|三档)")
+_POOLED_SCOPE_RE = re.compile(r"(?:全体|全部|全量)\s*210\s*条?|跨画?幅?档")
+_STATUS_RATIO_RE = re.compile(r"(\d+/210\b|\b\d+(?:\.\d+)?%)")
+_PROSE_POOLED_RATIO_RE = re.compile(
+    r"(?:\b\d+(?:\.\d+)?%\s*(?:诚实输出\s*)?`?无法判断`?"
+    r"|`?unc(?:=|\s+)\d+(?:\.\d+)?%`?"
+    r"|\b\d+(?:\.\d+)?%\s*`?unc`?"
+    r"|(?:全体|全部|全量)\s*210\s*条[^。；;！？\n]*?\b\d+(?:\.\d+)?%)"
+)
+
+
+def _find_unscoped_ratio_violations(
+    text: str,
+    *,
+    ratio_re: re.Pattern[str],
+    allow_format_validity: bool = False,
+) -> list[str]:
+    """Return clauses where a label ratio is not bound to a preceding width-band scope."""
+    violations: list[str] = []
+    for raw_line in text.splitlines():
+        line_band_scoped = bool(_BULLET_BAND_HEADER_RE.match(raw_line))
+        for clause in _CLAUSE_SPLIT_RE.split(raw_line):
+            if not clause.strip():
+                continue
+            for match in ratio_re.finditer(clause):
+                ratio_txt = match.group(0)
+                if allow_format_validity and "格式" in clause and "无法判断" not in clause and "unc" not in clause.lower():
+                    continue
+                if "/210" in ratio_txt or _POOLED_SCOPE_RE.search(ratio_txt):
+                    violations.append(f"{ratio_txt!r} in {clause.strip()!r}")
+                    continue
+                prefix = _BAND_CROSSREF_RE.sub("", clause[: match.start()])
+                band_matches = list(_BAND_SCOPE_RE.finditer(prefix))
+                if band_matches:
+                    tail_after_band = prefix[band_matches[-1].end() :]
+                    if _POOLED_SCOPE_RE.search(tail_after_band):
+                        violations.append(f"{ratio_txt!r} in {clause.strip()!r}")
+                elif line_band_scoped:
+                    if _POOLED_SCOPE_RE.search(prefix):
+                        violations.append(f"{ratio_txt!r} in {clause.strip()!r}")
+                else:
+                    violations.append(f"{ratio_txt!r} in {clause.strip()!r}")
+    return violations
+
+
 def test_eval_runs_readme_omits_cross_band_label_ratios_while_keeping_format_validity():
-    """Guard eval-subset.md §3: overview table & prose must not publish cross-band pooled label ratios."""
+    """Guard eval-subset.md §3: overview table & prose must bind any label ratio to a width-band scope in its clause."""
+    # Self-checks for the clause-level guard (including both positive & negative boundary cases).
+    assert _find_unscoped_ratio_violations(
+        "已完成并归档（全体 210 条中，其余 9 项 100% `无法判断`，三档明细见 §3.1）",
+        ratio_re=_STATUS_RATIO_RE,
+    ), "must reject cross-band pooled status cell even when trailing '三档明细见 §3.1' is present"
+    assert _find_unscoped_ratio_violations(
+        "已完成并归档（三档明细见 §3.1，其余 9 项 100% `无法判断`）",
+        ratio_re=_STATUS_RATIO_RE,
+    ), "must not treat cross-reference '三档明细见' as width-band scope"
+    assert _find_unscoped_ratio_violations(
+        "`w_gt_400` 档内正常，但全体 210 条中 100% `无法判断`。",
+        ratio_re=_PROSE_POOLED_RATIO_RE,
+        allow_format_validity=True,
+    ), "must reject clause that switches back to pooled 210 scope before ratio"
+    assert _find_unscoped_ratio_violations(
+        "`w_gt_400` 档内，`断裂模式` 100% `无法判断`。",
+        ratio_re=_PROSE_POOLED_RATIO_RE,
+        allow_format_validity=True,
+    ) == [], "must accept valid single-band-scoped '无法判断' ratio in prose"
+    assert _find_unscoped_ratio_violations(
+        "已完成并归档（**高画幅 `w_gt_400` 领先**：`伸长` 66.07%、`五类全对` 25.00%）",
+        ratio_re=_STATUS_RATIO_RE,
+    ) == [], "must accept single-band-scoped percentages in status cell"
+
     readme_text = (RUNS_DIR / "README.md").read_text(encoding="utf-8")
     lines = readme_text.splitlines()
 
@@ -924,8 +1014,6 @@ def test_eval_runs_readme_omits_cross_band_label_ratios_while_keeping_format_val
     ]
     assert len(table_rows) == 15
 
-    band_scope_re = re.compile(r"(w_le_200|w_200_400|w_gt_400|三画幅档|三档)")
-    pooled_ratio_re = re.compile(r"(\d+/210\b|\b\d+(?:\.\d+)?%)")
     format_valid_re = re.compile(r"^[\d,]+/[\d,]+\s+\(\d+\.\d+%\)$")
 
     for row in table_rows:
@@ -934,17 +1022,19 @@ def test_eval_runs_readme_omits_cross_band_label_ratios_while_keeping_format_val
         fmt_cell = cells[3]
         # Allowed overall format validity column must remain populated.
         assert format_valid_re.match(fmt_cell), f"unexpected 格式严格合法 cell: {fmt_cell!r}"
-        # Status column must never emit cross-band pooled ratios (ratios allowed only when explicitly band-scoped).
-        if pooled_ratio_re.search(status_cell):
-            assert band_scope_re.search(status_cell), (
-                f"overview status cell publishes cross-band pooled ratio without width-band scope: {status_cell!r}"
-            )
+        # Status column must bind every ratio to a preceding width-band scope in its clause.
+        violations = _find_unscoped_ratio_violations(status_cell, ratio_re=_STATUS_RATIO_RE)
+        assert not violations, (
+            f"overview status cell publishes cross-band pooled ratio without clause-level width-band scope: {violations}"
+        )
 
-    # 2. Inspect §3.2 prose (before §3.3): no cross-band pooled 无法判断/unc ratios.
+    # 2. Inspect §3.2 prose (before §3.3): no unscoped cross-band pooled 无法判断/unc or 全体210条 ratios.
     sec32_start = next(i for i, ln in enumerate(lines) if ln.startswith("### 3.2 "))
     sec33_start = next(i for i, ln in enumerate(lines) if ln.startswith("### 3.3 "))
-    pooled_unc_re = re.compile(
-        r"(100(?:\.0+)?%\s*(?:诚实输出\s*)?`?无法判断`?|全字段\s*`?unc=0(?:\.0+)?%`?|全档\s*100%\s*`?unc`?|全部\s*210\s*条[^。\n]*100%)"
-    )
     for ln in lines[sec32_start:sec33_start]:
-        assert not pooled_unc_re.search(ln), f"§3.2 prose publishes cross-band pooled label ratio: {ln!r}"
+        violations = _find_unscoped_ratio_violations(
+            ln,
+            ratio_re=_PROSE_POOLED_RATIO_RE,
+            allow_format_validity=True,
+        )
+        assert not violations, f"§3.2 prose publishes cross-band pooled label ratio: {violations}"
