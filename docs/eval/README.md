@@ -4,7 +4,7 @@
 
 ## 目录索引
 
-原单文件长契约（`docs/eval-input-contract.md`）已并入本页，不再保留独立转发索引页；`docs/eval/` 现统一承载「评测输入契约（6 篇）」以及同属评测域的方案与跨仓草案（2 篇）：
+原单文件长契约（`docs/eval-input-contract.md`）已并入本页，不再保留独立转发索引页；`docs/eval/` 现统一承载「评测输入契约（6 篇）」以及同属评测域的方案、探针、结果归档与跨仓草案：
 
 ### 评测输入契约（6 篇）
 
@@ -17,11 +17,13 @@
 | [`input-record.md`](input-record.md) | 四层画面谱系、四个帧索引、`source_start_frame` 命名陷阱、同序证据、四层一致性校验、逐层导出 | 抽帧、写输入记录、追溯帧号、核对实际输入 |
 | [`eval-subset.md`](eval-subset.md) | 画幅三档、报告必报项、`max_pixels` 与分档绑定、分层抽样与冻结、旧批次退流 | 划定评测子集、写评测报告、比较不同画幅结果 |
 
-### 同目录评测方案与跨仓草案（2 篇，非输入契约正文）
+### 同目录评测方案、探针、结果归档与跨仓草案（非输入契约正文）
 
 | 文件 | 承担内容 |
 | --- | --- |
-| [`base-model-eval-plan.md`](base-model-eval-plan.md) | 基座模型三层测评实验方案与跑通判据（未实施） |
+| [`base-model-eval-plan.md`](base-model-eval-plan.md) | 基座模型三层测评实验方案与跑通判据（`eval-dev-v1` 第一梯队 11 组基线 Run 已归档见 [`runs/README.md`](runs/README.md)；封存测试集终测未执行） |
+| [`temporal-sensitivity-probe.md`](temporal-sensitivity-probe.md) | 时序敏感度与倒序/静帧防捷径探针方案（PR #3 落地，配套 `script/five_label_eval/temporal_probe.py`） |
+| [`runs/README.md`](runs/README.md) | `eval-dev-v1` 正式评测结果总入口与三画幅档分档报告（[`runs/width-band-breakdown.md`](runs/width-band-breakdown.md)，已归档 11 组 Run） |
 | [`agent-handoff-contract-draft.md`](agent-handoff-contract-draft.md) | 向 `TensileAgent` 交付新一代视觉模型（拟 `tensile-vlm/v5`）的跨仓契约草案（未冻结） |
 
 ## 范围界定
@@ -49,7 +51,7 @@
 | 审核工作台取值 | `script/subvideo_review/server.py:28–34` 的 `OPTIONS`（单值三类 + 两组多选叶项） | 工作台 `validate_labels` 拒绝越界值；改后重跑 `script/subvideo_review/tests` |
 | split 管线归一别名 | `script/data_split/generate.py` 的 `FIELDS` 34–42（单值三列 35–37）值域、`ALIASES` 46–49（把单值字段的历史字面量 `无法确定` 与 `无法识别` 归一为 `无法判断`；`无法识别` 仅见于 `断裂模式`） | 改后重跑 `script/data_split/tests`；别名与评分器取值不一致会让输出静默判 `invalid` |
 | CSV 值域 | `data/annotation-table-full.csv` 的 `断裂状态`／`断裂模式`／`断裂位置`／`异常_*`／`现象_*` 列；源 CSV 原值不套用片段层 `allowed()` | 源层逐列按源层集合校验：`SINGLES` 与 `MULTIS` 叶项值域中仅模式／位置各加「无」；送入片段评分器的归一化副本另按 `allowed()` 校验，越界值单独列出 |
-| 事实登记 | `docs/facts.yaml` 中与本契约相关的条目（如 DF-027、DF-028 的源→ROI 同序与重放结论） | YAML 解析通过、条目 id 唯一、`state` 与实际证据一致（本仓库当前无专门校验脚本，至少做这两项检查）；`state` 变更时同步本集引用的结论 |
+| 事实登记 | `docs/facts.yaml` 中与本契约相关的条目（如 DF-027、DF-028 的源→ROI 同序与重放结论） | 运行 `.venv/bin/python -m script.checks.facts --json` 核验（要求 `gone <= 0`、`ambiguous == 0`、`structure == 0`）；`state` 变更时同步本集引用的结论 |
 
 `five-label-score/3` 删除模式／位置的「无」、收窄冲突判定、按断裂状态分层并新增 `layered`。
 
