@@ -1,0 +1,32 @@
+{
+  "run_id": "20261207-minicpm-v45-vllm-runb-noimage-dev-v1",
+  "model_id": "MiniCPM-V-4.5",
+  "model_path": "/data/models/MiniCPM-V-4.5",
+  "eval_subset_id": "eval-dev-v1",
+  "paired_with_run_id": "20261125-minicpm-v45-vllm-dev-v1",
+  "backend": "http",
+  "modality": "text_only",
+  "no_image": true,
+  "serving_engine": "vllm 0.34.0 (torch 2.14.0+cu130, python 3.12.16)",
+  "vllm_serve_args": [
+    "--served-model-name", "MiniCPM-V-4.5",
+    "--host", "127.0.0.1",
+    "--port", "18080",
+    "--trust-remote-code",
+    "--dtype", "bfloat16",
+    "--gpu-memory-utilization", "0.88",
+    "--max-model-len", "8192",
+    "--max-num-seqs", "1",
+    "--limit-mm-per-prompt", "{\"image\": 8}"
+  ],
+  "mm_processor_kwargs": null,
+  "trust_remote_code": true,
+  "prompt_file": "script/five_label_eval/prompts/five_label_v2.txt",
+  "decode_config": {
+    "temperature": 0.0,
+    "max_tokens": 512,
+    "top_p": null,
+    "seed": null
+  },
+  "gpu": "NVIDIA GeForce RTX 4090 (24564 MiB)"
+}

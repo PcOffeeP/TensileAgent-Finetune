@@ -253,6 +253,14 @@ def _extract_run_provenance(
     if max_pixels is None and "max_pixels" in rm:
         max_pixels = rm.get("max_pixels")
 
+    effective_video_processor = (
+        rm.get("effective_video_processor")
+        if isinstance(rm.get("effective_video_processor"), dict)
+        else None
+    )
+    snapshot_identity_candidate = results_path.parent / "snapshot_identity.json"
+    snapshot_identity_path = snapshot_identity_candidate if snapshot_identity_candidate.is_file() else None
+
     return {
         "label": resolved_label,
         "run_id": run_id,
@@ -268,6 +276,7 @@ def _extract_run_provenance(
         "num_frames": num_frames,
         "payload_format": payload_format,
         "max_pixels": max_pixels,
+        "effective_video_processor": effective_video_processor,
         "decode_config": pm.get("decode_config") or rm.get("decode_config") or backend_id.get("decode_config"),
         "mm_processor_kwargs": rm.get("mm_processor_kwargs"),
         "vllm_serve_args": rm.get("vllm_serve_args"),
@@ -277,6 +286,7 @@ def _extract_run_provenance(
             "results_sha256": _sha256_file(results_path),
             "run_meta_json": str(run_meta_path) if run_meta_path is not None else None,
             "predictions_meta_json": str(pred_meta_path) if pred_meta_path is not None else None,
+            "snapshot_identity_json": str(snapshot_identity_path) if snapshot_identity_path is not None else None,
         },
     }
 
@@ -728,15 +738,35 @@ def render_markdown(payload: dict[str, Any]) -> str:
         in_mod_str = prov.get("input_modality") or "未记录"
         nf_str = str(prov.get("num_frames")) if prov.get("num_frames") is not None else "未记录"
         pf_str = prov.get("payload_format") or "未记录"
-        mp_str = str(prov.get("max_pixels")) if prov.get("max_pixels") is not None else "null/未记录"
+        evp = prov.get("effective_video_processor")
+        if prov.get("max_pixels") is not None:
+            pixel_budget_str = f"`max_pixels={prov['max_pixels']}`"
+        elif isinstance(evp, dict) and (
+            evp.get("size_shortest_edge_total_pixels") is not None
+            or evp.get("size_longest_edge_total_pixels") is not None
+        ):
+            lo_px = evp.get("size_shortest_edge_total_pixels")
+            hi_px = evp.get("size_longest_edge_total_pixels")
+            cap_str = (
+                str(evp["cap_pixels_per_frame"]).lower()
+                if isinstance(evp.get("cap_pixels_per_frame"), bool)
+                else str(evp.get("cap_pixels_per_frame"))
+            )
+            pixel_budget_str = f"`video_total_pixels=[{lo_px},{hi_px}]` · `cap_pixels_per_frame={cap_str}`"
+        else:
+            pixel_budget_str = "`max_pixels=null/未记录`"
         subset_str = prov.get("eval_subset_id") or prov.get("manifest_version") or "未记录"
         lines.append(
             f"- **运行身份**：`run_id={run_id}` · `model_id={model_id}` · `subset={subset_str}` · "
             f"`backend={prov.get('backend') or '未记录'}` · `modality={mod_str}` · "
             f"`input_modality={in_mod_str}` · `num_frames={nf_str}` · `payload_format={pf_str}` · "
-            f"`max_pixels={mp_str}`"
+            f"{pixel_budget_str}"
         )
-        lines.append(f"- **评分产物**：`{prov['artifacts']['results_json']}`")
+        snap_path = prov.get("artifacts", {}).get("snapshot_identity_json")
+        if snap_path:
+            lines.append(f"- **评分产物**：`{prov['artifacts']['results_json']}` · **快照身份**：`{snap_path}`")
+        else:
+            lines.append(f"- **评分产物**：`{prov['artifacts']['results_json']}`")
         lines.append("")
 
         for st, st_data in run["source_types"].items():

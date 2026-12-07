@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -760,3 +761,299 @@ def test_truth_mismatch_sets_paired_exact_false_and_renders_markdown_note(tmp_pa
     ok_md = width_band_report.render_markdown(ok)
     assert "| `w_gt_400` | 宽 ≥ 400 | 是 | 3 |" in ok_md
     assert "人审真值快照不一致" not in ok_md
+
+
+def test_newly_archived_runs_omit_cross_band_groups_and_reproduce_paired_reports():
+    """Guard eval-subset.md §3: new archived runs omit pooled cross-band groups & reports, yet reproduce paired deltas."""
+    new_run_names = (
+        "20261127-qwen3-vl-8b-vllm-video8f-dev-v1",
+        "20261127-qwen3-vl-8b-vllm-video16f-dev-v1",
+        "20261207-minicpm-v45-vllm-runb-noimage-dev-v1",
+    )
+    for run_name in new_run_names:
+        rdir = RUNS_DIR / run_name
+        results = json.loads((rdir / "results.json").read_text(encoding="utf-8"))
+        assert "groups" not in results, f"{run_name}/results.json must omit cross-band pooled groups"
+        assert "groups_omitted_policy" in results
+        assert len(results["samples"]) == 210
+
+        report_md = (rdir / "report.md").read_text(encoding="utf-8")
+
+        # Single-run recomputation yields exact 112 / 42 / 56 band counts, and regenerated Markdown matches guards.
+        single = width_band_report.build_width_band_report(
+            [f"{run_name}={rdir}"],
+            subvideo_manifest_path=SUBVIDEO_MANIFEST,
+        )
+        bands = single["runs"][0]["source_types"]["real"]["bands"]
+        assert (bands["w_le_200"]["clips"], bands["w_200_400"]["clips"], bands["w_gt_400"]["clips"]) == (112, 42, 56)
+
+        rendered_md = width_band_report.render_markdown(single)
+        for source_label, md in (("archived", report_md), ("rendered", rendered_md)):
+            assert "five-label-score/3" not in md, (
+                f"{run_name} ({source_label}) must not publish raw pooled score.py report"
+            )
+            assert "/210" not in md, f"{run_name} ({source_label}) must not contain pooled /210 ratios"
+            assert "w_le_200" in md and "w_200_400" in md and "w_gt_400" in md
+            assert f"{run_name}/snapshot_identity.json" in md, (
+                f"{run_name} ({source_label}) must link snapshot_identity.json"
+            )
+            if "video" in run_name:
+                assert "video_total_pixels=[4096,25165824]" in md, (
+                    f"{run_name} ({source_label}) must render video_total_pixels budget"
+                )
+                assert "cap_pixels_per_frame=false" in md, (
+                    f"{run_name} ({source_label}) must render cap_pixels_per_frame=false"
+                )
+                assert "max_pixels=null/未记录" not in md, (
+                    f"{run_name} ({source_label}) must not fall back to max_pixels=null/未记录"
+                )
+
+    # Paired Qwen video-channel report matches archived JSON verbatim (incl. results_sha256 & all deltas).
+    qwen_recomputed = width_band_report.build_width_band_report(
+        [
+            f"images_8f={RUNS_DIR / '20261126-qwen3-vl-8b-vllm-dev-v1'}",
+            f"video_8f={RUNS_DIR / '20261127-qwen3-vl-8b-vllm-video8f-dev-v1'}",
+            f"video_16f={RUNS_DIR / '20261127-qwen3-vl-8b-vllm-video16f-dev-v1'}",
+        ],
+        subvideo_manifest_path=SUBVIDEO_MANIFEST,
+        compare_pairs=["images_8f:video_8f", "images_8f:video_16f", "video_8f:video_16f"],
+        require_paired=True,
+    )
+    qwen_archived = json.loads((RUNS_DIR / "qwen3-vl-video-channel-comparison.json").read_text(encoding="utf-8"))
+    assert qwen_recomputed["comparisons"] == qwen_archived["comparisons"]
+    for rec_run, arc_run in zip(qwen_recomputed["runs"], qwen_archived["runs"]):
+        assert rec_run["provenance"]["artifacts"]["results_sha256"] == arc_run["provenance"]["artifacts"]["results_sha256"]
+
+    # Paired MiniCPM Run A/B report matches archived JSON verbatim.
+    minicpm_recomputed = width_band_report.build_width_band_report(
+        [
+            f"minicpm_vllm_runB={RUNS_DIR / '20261207-minicpm-v45-vllm-runb-noimage-dev-v1'}",
+            f"minicpm_vllm_runA={RUNS_DIR / '20261125-minicpm-v45-vllm-dev-v1'}",
+        ],
+        subvideo_manifest_path=SUBVIDEO_MANIFEST,
+        compare_pairs=["minicpm_vllm_runB:minicpm_vllm_runA"],
+        require_paired=True,
+    )
+    minicpm_archived = json.loads((RUNS_DIR / "minicpm-v45-paired-ab-comparison.json").read_text(encoding="utf-8"))
+    assert minicpm_recomputed["comparisons"] == minicpm_archived["comparisons"]
+    for rec_run, arc_run in zip(minicpm_recomputed["runs"], minicpm_archived["runs"]):
+        assert rec_run["provenance"]["artifacts"]["results_sha256"] == arc_run["provenance"]["artifacts"]["results_sha256"]
+
+
+def test_newly_archived_snapshot_identities_match_run_id_and_effective_processor():
+    """Guard snapshot_identity.json consistency with run_meta.json / predictions.jsonl.meta.json on newly added archives."""
+    qwen_base_snap = json.loads((QWEN_RUN_A / "snapshot_identity.json").read_text(encoding="utf-8"))
+
+    # 1. Qwen native <video> 8f & 16f
+    for run_name, expected_frames in (
+        ("20261127-qwen3-vl-8b-vllm-video8f-dev-v1", 8),
+        ("20261127-qwen3-vl-8b-vllm-video16f-dev-v1", 16),
+    ):
+        rdir = RUNS_DIR / run_name
+        snap = json.loads((rdir / "snapshot_identity.json").read_text(encoding="utf-8"))
+        run_meta = json.loads((rdir / "run_meta.json").read_text(encoding="utf-8"))
+        pred_meta = json.loads((rdir / "predictions.jsonl.meta.json").read_text(encoding="utf-8"))
+
+        assert snap["run_id"] == run_name == run_meta["run_id"] == pred_meta["run_id"]
+        assert snap["weight_snapshot_source_run_id"] == QWEN_RUN_A.name
+        assert snap["file_sha256"] == qwen_base_snap["file_sha256"]
+        assert snap["weight_shards"] == qwen_base_snap["weight_shards"]
+
+        rvp = snap["resolved_visual_processor"]
+        evp = run_meta["effective_video_processor"]
+        assert rvp["active_channel"] == "video"
+        assert rvp["video_processor_type"] == evp["processor_class"] == "Qwen3VLVideoProcessor"
+        assert "image_processor_type" not in rvp
+        for key in (
+            "size_shortest_edge_total_pixels",
+            "size_longest_edge_total_pixels",
+            "patch_size",
+            "merge_size",
+            "temporal_patch_size",
+            "do_sample_frames",
+            "cap_pixels_per_frame",
+            "fps",
+            "num_frames",
+        ):
+            assert rvp[key] == evp[key], f"{run_name}: snapshot vs run_meta mismatch on {key}"
+        assert rvp["num_frames"] == expected_frames
+
+    # 2. Qwen 5-mode temporal probe
+    tp_dir = RUNS_DIR / "20261207-qwen3-vl-8b-vllm-temporal-probe-dev-v1"
+    tp_snap = json.loads((tp_dir / "snapshot_identity.json").read_text(encoding="utf-8"))
+    tp_meta = json.loads((tp_dir / "run_meta.json").read_text(encoding="utf-8"))
+    assert tp_snap["run_id"] == tp_dir.name == tp_meta["run_id"]
+    assert tp_snap["weight_snapshot_source_run_id"] == QWEN_RUN_A.name
+    assert tp_snap["file_sha256"] == qwen_base_snap["file_sha256"]
+    assert tp_snap["weight_shards"] == qwen_base_snap["weight_shards"]
+    assert tp_snap["resolved_visual_processor"]["active_channel"] == "image"
+    assert tp_snap["resolved_visual_processor"]["mm_processor_kwargs_override"] == {"max_pixels": tp_meta["max_pixels"]}
+    assert tp_snap["resolved_visual_processor"]["vllm_trust_request_mm_kwargs"] is True
+    for mode in tp_meta["probe_modes"]:
+        mode_meta = json.loads((tp_dir / mode / "predictions.jsonl.meta.json").read_text(encoding="utf-8"))
+        assert tp_snap["probe_mode_run_ids"][mode] == mode_meta["run_id"]
+
+    # 3. MiniCPM-V-4.5 (tf, vllm, and 20261207 paired Run B)
+    minicpm_snaps = {}
+    for run_name in (
+        "20261125-minicpm-v45-tf-dev-v1",
+        "20261125-minicpm-v45-vllm-dev-v1",
+        "20261207-minicpm-v45-vllm-runb-noimage-dev-v1",
+    ):
+        rdir = RUNS_DIR / run_name
+        snap = json.loads((rdir / "snapshot_identity.json").read_text(encoding="utf-8"))
+        pred_meta = json.loads((rdir / "predictions.jsonl.meta.json").read_text(encoding="utf-8"))
+        assert snap["run_id"] == run_name == pred_meta["run_id"]
+        minicpm_snaps[run_name] = snap
+
+    tf_snap = minicpm_snaps["20261125-minicpm-v45-tf-dev-v1"]
+    vllm_snap = minicpm_snaps["20261125-minicpm-v45-vllm-dev-v1"]
+    runb_snap = minicpm_snaps["20261207-minicpm-v45-vllm-runb-noimage-dev-v1"]
+    assert tf_snap["file_sha256"] == vllm_snap["file_sha256"] == runb_snap["file_sha256"]
+    assert tf_snap["weight_shards"] == vllm_snap["weight_shards"] == runb_snap["weight_shards"]
+    tf_rvp = tf_snap["resolved_visual_processor"]
+    assert tf_rvp["effective_max_slice_nums"] == 1
+    assert tf_rvp["default_use_image_id"] is True
+    assert tf_rvp["effective_use_image_id"] is False
+    assert tf_rvp["use_image_id"] is False
+    assert tf_rvp["mm_processor_kwargs_override"] == {"max_slice_nums": 1, "use_image_id": False}
+
+    # Verify every historical request in MiniCPM tf predictions.jsonl.meta.json agrees with snapshot effective overrides.
+    tf_pred_meta = json.loads(
+        (RUNS_DIR / "20261125-minicpm-v45-tf-dev-v1/predictions.jsonl.meta.json").read_text(encoding="utf-8")
+    )
+    assert tf_pred_meta["backend_identity"]["max_slice_nums"] == tf_rvp["effective_max_slice_nums"]
+    for fname, sha in tf_snap["file_sha256"].items():
+        assert tf_pred_meta["backend_identity"]["verified_snapshot_sha256"][fname] == sha
+    assert len(tf_pred_meta["requests"]) == 210
+    for req in tf_pred_meta["requests"]:
+        extra = req["extra_meta"]
+        assert extra["max_slice_nums"] == tf_rvp["effective_max_slice_nums"]
+        assert extra["use_image_id"] is tf_rvp["use_image_id"] is tf_rvp["effective_use_image_id"]
+
+    assert vllm_snap["resolved_visual_processor"]["effective_max_slice_nums"] == 9
+    runb_meta = json.loads(
+        (RUNS_DIR / "20261207-minicpm-v45-vllm-runb-noimage-dev-v1/run_meta.json").read_text(encoding="utf-8")
+    )
+    assert runb_snap["run_id"] == runb_meta["run_id"]
+    assert runb_snap["paired_with_run_id"] == runb_meta["paired_with_run_id"]
+    assert runb_snap["modality"] == runb_meta["modality"] == "text_only"
+    assert runb_snap["no_image"] is True
+    assert runb_snap["resolved_visual_processor"]["visual_inputs_sent"] is False
+
+
+_CLAUSE_SPLIT_RE = re.compile(r"[。；;！？\n]+")
+_BULLET_BAND_HEADER_RE = re.compile(
+    r"^\s*[-*]\s*(?:\*\*)?`?(?:w_le_200|w_200_400|w_gt_400)`?(?:\*\*)?[^。；;！？\n：:]*[：:]"
+)
+_BAND_CROSSREF_RE = re.compile(
+    r"(?:(?:三画幅档|三档|逐档)(?:各自)?(?:明细|比例|结果|表)?\s*(?:详见|参见|见)"
+    r"|(?:详见|参见|见)\s*(?:§[\d.]+)?[^，,。；;！？\n]*?(?:三画幅档|三档|逐档))"
+)
+_BAND_SCOPE_RE = re.compile(r"(?:w_le_200|w_200_400|w_gt_400|三画幅档|三档)")
+_POOLED_SCOPE_RE = re.compile(r"(?:全体|全部|全量)\s*210\s*条?|跨画?幅?档")
+_STATUS_RATIO_RE = re.compile(r"(\d+/210\b|\b\d+(?:\.\d+)?%)")
+_PROSE_POOLED_RATIO_RE = re.compile(
+    r"(?:\b\d+(?:\.\d+)?%\s*(?:诚实输出\s*)?`?无法判断`?"
+    r"|`?unc(?:=|\s+)\d+(?:\.\d+)?%`?"
+    r"|\b\d+(?:\.\d+)?%\s*`?unc`?"
+    r"|(?:全体|全部|全量)\s*210\s*条[^。；;！？\n]*?\b\d+(?:\.\d+)?%)"
+)
+
+
+def _find_unscoped_ratio_violations(
+    text: str,
+    *,
+    ratio_re: re.Pattern[str],
+    allow_format_validity: bool = False,
+) -> list[str]:
+    """Return clauses where a label ratio is not bound to a preceding width-band scope."""
+    violations: list[str] = []
+    for raw_line in text.splitlines():
+        line_band_scoped = bool(_BULLET_BAND_HEADER_RE.match(raw_line))
+        for clause in _CLAUSE_SPLIT_RE.split(raw_line):
+            if not clause.strip():
+                continue
+            for match in ratio_re.finditer(clause):
+                ratio_txt = match.group(0)
+                if allow_format_validity and "格式" in clause and "无法判断" not in clause and "unc" not in clause.lower():
+                    continue
+                if "/210" in ratio_txt or _POOLED_SCOPE_RE.search(ratio_txt):
+                    violations.append(f"{ratio_txt!r} in {clause.strip()!r}")
+                    continue
+                prefix = _BAND_CROSSREF_RE.sub("", clause[: match.start()])
+                band_matches = list(_BAND_SCOPE_RE.finditer(prefix))
+                if band_matches:
+                    tail_after_band = prefix[band_matches[-1].end() :]
+                    if _POOLED_SCOPE_RE.search(tail_after_band):
+                        violations.append(f"{ratio_txt!r} in {clause.strip()!r}")
+                elif line_band_scoped:
+                    if _POOLED_SCOPE_RE.search(prefix):
+                        violations.append(f"{ratio_txt!r} in {clause.strip()!r}")
+                else:
+                    violations.append(f"{ratio_txt!r} in {clause.strip()!r}")
+    return violations
+
+
+def test_eval_runs_readme_omits_cross_band_label_ratios_while_keeping_format_validity():
+    """Guard eval-subset.md §3: overview table & prose must bind any label ratio to a width-band scope in its clause."""
+    # Self-checks for the clause-level guard (including both positive & negative boundary cases).
+    assert _find_unscoped_ratio_violations(
+        "已完成并归档（全体 210 条中，其余 9 项 100% `无法判断`，三档明细见 §3.1）",
+        ratio_re=_STATUS_RATIO_RE,
+    ), "must reject cross-band pooled status cell even when trailing '三档明细见 §3.1' is present"
+    assert _find_unscoped_ratio_violations(
+        "已完成并归档（三档明细见 §3.1，其余 9 项 100% `无法判断`）",
+        ratio_re=_STATUS_RATIO_RE,
+    ), "must not treat cross-reference '三档明细见' as width-band scope"
+    assert _find_unscoped_ratio_violations(
+        "`w_gt_400` 档内正常，但全体 210 条中 100% `无法判断`。",
+        ratio_re=_PROSE_POOLED_RATIO_RE,
+        allow_format_validity=True,
+    ), "must reject clause that switches back to pooled 210 scope before ratio"
+    assert _find_unscoped_ratio_violations(
+        "`w_gt_400` 档内，`断裂模式` 100% `无法判断`。",
+        ratio_re=_PROSE_POOLED_RATIO_RE,
+        allow_format_validity=True,
+    ) == [], "must accept valid single-band-scoped '无法判断' ratio in prose"
+    assert _find_unscoped_ratio_violations(
+        "已完成并归档（**高画幅 `w_gt_400` 领先**：`伸长` 66.07%、`五类全对` 25.00%）",
+        ratio_re=_STATUS_RATIO_RE,
+    ) == [], "must accept single-band-scoped percentages in status cell"
+
+    readme_text = (RUNS_DIR / "README.md").read_text(encoding="utf-8")
+    lines = readme_text.splitlines()
+
+    # 1. Inspect §2 overview table rows: col[2] is 状态, col[3] is 格式严格合法 (allowed overall).
+    sec2_start = next(i for i, ln in enumerate(lines) if ln.startswith("## 2. "))
+    sec3_start = next(i for i, ln in enumerate(lines) if ln.startswith("## 3. "))
+    table_rows = [
+        ln for ln in lines[sec2_start:sec3_start]
+        if ln.startswith("| **`")
+    ]
+    assert len(table_rows) == 15
+
+    format_valid_re = re.compile(r"^[\d,]+/[\d,]+\s+\(\d+\.\d+%\)$")
+
+    for row in table_rows:
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        status_cell = cells[2]
+        fmt_cell = cells[3]
+        # Allowed overall format validity column must remain populated.
+        assert format_valid_re.match(fmt_cell), f"unexpected 格式严格合法 cell: {fmt_cell!r}"
+        # Status column must bind every ratio to a preceding width-band scope in its clause.
+        violations = _find_unscoped_ratio_violations(status_cell, ratio_re=_STATUS_RATIO_RE)
+        assert not violations, (
+            f"overview status cell publishes cross-band pooled ratio without clause-level width-band scope: {violations}"
+        )
+
+    # 2. Inspect §3.2 prose (before §3.3): no unscoped cross-band pooled 无法判断/unc or 全体210条 ratios.
+    sec32_start = next(i for i, ln in enumerate(lines) if ln.startswith("### 3.2 "))
+    sec33_start = next(i for i, ln in enumerate(lines) if ln.startswith("### 3.3 "))
+    for ln in lines[sec32_start:sec33_start]:
+        violations = _find_unscoped_ratio_violations(
+            ln,
+            ratio_re=_PROSE_POOLED_RATIO_RE,
+            allow_format_validity=True,
+        )
+        assert not violations, f"§3.2 prose publishes cross-band pooled label ratio: {violations}"

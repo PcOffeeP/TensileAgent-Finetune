@@ -2722,5 +2722,17 @@ def test_compare_refuses_attempted_unprocessed_coverage_skew(tmp_path: Path):
     assert gt["fields"]["断裂状态"]["accuracy"]["delta"] == pytest.approx(0.0)
 
 
+def test_archived_temporal_probe_report_states_invalidation_conditions_and_matches_renderer():
+    """Guard AGENTS.md invalidation-condition contract on both renderer output and archived temporal-probe report."""
+    repo_root = Path(__file__).resolve().parents[3]
+    compare_dir = repo_root / "docs/eval/runs/20261207-qwen3-vl-8b-vllm-temporal-probe-dev-v1/compare"
+    comparison = json.loads((compare_dir / "comparison.json").read_text(encoding="utf-8"))
+    archived_md = (compare_dir / "report.md").read_text(encoding="utf-8")
+    rendered_md = tp.render_comparison_markdown(comparison)
+
+    assert rendered_md == archived_md, "archived temporal-probe report.md drifted from render_comparison_markdown(comparison.json)"
+    assert "**失效条件**" in rendered_md
+    assert "width_rule_le200_lt400" in rendered_md
+    assert comparison["schema"] in rendered_md
 
 
