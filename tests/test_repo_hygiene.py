@@ -1,14 +1,23 @@
-"""仓库卫生机械守卫（替代 AGENTS.md 里的散文禁令）。
+"""仓库卫生与盲测消融高频失败模式机械守卫。
 
-仅扫描受 Git 跟踪的路径（`git ls-files`），拦截仓库内误提交的备份目录或临时备份文件，
-同时以明确反例确保合法源码（如 `backup.py`、`backup_helper.py`）不被误杀。
+覆盖：
+1. 仓库内不得跟踪备份目录或备份文件（仅扫 `git ls-files`，附合法命名反例）；
+2. `AGENTS.md` 字节预算（≤ 2,500 B）且禁止恢复冷启动强制通读全仓台账指令；
+3. 高频失败模式 #1：`assert_safe_output_path` 无论目标是否存在均拦截 `data/` 写入与软链接；
+4. 高频失败模式 #3：锁定 `script/frame_correspondence/loader.py` 核心校验函数符号防意外破坏性重命名。
 """
 from __future__ import annotations
 
 from pathlib import Path
 import subprocess
 
+import pytest
+
+from script.checks.output_guard import UnsafeOutputPathError, assert_safe_output_path
+from script.frame_correspondence import loader as fc_loader
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
+AGENTS_MD_MAX_BYTES = 2500
 
 BACKUP_DIR_NAMES = frozenset({"backup", "backups", "bak"})
 BACKUP_FILE_SUFFIXES = (".bak", ".orig")
@@ -64,3 +73,53 @@ def test_backup_detector_flags_backup_dirs_and_suffixes_without_false_positives(
         "docs/guide.md.bak",
         "script/foo.py.orig",
     ]
+
+
+def test_agents_md_stays_compact_without_cold_start_ledger_mandate() -> None:
+    agents_path = REPO_ROOT / "AGENTS.md"
+    raw = agents_path.read_bytes()
+    text = raw.decode("utf-8")
+    assert len(raw) <= AGENTS_MD_MAX_BYTES, (
+        f"AGENTS.md ({len(raw)} B) 超过精简上限 {AGENTS_MD_MAX_BYTES} B，"
+        "请把可机械强制的规则搬进 CI/lint/测试，不要堆叠散文"
+    )
+    assert "依次阅读" not in text, "AGENTS.md 不得恢复冷启动强制通读全仓大文档指令"
+
+
+def test_output_guard_blocks_both_new_and_existing_files_under_data_and_symlinks(tmp_path: Path) -> None:
+    fake_data = tmp_path / "data"
+    fake_data.mkdir()
+    existing_in_data = fake_data / "existing.json"
+    existing_in_data.write_text("{}", encoding="utf-8")
+    nonexistent_in_data = fake_data / "subdir" / "brand_new.json"
+
+    # Both existing AND non-existent paths under forbidden data/ must be rejected unconditionally
+    with pytest.raises(UnsafeOutputPathError):
+        assert_safe_output_path(existing_in_data, forbidden_roots=(fake_data,))
+    with pytest.raises(UnsafeOutputPathError):
+        assert_safe_output_path(nonexistent_in_data, forbidden_roots=(fake_data,))
+
+    # Symlink target and symlink parent must be rejected
+    outside_dir = tmp_path / "out"
+    outside_dir.mkdir()
+    real_file = outside_dir / "real.json"
+    real_file.write_text("{}", encoding="utf-8")
+    sym_file = outside_dir / "link.json"
+    sym_file.symlink_to(real_file)
+    with pytest.raises(UnsafeOutputPathError):
+        assert_safe_output_path(sym_file, forbidden_roots=(fake_data,))
+
+    sym_dir = tmp_path / "sym_out"
+    sym_dir.symlink_to(outside_dir)
+    with pytest.raises(UnsafeOutputPathError):
+        assert_safe_output_path(sym_dir / "report.json", forbidden_roots=(fake_data,))
+
+    # Safe normal path outside data/ passes (even when file does not yet exist)
+    safe_target = outside_dir / "new_report.json"
+    assert assert_safe_output_path(safe_target, forbidden_roots=(fake_data,)) == safe_target.resolve()
+
+
+def test_frame_correspondence_loader_validator_symbol_remains_stable() -> None:
+    assert callable(getattr(fc_loader, "_validate_v3_record_strict", None)), (
+        "script/frame_correspondence/loader.py 的 _validate_v3_record_strict 不得被顺手破坏性重命名"
+    )

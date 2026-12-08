@@ -16,7 +16,6 @@ refs: (?:docs/migration-review-outline\.md|docs/results/minicpm-fixed-source-aud
 # 3. 已拆分/删除的历史旧文档与旧数据源路径追述
 refs: (?:data/annotation/annotation-table-full\.csv|data/source/annotations/all_videos_tag\.csv|docs/eval-input-contract\.md|docs/eval-migration-plan\.md) files: docs/TODO\.md
 refs: data/source/annotations/all_videos_tag\.csv files: docs/subvideo-current-logic\.md
-refs: docs/eval-input-contract\.md files: docs/eval/README\.md
 refs: docs/label-position-calibration\.md files: docs/label-calibration/README\.md
 refs: docs/migration-review-outline\.md files: docs/design-test\.md
 refs: data/roi/imports/(?:media-manifest|roi_decisions)\.legacy\.json files: script/roi/README\.md

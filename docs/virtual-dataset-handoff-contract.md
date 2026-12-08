@@ -13,7 +13,7 @@
 | 交付清单 | `datasets/<version>/manifest.json`（上游源清单） | `data/virtual/<version>/manifest.json`（下游合并清单） | 导入时合并生成，采用 schema `tensile-virtual-dataset/1`；入 Git |
 | 仿真内部档案 | `datasets/<version>/metadata/` | **不搬运** | 不复制到下游；需要查看渲染参数或复核档案时回上游仓库查阅，清单中通过 `upstream.omitted_upstream_assets` 显式记录 |
 
-下游基于该版本生成的派生处理产物（`roi/`、`splits/`、`sub_video/`、`subvideo-review/`）按需写入对应版本目录 `data/virtual/<version>/` 下，不得写入真实数据目录或混入 `data/splits/three-fold/`（详见 `data/README.md`）。
+下游基于该版本生成的派生处理产物（`roi/`、`splits/`、`sub_video/`、`subvideo-review/`）按需写入对应版本目录 `data/virtual/<version>/` 下，不得写入真实数据目录或混入 `data/splits/three-fold/`。
 
 ## 2. 导入准入门槛
 

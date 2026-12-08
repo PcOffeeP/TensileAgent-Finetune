@@ -10,7 +10,7 @@
 - **评测与微调前准备进展（2026-11-26 ~ 2026-12-07）**：
   - **共归档 14 组标准 Run + 1 组 5 模式时序敏感度探针就位**：在 [正式评测结果总入口](eval/runs/README.md) 与 [三画幅档完整必报项分档报告](eval/runs/width-band-breakdown.md) 共归档 `eval-dev-v1`（210 条 / 87 源）**14 组标准 Run** 与 **1 组时序敏感度探针**（含 2026-12-07 新归档的 `Qwen3-VL-8B-Instruct` 原生 `<video>` 8f/16f 基线及自动配对报告、`Qwen3-VL-8B-Instruct` 5 模式 1,050 请求时序探针，以及补齐静态快照/processor 逐帧像素上限核验并完成严格配对 Run B 的 `MiniCPM-V-4.5` 正式主榜）；`config/eval_paths.json` 已同步训练机 `gpu-train` 真实路径。
   - **首轮 SFT 主基座与 4090 QLoRA 配方已锁定（[DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md)）**：用户已锁定首轮微调主基座为 **`Qwen3-VL-8B-Instruct`**；训练机已完成独立 `vlm-sft` 环境（`transformers==4.57.6`、`LlamaFactory@4447137e`）搭建、4 款第一梯队基座 10 样本 8 帧 QLoRA 冒烟及黄金全分辨率对齐配方（`4-bit bnb` + `image_max_pixels=1,200,000` + `paged_adamw_8bit` + `expandable_segments:True`，峰值 `22,525 MiB`）+ `vLLM --enable-lora` 回环验真；**2026-12-07 已在训练机完成当前 520 条已确认 `fold_0_train` 干净样本的 16 帧预抽帧（8,320 张无损 PNG）、数据集构建、配置渲染、CPU 侧 `verify_runtime_input`（520/520 通过，最大 token `7,574 / 8,192`）与三层血缘审计（6 样本 96 帧 `alerts=0`），暂未启动正式训练**。
-  - **SFT 数据管线、评测扩展与质量护栏工具链已合入主线（PR #33–#34、PR #1–#6）**：双通道三折隔离 SFT 数据准备、三层帧血缘审计与 Colab 套件（[`script/five_label_sft/`](../script/five_label_sft/README.md)，PR #33 / #34 / #1）、时序敏感度与防捷径探针（[`temporal_probe.py`](../script/five_label_eval/temporal_probe.py) 与 [方案](eval/temporal-sensitivity-probe.md)，PR #3，已完成零样本 1,050 请求实跑归档）、`8f/16f <video>` 评测链路与自动三画幅档分档报告（[`width_band_report.py`](../script/five_label_eval/width_band_report.py)，PR #4，已完成零样本 8f/16f 实跑归档）、B3 分层覆盖率看板/`pre` 推荐/防漂移盲审工具（[`b3_coverage.py`](../script/subvideo_review/b3_coverage.py) 与 [说明](subvideo-b3-coverage-and-drift.md)，PR #5）以及虚拟数据集交接契约强校验与离线集成测试（[`virtual_dataset.py`](../script/checks/virtual_dataset.py)，PR #6）均已合入 `main`。
+  - **SFT 数据管线、评测扩展与质量护栏工具链已合入主线（PR #33–#34、PR #1–#6）**：双通道三折隔离 SFT 数据准备、三层帧血缘审计与 Colab 套件（[`script/five_label_sft/`](../script/five_label_sft/README.md)，PR #33 / #34 / #1）、时序敏感度与防捷径探针（[`temporal_probe.py`](../script/five_label_eval/temporal_probe.py)，PR #3，已完成零样本 1,050 请求实跑归档）、`8f/16f <video>` 评测链路与自动三画幅档分档报告（[`width_band_report.py`](../script/five_label_eval/width_band_report.py)，PR #4，已完成零样本 8f/16f 实跑归档）、B3 分层覆盖率看板/`pre` 推荐/防漂移盲审工具（[`b3_coverage.py`](../script/subvideo_review/b3_coverage.py) 与 [说明](subvideo-b3-coverage-and-drift.md)，PR #5）以及虚拟数据集交接契约强校验与离线集成测试（[`virtual_dataset.py`](../script/checks/virtual_dataset.py)，PR #6）均已合入 `main`。
   - **独立虚拟补充测评设计已落盘**：[独立虚拟补充测评集设计方案](research/virtual-eval-supplement-design.md) 已归档，正式虚拟测评视频制作交回 Codex（配合 Blender MCP），Antigravity Phase 0 的 6 条 EEVEE PBR 对照试片归档于 `BlenderTensileVideo/review/phase0-eval-comparison-20261126/` 作视觉对照参考。
 - **尚未启动项**：正式三折 SFT 训练（须待 `fold_0_train` `pre` 补标收敛至 640 条并严守 `DEC-008` 三折隔离红线，不在整份 `eval-dev-v1` 上训练，Fold 0 仅在 `eval-dev-v1 ∩ fold_0_val` 69 条上验证）、固定封存测试集 `eval-test-v1` 终测、数据发布与旧 `versioning` 晋级接入均**未执行**；源标注表发现的疑似错标已登记在 `§8 SOURCE-RELABEL`（10 源 13 字段），当前暂不改表。
 
@@ -38,7 +38,7 @@
 ### 当前进展
 
 - **评价设计与决策已成型**：[整体模型测评设计](design-test.md)已记录质量及性能、五类标签分母与失败处理、多模型及三组数据对照、测试安排与记录方式；[DEC-003](decisions/0003-five-label-eval-scope.md)（DF-043）已确认 11 项核心口径，含源级「无法判读」样本进入训练与评价（作为「无法判断」能力类别）、多选 8 叶项与 `over_uncertain_rate`、本轮只报数不设正式阈值与性能门槛、诊断题不纳入本轮主评价、虚拟视频仅做试制与链路检查。
-- **评测输入契约与方案文件已拆分归位**：2026-11-14 将原单文件索引 `docs/eval-input-contract.md` 并入 [评测专题目录](eval/README.md) 并拆为 6 篇专题（`output-contract.md`、`prompt.md`、`inference-entry.md`、`input-record.md`、`eval-subset.md`）；另已形成 [基座模型测评方案](eval/base-model-eval-plan.md)、[帧对应抽帧取证](frame-correspondence-evidence.md)（[DEC-005](decisions/0005-frame-correspondence-evidence.md)）及未冻结的 [Agent 视觉与交付契约草案](eval/agent-handoff-contract-draft.md)。
+- **评测输入契约与方案文件已拆分归位**：2026-11-14 将原单文件索引 `docs/eval-input-contract.md` 拆分为 `docs/eval/` 专题文件（`output-contract.md`、`prompt.md`、`inference-entry.md`、`input-record.md`、`eval-subset.md`；冗余中转目录页已于 2026-12-08 盲测消融 0/18 打开后移除）；另已形成 [基座模型测评方案](eval/base-model-eval-plan.md)、[帧对应抽帧取证](frame-correspondence-evidence.md)（[DEC-005](decisions/0005-frame-correspondence-evidence.md)）及未冻结的 [Agent 视觉与交付契约草案](eval/agent-handoff-contract-draft.md)。
 - **评分工具完成合成验证**：用户已确认五类逐项输出、准确率与召回分母、失败与未知分列、冲突逐项评分，以及精确率、误报率和五类全对的补充口径（DF-030）。[本地评分工具](../script/five_label_eval/README.md)与身份清单草稿工具已通过人工构造的合成数据核验；完整片段与实际输入的人审分开，真实与虚拟分开。标签名称同步的浏览器核验亦基于合成 CSV，不代表真实标注或真实模型评价已验证。
 - **位置校准规则已降级收敛**：按 [DEC-003](decisions/0003-five-label-eval-scope.md) 第 7 条，以 [位置校准样例集](label-calibration/README.md) 现存 9 例样例与 [标签说明](label.md) 第 5 节「断裂位置」规则为准，不再整批重标。
 - **多模型调研与独立抽帧取证 CLI 已落地（2026-11-24）**：PR #20 已合入三篇专项调研（[8B/9B 模型选型对比](research/vlm-8b-9b-model-comparison.md)、[8 帧抽帧口径方案](research/model-input-frame-sampling-options.md)、[训练机前置体检与推理适配器规划](research/eval-preflight-and-adapter-plan.md)）；PR #21 已合入 `DEC-005` 独立帧对应抽帧取证 CLI（[script/frame_correspondence/README.md](../script/frame_correspondence/README.md)，尚未在真实运行产物上实跑）。
@@ -164,7 +164,7 @@
 - [x] 重生成后按新批次身份完成 B0 校准批（32/32，2026-11-23）与 B1 固定 test 批（314/314，2026-11-24）；旧批次 37 条修订按历史保留、不改写不删除。
 - [x] 清理 4 条既有 `facts.yaml` 原文消失条目（DF-022、DF-027、DF-047×2）：已于 PR #9（2026-11-21）归零（`gone = 0`）。
 - [ ] 结合人工审核反馈归纳重复问题；如确需调整规则或重生成真实／虚拟媒体，先提交方案并取得用户明确授权。
-- [ ] 确认虚拟视频（110 条真实源之外）的窗口切分策略与 schema 去留：当前 [`script/subvideo_generation/virtual.py`](../script/subvideo_generation/virtual.py) 仅采用暂定滑窗（20 秒窗、15 秒步长，`role=window`，单一策略点 `plan_virtual_windows`，换策略不可 `--resume`）；目录约定为 `data/virtual/<版本>/`（见 [data/README.md](../data/README.md)，首批 `video-V1` 已迁入，PR #6 已在 [`script/checks/virtual_dataset.py`](../script/checks/virtual_dataset.py) 与 [`script/integration_tests/test_virtual_handoff_contract_integration.py`](../script/integration_tests/test_virtual_handoff_contract_integration.py) 补齐交接契约强校验与离线集成测试），独立 schema `tensile-virtual-sub-video/1` 是否长期保留一并待定。按 [DEC-003](decisions/0003-five-label-eval-scope.md) 第 6 条，虚拟视频不纳入本轮主评价，当前暂缓推进。
+- [ ] 确认虚拟视频（110 条真实源之外）的窗口切分策略与 schema 去留：当前 [`script/subvideo_generation/virtual.py`](../script/subvideo_generation/virtual.py) 仅采用暂定滑窗（20 秒窗、15 秒步长，`role=window`，单一策略点 `plan_virtual_windows`，换策略不可 `--resume`）；目录约定为 `data/virtual/<版本>/`（见 [虚拟数据集交接契约](virtual-dataset-handoff-contract.md)，首批 `video-V1` 已迁入，PR #6 已在 [`script/checks/virtual_dataset.py`](../script/checks/virtual_dataset.py) 与 [`script/integration_tests/test_virtual_handoff_contract_integration.py`](../script/integration_tests/test_virtual_handoff_contract_integration.py) 补齐交接契约强校验与离线集成测试），独立 schema `tensile-virtual-sub-video/1` 是否长期保留一并待定。按 [DEC-003](decisions/0003-five-label-eval-scope.md) 第 6 条，虚拟视频不纳入本轮主评价，当前暂缓推进。
 - [ ] 明确仅有断裂时间点（无帧号）时的源帧定位办法，以及人工审核完成后的数据发布接口。
 
 ### 完成标准
@@ -402,7 +402,7 @@
 ### 完成结果
 
 - 按用户确认的 [标签说明](label.md) 完成 110 条源视频五类标签标注；无法定位精确断裂帧的视频按 DF-013 记录时间上下界，不视为漏标。
-- 第二轮成果位于 `data/`：[标注表](../data/annotation-table-full.csv) 及本地原视频目录 `data/videos/`（媒体不入 Git，目录约定见 [data/README.md](../data/README.md)），CSV 视频路径以项目根目录为基准；材料类型已按唯一视频 ID 和文件名从 `data/source/annotations/all_videos_tag.csv` 补全。
+- 第二轮成果位于 `data/`：[标注表](../data/annotation-table-full.csv) 及本地原视频目录 `data/videos/`（媒体不入 Git，由 `.gitignore` 忽略），CSV 视频路径以项目根目录为基准；材料类型已按唯一视频 ID 和文件名从 `data/source/annotations/all_videos_tag.csv` 补全。
 - 用户确认本轮无需维护旧原视频与旧子视频的对应关系。
 
 ### 历史验证记录（2026-11-07 本机基线）
