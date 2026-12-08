@@ -276,7 +276,7 @@ F–I 的边界按本轮已确认口径执行，与原文表述不同处依决�
 - 发布验收只核对媒体与来源可用、无漏项、无跨集合冲突；数据完整性验收与模型效果评价分别报告（DF-006）。发布不自动授权正式测评、模型运行或训练。
 
 **2026-12-08 落地状态对齐说明：**
-- **离线评测与离线 SFT 已代码化落实上述「发布三问」**：评测侧已冻结 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json) 与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json) 并在 `script/five_label_eval/` 全入口落地 `DEC-007` 代码防泄漏守卫；训练侧已通过 [`script/five_label_sft/`](../script/five_label_sft/README.md)（`build_dataset.py`、`render_config.py`、`verify_runtime_input.py`、`contact_sheet.py`）将三折隔离断言、`ReviewApp.matches` 审核身份核验、帧血缘 `frame_lineage.jsonl` 与受控封签 `sft_adapter_provenance.json` 固化进代码。因此，**无需等待单独的全量数据发布前置流程即可推进 Fold 0 离线微调**（正式开训仍须遵循 [DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md) 的分阶段确认授权与三折隔离红线）。
+- **离线评测与离线 SFT 已代码化落实上述「发布三问」**：评测侧已冻结 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json) 与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json) 并在 `script/five_label_eval/` 正式评测主流程（转换、清单构建、抽帧、推理、评分）默认执行 `DEC-007` 排除守卫；训练侧已通过 [`script/five_label_sft/`](../script/five_label_sft/README.md)（`build_dataset.py`、`render_config.py`、`verify_runtime_input.py`、`contact_sheet.py`）将三折隔离断言、`ReviewApp.matches` 审核身份核验、帧血缘 `frame_lineage.jsonl` 与受控封签 `sft_adapter_provenance.json` 固化进代码。因此，**无需等待单独的全量数据发布前置流程即可推进 Fold 0 离线微调**（正式开训仍须遵循 [DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md) 的分阶段确认授权与三折隔离红线）。
 - **「全量数据发布」收口定位**：原 E 阶段面向全量与跨仓的独立数据发布包收口为三折开发集审核全部完成、或进入 J 阶段向 `TensileAgent` 跨仓交付时的只读冻结发布包与校验摘要，不作为当前离线微调的前置阻塞项。
 
 **本节失效条件：** 上游阶段方案（标签与 Prompt 方案、训练方案、测评方案、Agent 跨仓交付契约）确认或变化时，重新核对本节对应阶段；原大纲恢复或另有文档承担 F–J 阶段衔接时，本节整体重核。
