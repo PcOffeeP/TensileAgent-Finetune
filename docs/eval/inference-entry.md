@@ -33,7 +33,7 @@
 | --- | --- |
 | 输入 1 | `--manifest`：清单顶层 `manifest_version` + `samples[]`，每 sample 带 `IDENTITY`（`manifest_sha256/candidate_id/clip_sha256/source_id/source_type`） |
 | 输入 2 | `--input-config`：每个候选一条输入记录（结构见 `docs/eval/input-record.md`）；记录中的 `clip_sha256`／`record_schema`／`manifest_sha256` 必须与清单一致，否则入口拒绝 |
-| 输入 3 | `--prompt-file`：正文文本；本切片只取其 `prompt@sha256:` 身份，不把正文发出去 |
+| 输入 3 | `--prompt-file`：正文文本；`load_prompt` 统一计算 `prompt@sha256:` 用于身份追溯，`http` 与 `transformers` backend 会将正文发送给推理端点，仅 `fake` backend 跳过外发 |
 | 输出 | `predictions.jsonl`，每候选每批一行，字段与 `score.py` 对齐（见 `docs/eval/output-contract.md` §3） |
 
 ## 4. 身份字段填写口径

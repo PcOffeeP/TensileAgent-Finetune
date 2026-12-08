@@ -96,8 +96,12 @@ def test_output_guard_blocks_both_new_and_existing_files_under_data_and_symlinks
     # Both existing AND non-existent paths under forbidden data/ must be rejected unconditionally
     with pytest.raises(UnsafeOutputPathError):
         assert_safe_output_path(existing_in_data, forbidden_roots=(fake_data,))
+    assert existing_in_data.read_text(encoding="utf-8") == "{}"
+
     with pytest.raises(UnsafeOutputPathError):
         assert_safe_output_path(nonexistent_in_data, forbidden_roots=(fake_data,))
+    assert not nonexistent_in_data.exists()
+    assert not nonexistent_in_data.parent.exists()
 
     # Symlink target and symlink parent must be rejected
     outside_dir = tmp_path / "out"

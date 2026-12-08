@@ -35,8 +35,8 @@ jobs:
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git diff --name-only "$BASE_SHA...HEAD" > /tmp/pr_changed_files.txt
-          python -m script.checks.pr_policy --changed-files-from /tmp/pr_changed_files.txt
+          git diff --name-status --no-renames -z "$BASE_SHA...HEAD" > /tmp/pr_changed_files.z
+          python -m script.checks.pr_policy --name-status-z-from /tmp/pr_changed_files.z
 
   facts-baseline:
     name: facts-baseline
@@ -99,7 +99,8 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff --name-only "$BASE_SHA...HEAD" | grep -q '^script/subvideo_generation/'; then
+          git diff --name-status --no-renames -z "$BASE_SHA...HEAD" > /tmp/pr_changed_files.z
+          if python3 -m script.checks.pr_policy --check-prefix script/subvideo_generation/ --name-status-z-from /tmp/pr_changed_files.z; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
