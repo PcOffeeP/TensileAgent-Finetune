@@ -24,4 +24,6 @@
 9. `video_0063`（第 64 行）：
    - `断裂位置`：`标距外非根部` → `标距内`
 
+**已定案执行口径（2026-12-08 用户确认）：** 先继续攒批、不阻塞 Fold 0 微调与评测（`script/five_label_sft/`、`script/five_label_eval/`、`script/subvideo_review/` 均不直接读源表 CSV）；待后续人工审核收尾、或需要整片级 Agent 评测／源级统计前，再原地改回 `data/annotation-table-full.csv`（不另建 override 双轨文件），且坚持「四不动」——不动 `data/splits/three-fold/*.json`、不动 `data/sub_video/`、不动 `docs/label.md`、不动 `reviews.json`。完整清单与收尾步骤见 `docs/TODO.md` §8（`SOURCE-RELABEL`）。
+
 **失效条件：** 上述字段合入 `data/annotation-table-full.csv` 或被 `docs/TODO.md` §8（`SOURCE-RELABEL`）正式修订取代后失效；若后续再审出新的已确认源表错标，须同步更新本文件。
