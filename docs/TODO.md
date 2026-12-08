@@ -376,7 +376,7 @@
 
 ### 后续前置工作
 
-- **历史划分指纹保留**：`data/splits/three-fold/manifest.json` 的 `inputs."labels.csv".sha256` 记录的是 2026-11-19 生成划分时的历史指纹（`c928bea3…c1ec354c`），检查项 L1-02（见 [checks.md](checks.md)）当前为黄灯；改表后应保留历史划分清单，另在变更单与 `docs/facts.yaml` DF-033 追加新 CSV 指纹，不为消黄改写历史划分清单（当前已含开发集来源 `video_0043`、`video_0046`、`video_0056`，正式改表时须评估是否重跑开发三折划分）。
+- **历史划分指纹保留**：`data/splits/three-fold/manifest.json` 的 `inputs."labels.csv".sha256` 记录的是 2026-11-19 生成划分时的历史指纹（`c928bea3…c1ec354c`）；改表后应保留历史划分清单，另在变更单与 `docs/facts.yaml` DF-033 追加新 CSV 指纹，不为消黄改写历史划分清单（当前已含开发集来源 `video_0043`、`video_0046`、`video_0056`，正式改表时须评估是否重跑开发三折划分）。
 - **源级统计与文档同步**：同步更新 [整体标签分布](label-distribution.md)、[划分设计](split/data-split-design.md)、[测评数据覆盖建议](research/evaluation-data-requirements.md) 与 `data/split-inputs/source-groups-20261107.json` 的来源指纹。
 - **事实链与规则边界**：在 `docs/facts.yaml` DF-033 的标注表 SHA 链（`9970d259…` → `2f046b06…` → `c928bea3…`）追加新 SHA，不就地覆盖旧值；在变更单与 `docs/facts.yaml` 中显式写明 `docs/label.md` 与 DF-049 的「源标注层不动」仅指片段层删除「无」不连带改源表，而非禁止修正源表错标——**切勿为此顺手编辑 `docs/label.md`**（审核身份包含该文件字节哈希 `label_rules_sha256`，哪怕只改说明文字，重启审核服务后也会将全部 1,027 条现有确认记录归入历史）。
 - **ROI 清单评估**：明确是否重扫 `data/roi/manifest.json`（重扫只刷标签快照与指纹、不重编码视频；不重扫则清单快照滞后），将取舍写入变更单。

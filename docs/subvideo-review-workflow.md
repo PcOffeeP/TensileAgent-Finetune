@@ -40,7 +40,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider \
   script/subvideo_review/tests
 ```
 
-对应入口分别为生成子视频的 `script/subvideo_generation/generate.py` 与视频审查的 `script/subvideo_review/server.py`。当前全仓最新测试与检查规模见 [检查机制台账](checks.md) 与 [整体模型测评设计第 6 节](design-test.md)。
+对应入口分别为生成子视频的 `script/subvideo_generation/generate.py` 与视频审查的 `script/subvideo_review/server.py`。当前检查与测试口径以 `.github/workflows/pr-checks.yml`、`pyproject.toml` 与 [整体模型测评设计第 6 节](design-test.md)为准。
 
 ## 4. 真实事件与虚拟事件分别追踪
 

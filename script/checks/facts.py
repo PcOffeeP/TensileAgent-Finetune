@@ -19,13 +19,13 @@ DOC_PATH_RE = re.compile(
     r"(?<![A-Za-z0-9_./\-])"
     r"(?P<ref>"
     r"(?:\.\.?/)*"
-    r"(?:docs|pipeline|finetune|versioning|tests|scripts|records)/"
+    r"(?:docs|pipeline|finetune|versioning|tests|scripts|script|data|config|records)/"
     r"[A-Za-z0-9_./\-]+\.(?:md|py|jsonl|json|yaml|yml|csv)"
     r")(?![A-Za-z0-9_])"
 )
 # 全角省略号占位：ASCII 正则提不到这种写法（如 `docs/plans/…report.md`），单列一条 NOTE 以免静默消失。
 ELLIPSIS_HINT_RE = re.compile(
-    r"(?:docs|pipeline|finetune|versioning|tests|scripts|records)/\S*…"
+    r"(?:docs|pipeline|finetune|versioning|tests|scripts|script|data|config|records)/\S*…"
 )
 # 白名单规则关键字：`refs:` 与 `files:` 可单独出现，也可同行同时出现（两个都匹配才豁免）。
 RULE_KEYWORD_RE = re.compile(r"(?:^|\s)(?P<kind>refs|files):\s*")
@@ -689,7 +689,9 @@ def main(argv=None) -> int:
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--facts", type=Path)
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--strict", action="store_true")
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument("--strict", action="store_true")
+    mode_group.add_argument("--baseline", action="store_true")
     parser.add_argument("--check-doc-paths", action="store_true")
     parser.add_argument("--allowlist", type=Path)
     args = parser.parse_args(argv)
@@ -708,7 +710,11 @@ def main(argv=None) -> int:
               f"本机无法核对 {totals['unverifiable']}，结构错误 {totals['structure']}，"
               f"structure_errors {totals['structure_errors']}")
         print("合计:", totals)
-    return int(args.strict and (bool(report["structure_errors"]) or any(report["totals"][key] for key in ("gone", "ambiguous", "unverifiable", "structure"))))
+    if args.strict:
+        return int(bool(report["structure_errors"]) or any(report["totals"][key] for key in ("gone", "ambiguous", "unverifiable", "structure")))
+    if args.baseline:
+        return int(bool(report["structure_errors"]) or any(report["totals"][key] for key in ("gone", "ambiguous", "structure")))
+    return 0
 
 
 if __name__ == "__main__":

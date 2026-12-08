@@ -797,8 +797,8 @@ facts:
         expect: '`fake` backend 的 `model_id` 固定为字符串 `fake`'
       - ref: docs/TODO.md:298
         expect: 命中 `fake` 即报错退出
-      - ref: docs/eval/inference-entry.md:94
-        expect: '**唯一已实现**'
+      - ref: docs/eval/inference-entry.md:88
+        expect: 不产生任何真实判读结论；不得用于评测结论
     established: 2026-11-14
     established_by: 规格核对：docs/eval-migration-plan.md 与 docs/eval/inference-entry.md 文档核对；其中报告生成的 model_id 校验属迁移规格要求、尚未实现（迁移点判据未勾选，本仓 script/ 无该实现），不应当作已落地行为引用
     supersedes: null
@@ -1095,10 +1095,8 @@ facts:
         expect: 该批次已退役，清单已删除，`data/sub_video/videos` 现为空目录
       - ref: docs/TODO.md:98
         expect: 该批次已退役，其清单、摘要和核验记录已删除
-      - ref: docs/checks.md:66
-        expect: 旧批次的清单与核验记录已移除，当前无可查对象
     established: 2026-11-19
-    established_by: 批次退役与删除核对——`docs/TODO.md` 的 DATA-HANDOFF 记录、训练机审查 runbook、检查体系文档，加当前工作树路径核对（`data/sub_video` 下只剩空的 `videos/`）。
+    established_by: 批次退役与删除核对——`docs/TODO.md` 的 DATA-HANDOFF 记录与训练机审查 runbook，加当前工作树路径核对（`data/sub_video` 下只剩空的 `videos/`）。
     supersedes: DF-046 的「videos 待删除、清单三件待标记作废、仍在工作树中」部分；DF-048 的「本机副本实有 1,621 个 .mp4 且可直接用于人工审查」部分
     affects: [data, ops]
 
