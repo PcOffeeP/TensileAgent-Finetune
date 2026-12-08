@@ -16,6 +16,7 @@ from script.five_label_eval.exclusions import (
     DEFAULT_EXCLUSIONS_PATH,
     DevExclusions,
     candidate_ids_sha256,
+    assert_training_ids_allowed,
     load_candidate_selection,
     load_dev_exclusions,
 )
@@ -417,6 +418,7 @@ def load_fold_isolation_context(
         if not isinstance(row, dict) or not isinstance(row.get("candidate_id"), str):
             raise InputError(f"{m_path}: invalid candidate object")
         cid = row["candidate_id"]
+        assert_training_ids_allowed(cid, row.get("source_video_id"), row.get("source_id"))
         if cid in manifest_by_id:
             raise InputError(f"{m_path}: duplicate candidate_id {cid!r}")
         manifest_by_id[cid] = row
@@ -425,6 +427,7 @@ def load_fold_isolation_context(
     fold_val_path = s_dir / f"fold_{fold}_val.json"
     test_path = s_dir / "test.json"
     fold_train_sources, fold_train_sha = _load_split_video_ids(fold_train_path)
+    assert_training_ids_allowed(*fold_train_sources)
     fold_val_sources, fold_val_sha = _load_split_video_ids(fold_val_path)
     test_sources, test_sha = _load_split_video_ids(test_path)
 
@@ -545,6 +548,7 @@ def assert_no_fold_leakage(
             raise InputError(f"{context}: sample missing candidate_id")
         if not isinstance(sid, str) or not sid.strip():
             raise InputError(f"{context}:{cid}: sample missing source_id")
+        assert_training_ids_allowed(cid, sid)
         if cid in seen_cids:
             raise InputError(f"{context}: duplicate candidate_id {cid!r}")
         seen_cids.add(cid)

@@ -983,7 +983,7 @@ def _write_audit_record_with_result(project_root, output_dir=None, *, portable=F
         return result, record
 
 
-def main():
+def main(*, require_videos_dir=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--output-dir", type=Path, help="default: PROJECT_ROOT/data/sub_video")
@@ -993,7 +993,8 @@ def main():
     parser.add_argument("--write-audit", action="store_true")
     parser.add_argument("--replace-audit", action="store_true")
     parser.add_argument("--portable-audit", action="store_true", help="read-only audit after copying outputs; no claim of current RGB replay")
-    parser.add_argument("--videos-dir", type=Path, help="cut one window batch from this directory's top-level mp4 files; replaces the 110-source project mode and requires --output-dir")
+    parser.add_argument("--mode", choices=("window", "event-anchor"), default="window")
+    parser.add_argument("--videos-dir", type=Path, required=require_videos_dir, help="cut one window batch from this directory's top-level mp4 files; replaces the 110-source project mode and requires --output-dir")
     parser.add_argument("--verification", choices=VERIFICATION_MODES, default=None,
                         help="how much frame evidence the batch records: full replays the source and the clip frames, "
                              "basic (default) only probes the encoded output, none skips even that probe")
@@ -1004,6 +1005,8 @@ def main():
         parser.error("--write-audit requires --audit-only")
     if args.replace_audit and not args.write_audit:
         parser.error("--replace-audit requires --write-audit")
+    if args.mode == "event-anchor" and args.videos_dir is None:
+        parser.error("--mode event-anchor requires --videos-dir")
     if args.write_audit and args.videos_dir is not None:
         parser.error("--write-audit cannot be combined with --videos-dir")
     if args.videos_dir is not None:
@@ -1018,7 +1021,7 @@ def main():
         if args.output_dir is None:
             parser.error("--videos-dir requires an explicit --output-dir")
         try:
-            manifest = virtual.run(args.project_root, args.videos_dir, args.output_dir,
+            manifest = virtual.run(args.project_root, args.videos_dir, args.output_dir, mode=args.mode,
                                    plan_only=args.plan_only, resume=args.resume)
         except (base.PilotError, OSError, ValueError, KeyError, TypeError) as exc:
             parser.exit(1, str(exc) + "\n")

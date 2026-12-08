@@ -23,6 +23,17 @@
       "prompts_dir": "script/five_label_eval/prompts",
       "output_dir": "/home/liuyang/文档/TensileAgent-Finetune/evaluations/eval-dev-v1/frames",
       "score_output_dir": "/home/liuyang/文档/TensileAgent-Finetune/evaluations/eval-dev-v1/score"
+    },
+    "virtual-eval-v1": {
+      "source_videos": "data/virtual/eval-virtual-v1/videos",
+      "roi_videos": "data/virtual/eval-virtual-v1/videos",
+      "sub_video_dir": "data/virtual/eval-virtual-v1/sub_video",
+      "sub_video_manifest": "data/virtual/eval-virtual-v1/sub_video/manifest.json",
+      "sub_video_videos": "data/virtual/eval-virtual-v1/sub_video/videos",
+      "review_store": "data/virtual/eval-virtual-v1/subvideo-review/reviews.json",
+      "output_dir": "data/virtual/eval-virtual-v1/eval_inputs",
+      "score_output_dir": "data/virtual/eval-virtual-v1/eval_inputs/score",
+      "prompts_dir": "script/five_label_eval/prompts"
     }
   }
 }

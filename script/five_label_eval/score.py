@@ -308,10 +308,13 @@ def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None
                 f"score eval_subset_id mismatch: manifest={manifest_subset_id!r} != predictions={sorted(subset_ids_seen)}"
             )
         subset_ids_seen.add(manifest_subset_id)
+    frozen = None
     if len(subset_ids_seen) == 1:
         from .exclusions import verify_frozen_subset_samples
         bound_subset_id = next(iter(subset_ids_seen))
-        verify_frozen_subset_samples(bound_subset_id, samples.values(), context="score manifest")
+        frozen = verify_frozen_subset_samples(bound_subset_id, samples.values(), context="score manifest")
+        if frozen and manifest.get("eval_pairs") != frozen.eval_pairs:
+            raise InputError("score: counterfactual pair index differs from frozen subset")
     input_index = {}
     for review in input_reviews:
         for key in ("candidate_id", "clip_sha256") + REQUEST_KEYS + ("input_review_id",):
@@ -335,9 +338,21 @@ def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None
             for key in IDENTITY:
                 if review[key] != sample[key]:
                     raise InputError(f"locked review identity mismatch: {cid}/{key}")
+        if frozen and (review is None or review.get("review_status") != "confirmed"
+                       or label_digest(review.get("labels")) != frozen.full_labels_sha256[cid]):
+            raise InputError(f"{cid}: full-clip labels differ from frozen review")
         confirmed = review is not None and review["review_status"] == "confirmed"
         truth = human_truth(review.get("labels") if confirmed else None)
         pred = pred_index.get(cid)
+        if frozen and pred:
+            base_input = frozen.input_ids[cid]
+            from .backends import channel_input_id
+            video_input = channel_input_id(base_input, modality="video", num_frames=8)
+            text_input = channel_input_id(base_input, modality="images", num_frames=8, no_image=True)
+            if pred["input_id"] not in (base_input, video_input, text_input):
+                raise InputError(f"{cid}: prediction input differs from audited virtual frames")
+            if pred["input_id"] == text_input and pred.get("input_review_id") is not None:
+                raise InputError(f"{cid}: a no-image control cannot use an eight-frame visibility audit")
         status = pred["status"] if pred else "unprocessed"
         extraction = extract(pred["raw_output"]) if status == "success" else {
             "fields": {f: {"status": status, "value": None} for f in FIELDS},
@@ -349,6 +364,8 @@ def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None
         input_truth, evidence = {}, {}
         input_confirmed = ir is not None and ir["review_status"] == "confirmed"
         if input_confirmed:
+            if frozen and label_digest(ir.get("fields")) != frozen.input_fields_sha256[cid]:
+                raise InputError(f"{cid}: actual-input fields differ from frozen visibility audit")
             if not isinstance(ir.get("fields"), dict):
                 raise InputError(f"{cid}: confirmed input review requires fields object")
             for group in MULTIS:
@@ -469,6 +486,56 @@ def aggregate(rows, truth_key):
             "fields": {f: field_metrics(rows, f, truth_key) for f in FIELDS}}
 
 
+def label_digest(fields):
+    raw = json.dumps(fields, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def validate_pairs(pairs, samples):
+    if not isinstance(pairs, list) or not pairs:
+        raise InputError("eval_pairs must be a nonempty list")
+    seen, comparisons = set(), set()
+    for pair in pairs:
+        if not isinstance(pair, dict):
+            raise InputError("invalid counterfactual pair")
+        for key in ("pair_id", "field", "positive_candidate_id", "negative_candidate_id"):
+            require_text(pair, key, "counterfactual pair")
+        pos, neg = pair["positive_candidate_id"], pair["negative_candidate_id"]
+        comparison = (pair["field"], frozenset((pos, neg)))
+        if (pair["pair_id"] in seen or comparison in comparisons or pos == neg or pair["field"] not in FIELDS
+                or any(samples.get(cid, {}).get("source_type") != "virtual" for cid in (pos, neg))):
+            raise InputError(f"invalid or duplicate counterfactual pair {pair['pair_id']}")
+        if samples[pos].get("source_id") and samples[pos]["source_id"] == samples[neg].get("source_id"):
+            raise InputError("counterfactual pair requires different source videos")
+        seen.add(pair["pair_id"])
+        comparisons.add(comparison)
+
+
+def counterfactual_pairs(pairs, rows):
+    by_id = {r["sample"]["candidate_id"]: r for r in rows}
+    validate_pairs(pairs, {cid: row["sample"] for cid, row in by_id.items()})
+    result = {"total_pairs": len(pairs)}
+    for basis, truth_key in (("full_clip", "truth"), ("actual_input", "input_truth")):
+        correct = eligible = 0
+        for pair in pairs:
+            field = pair["field"]
+            members = [by_id[pair[k]] for k in ("positive_candidate_id", "negative_candidate_id")]
+            truth = [m[truth_key][field] for m in members]
+            if any(cell["status"] != "valid" or cell["value"] == "无法判断" for cell in truth):
+                continue
+            if basis == "actual_input" and any(m["input_evidence"][field] != "sufficient" for m in members):
+                continue
+            values = [cell["value"] for cell in truth]
+            if values[0] == values[1] or (field not in SINGLES and values != ["是", "否"]):
+                if basis == "full_clip":
+                    raise InputError(f"{pair['pair_id']}: confirmed labels disagree with pair direction")
+                continue
+            eligible += 1
+            correct += all(m["extraction"]["fields"][field] == cell for m, cell in zip(members, truth))
+        result[basis] = ratio(correct, eligible)
+    return result
+
+
 def _score_impl(manifest, reviews, predictions, input_reviews=(), *, exclusions=None, enforce_exclusions=True):
     rows = prepare(manifest, reviews, predictions, input_reviews,
                    exclusions=exclusions, enforce_exclusions=enforce_exclusions)
@@ -488,6 +555,8 @@ def _score_impl(manifest, reviews, predictions, input_reviews=(), *, exclusions=
                                                    "actual_input": aggregate(subset, "input_truth")}
                                              for sid in sorted({r["sample"]["source_id"] for r in selected})
                                              for subset in ([r for r in selected if r["sample"]["source_id"] == sid],)}}
+    if "eval_pairs" in manifest:
+        groups["virtual"]["counterfactual_pairs"] = counterfactual_pairs(manifest["eval_pairs"], rows)
     return {"scoring_version": VERSION, "supplementary_formula_status": "user_confirmed_supplementary_statistics", "manifest_version": manifest["manifest_version"],
             "groups": groups, "samples": rows,
             "limits": ["No media opened; human reviews are supplied inputs, not independently verified.",
@@ -506,6 +575,9 @@ def display_ratio(metric):
 def report(result):
     lines = [f"# 五类标签评分（{VERSION}）", "", "完整片段与实际输入分别计分；真实与虚拟分别报告。无加权总分、阈值或晋级。", "精确率、显式负例误报率、五类全对是用户已确认的补充统计，不设通过阈值或自动晋级。", ""]
     for kind, data in result["groups"].items():
+        if pairs := data.get("counterfactual_pairs"):
+            for basis in ("full_clip", "actual_input"):
+                lines.append(f"虚拟反事实配对全对率（{basis}）：{display_ratio(pairs[basis])}")
         for basis in ("full_clip", "actual_input"):
             group = data[basis]
             lines.extend([f"## {kind} / {basis}", "", f"片段 {group['clips']}；来源 {group['sources']}；请求状态 {json.dumps(group['request_status_counts'], ensure_ascii=False)}；审核状态 {json.dumps(group['review_status_counts'], ensure_ascii=False)}。",
@@ -576,6 +648,9 @@ def main(argv=None):
                              read_jsonl(args.input_reviews), exclusions=exclusions, enforce_exclusions=not args.allow_excluded)
         result["input_files"] = {k: {"path": str(p), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for k, p in paths.items()}
         output = Path(args.output)
+        if any(r["sample"]["candidate_id"].startswith("veval_") for r in result["samples"]):
+            from .paths import require_virtual_outputs
+            require_virtual_outputs(output)
         output.mkdir(parents=True, exist_ok=False)
         (output / "results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (output / "report.md").write_text(report(result), encoding="utf-8")

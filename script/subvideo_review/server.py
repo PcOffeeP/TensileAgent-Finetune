@@ -176,16 +176,20 @@ def confined_file(root, relative):
 
 
 class ReviewApp:
-    def __init__(self, project_root, *, manifest=None, records=None, max_media_bytes=512 * 1024 * 1024):
+    def __init__(self, project_root, *, manifest=None, records=None, domain="real", max_media_bytes=512 * 1024 * 1024):
         self.root = Path(project_root).resolve(strict=True)
+        if domain not in ("real", "virtual"):
+            raise ReviewError("unknown review domain")
+        self.domain = domain
+        default_batch = self.root / ("data/virtual/eval-virtual-v1/sub_video" if domain == "virtual" else "data/sub_video")
         try:
-            self.batch_definitions = batches.load_definitions(self.root / "data/subvideo-review/batches.json")
+            self.batch_definitions = batches.load_definitions(self.root / "data/subvideo-review/batches.json") if domain == "real" else []
         except FileNotFoundError:
             self.batch_definitions = []
         self.exclusions_path = self.root / "data/splits/dev-exclusions.json"
         self.dec007_exclusions = load_dev_exclusions(self.exclusions_path)
         self.file_signatures = {}
-        self.manifest_path = Path(manifest) if manifest else self.root / "data/sub_video/manifest.json"
+        self.manifest_path = Path(manifest) if manifest else default_batch / "manifest.json"
         if not self.manifest_path.is_absolute():
             self.manifest_path = self.root / self.manifest_path
         self.manifest_path = self.manifest_path.resolve(strict=True)
@@ -193,14 +197,23 @@ class ReviewApp:
         self.manifest_sha256 = digest(raw)
         self.manifest = json.loads(raw)
         self.media_root = self.manifest_path.parent
-        self.records_path = Path(records) if records else self.root / "data/subvideo-review/reviews.json"
+        store_dir = self.root / "data/subvideo-review"
+        if domain == "virtual":
+            dataset = self.media_root.parent
+            if (dataset.parent != self.root / "data/virtual" or self.media_root.name != "sub_video"
+                    or self.manifest_path.name != "manifest.json"):
+                raise ReviewError("virtual review requires data/virtual/<version>/sub_video/manifest.json")
+            store_dir = dataset / "subvideo-review"
+        elif self.manifest.get("source_type") == "virtual":
+            raise ReviewError("virtual eval manifest requires --domain virtual")
+        self.records_path = Path(records) if records else store_dir / "reviews.json"
         if not self.records_path.is_absolute():
             self.records_path = self.root / self.records_path
         self.records_path = self.records_path.resolve()
         protected = [self.manifest_path, self.root / "data/annotation-table-full.csv", self.root / "data/roi/manifest.json"]
         if (self.records_path in protected or self.records_path.is_relative_to(self.media_root)
-                or (self.records_path.is_relative_to(self.root / "data")
-                    and not self.records_path.is_relative_to(self.root / "data/subvideo-review"))):
+                or ((domain == "virtual" or self.records_path.is_relative_to(self.root / "data"))
+                    and store_dir not in self.records_path.parents)):
             raise ReviewError("审核记录必须独立于源标注、ROI 和生成目录")
         self.max_media_bytes = max_media_bytes
         self.token = secrets.token_urlsafe(32)
@@ -223,29 +236,10 @@ class ReviewApp:
         self.audit_status = "missing"
         self.audit_message = "未找到标签组合核验记录；不能据此判断没有待复核问题。"
         self.audit_path = self.media_root / "audit.json"
-        test_file = self.root / "data/splits/three-fold/test.json"
-        if not test_file.exists():
-            raise ReviewError("缺少固定 test 成员清单；无法保证媒体访问边界")
-        split_bytes = self.capture_file(test_file)
-        self.split_snapshots = {test_file: digest(split_bytes)}
-        test_value = json.loads(split_bytes)
-        self.test_ids = set(test_value["video_ids"] if isinstance(test_value, dict) else test_value)
-        self.development_ids = set()
-        self.fold_members = {}
-        for fold in range(3):
-            self.fold_members[str(fold)] = {}
-            for partition in ("train", "val"):
-                split_file = test_file.parent / f"fold_{fold}_{partition}.json"
-                if not split_file.exists():
-                    raise ReviewError("缺少开发 fold 成员清单；无法确认来源归属")
-                split_bytes = self.capture_file(split_file)
-                self.split_snapshots[split_file] = digest(split_bytes)
-                split_value = json.loads(split_bytes)
-                members = set(split_value["video_ids"] if isinstance(split_value, dict) else split_value)
-                self.fold_members[str(fold)][partition] = members
-                self.development_ids.update(members)
-        if self.development_ids & self.test_ids:
-            raise ReviewError("固定划分存在开发与 test 成员冲突", 403)
+        if domain == "virtual":
+            self.load_virtual_membership(dataset)
+        else:
+            self.load_real_membership()
         self.split_identity_sha256 = digest(canonical({
             str(path.relative_to(self.root)): sha for path, sha in self.split_snapshots.items()
         }))
@@ -259,6 +253,9 @@ class ReviewApp:
             source_id = item.get("source_video_id", item.get("source_id"))
             if not isinstance(candidate_id, str) or not candidate_id or candidate_id in seen_candidates:
                 raise ReviewError("候选 ID 缺失或重复")
+            if domain == "virtual" and (not re.fullmatch(r"veval_[A-Za-z0-9_-]+", candidate_id)
+                                        or item.get("source_type") != "virtual"):
+                raise ReviewError("虚拟候选身份不符", 409)
             seen_candidates.add(candidate_id)
             source = self.sources.get(source_id, {})
             self.allowed_source(source_id)
@@ -319,6 +316,57 @@ class ReviewApp:
         # ctime also detects an in-place change followed by resetting mtime.
         for path in (self.label_rules_path, self.audit_path):
             self.file_signatures.setdefault(path, None)
+
+    def load_virtual_membership(self, dataset):
+        path = dataset / "manifest.json"
+        raw = self.capture_file(path)
+        sha = digest(raw)
+        package = json.loads(raw)
+        if (self.manifest.get("source_type") != "virtual" or self.manifest.get("complete") is not True
+                or self.manifest.get("dataset_manifest_sha256") != sha
+                or package.get("schema") != "tensile-virtual-dataset/1"
+                or package.get("dataset_id") != dataset.name or package.get("source_domain") != "virtual"):
+            raise ReviewError("虚拟交付包与切片清单身份不一致", 409)
+        self.split_snapshots = {path: sha}
+        self.virtual_sources = {}
+        for item in package["videos"]:
+            sid = item["id"]
+            src = self.sources.get(sid, {})
+            if (not re.fullmatch(r"veval_[A-Za-z0-9_-]+", sid) or sid in self.virtual_sources
+                    or item["video_path"] != f"videos/{sid}.mp4" or src.get("source_type") != "virtual"
+                    or src.get("source_sha256") != item["sha256"].lower()):
+                raise ReviewError("虚拟来源身份不符", 409)
+            relative = (dataset.relative_to(self.root) / item["video_path"]).as_posix()
+            if src.get("source_path") != relative:
+                raise ReviewError("虚拟来源路径不符", 409)
+            self.virtual_sources[sid] = relative
+        if not self.sources or self.sources.keys() != self.virtual_sources.keys():
+            raise ReviewError("虚拟来源集合不符", 409)
+
+    def load_real_membership(self):
+        test_file = self.root / "data/splits/three-fold/test.json"
+        if not test_file.exists():
+            raise ReviewError("缺少固定 test 成员清单；无法保证媒体访问边界")
+        split_bytes = self.capture_file(test_file)
+        self.split_snapshots = {test_file: digest(split_bytes)}
+        test_value = json.loads(split_bytes)
+        self.test_ids = set(test_value["video_ids"] if isinstance(test_value, dict) else test_value)
+        self.development_ids = set()
+        self.fold_members = {}
+        for fold in range(3):
+            self.fold_members[str(fold)] = {}
+            for partition in ("train", "val"):
+                split_file = test_file.parent / f"fold_{fold}_{partition}.json"
+                if not split_file.exists():
+                    raise ReviewError("缺少开发 fold 成员清单；无法确认来源归属")
+                split_bytes = self.capture_file(split_file)
+                self.split_snapshots[split_file] = digest(split_bytes)
+                split_value = json.loads(split_bytes)
+                members = set(split_value["video_ids"] if isinstance(split_value, dict) else split_value)
+                self.fold_members[str(fold)][partition] = members
+                self.development_ids.update(members)
+        if self.development_ids & self.test_ids:
+            raise ReviewError("固定划分存在开发与 test 成员冲突", 403)
 
     def load_audit(self):
         if not self.audit_path.is_file():
@@ -401,6 +449,10 @@ class ReviewApp:
         return True
 
     def split_for(self, source_id):
+        if self.domain == "virtual":
+            if source_id not in self.virtual_sources:
+                raise ReviewError("未知虚拟来源", 403)
+            return "virtual", {}
         if source_id in self.test_ids:
             return "test", {str(fold): "test" for fold in range(3)}
         if source_id not in self.development_ids:
@@ -445,13 +497,16 @@ class ReviewApp:
         self.check_related_sources(source, scope)
         return source
 
+    def expected_source_path(self, source_id):
+        return self.virtual_sources[source_id] if self.domain == "virtual" else f"data/videos/{source_id}.mp4"
+
     def source_preview_available(self, source_id):
         try:
             source = self.allowed_source(source_id)
         except ReviewError:
             return False
         expected = source.get("source_sha256")
-        return source.get("status") != "held" and source.get("source_path") == f"data/videos/{source_id}.mp4" and isinstance(expected, str) and bool(re.fullmatch(r"[0-9a-f]{64}", expected))
+        return source.get("status") != "held" and source.get("source_path") == self.expected_source_path(source_id) and isinstance(expected, str) and bool(re.fullmatch(r"[0-9a-f]{64}", expected))
 
     def assert_manifest(self):
         try:
@@ -612,7 +667,8 @@ class ReviewApp:
                                "dec007_excluded": exclusion is not None,
                                "dec007_reason": exclusion["reason"] if exclusion is not None else None,
                                "dec007_matched_test_source_id": exclusion["matched_test_source_id"] if exclusion is not None else None})
-        return {"manifest_sha256": self.manifest_sha256, "token": self.token, "options": OPTIONS, "candidates": candidates,
+        return {**({"domain": "virtual"} if self.domain == "virtual" else {}),
+                "manifest_sha256": self.manifest_sha256, "token": self.token, "options": OPTIONS, "candidates": candidates,
                 "audit_current": self.audit_current, "audit_status": self.audit_status,
                 "audit_message": self.audit_message,
                 "audit_issue_candidate_count": sum(bool(issues) for issues in self.audit_issues.values()),
@@ -651,7 +707,7 @@ class ReviewApp:
             raise ReviewError("暂留来源不开放原视频入口", 403)
         relative = source.get("source_path")
         expected = source.get("source_sha256")
-        if relative != f"data/videos/{source_id}.mp4" or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+        if relative != self.expected_source_path(source_id) or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
             raise ReviewError("来源缺少可验证的原视频路径或摘要", 403)
         with self.verified_media(self.root, relative, expected) as (stream, size):
             yield stream, size, {"output_path": relative}
@@ -855,6 +911,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, required=True, help="带候选媒体、标注和划分的项目工作区")
     parser.add_argument("--manifest", type=Path, help="默认 data/sub_video/manifest.json")
+    parser.add_argument("--domain", choices=("real", "virtual"), default="real")
     parser.add_argument("--records", type=Path, help="默认 data/subvideo-review/reviews.json；独立追加历史")
     parser.add_argument("--max-media-mib", type=int, default=512)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -865,7 +922,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.max_media_mib <= 0:
         parser.error("--max-media-mib 必须为正数")
-    app = ReviewApp(args.project_root, manifest=args.manifest, records=args.records, max_media_bytes=args.max_media_mib * 1024 * 1024)
+    app = ReviewApp(args.project_root, manifest=args.manifest, records=args.records, domain=args.domain, max_media_bytes=args.max_media_mib * 1024 * 1024)
     if args.command == "export":
         print(app.export(all_revisions=args.all_revisions), end="")
     else:

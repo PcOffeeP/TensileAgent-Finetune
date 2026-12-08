@@ -26,6 +26,7 @@ from .backends import (
     InferenceRequest,
     MODALITY_TEXT_ONLY,
     SUPPORTED_INPUT_MODALITIES,
+    channel_input_id,
     modality_for_channel,
     modality_for_no_image,
     normalize_result,
@@ -161,22 +162,6 @@ def _record_sampling_policy(record: dict, *, num_frames: int = DEFAULT_CLIPS_PER
             f"re-extract records with frames.py --clips-per-record {num_frames}"
         )
     return policy
-
-
-def _effective_input_id(
-    record: dict,
-    *,
-    no_image: bool,
-    modality: str = INPUT_MODALITY_IMAGES,
-    num_frames: int = DEFAULT_CLIPS_PER_RECORD,
-) -> str:
-    """Return canonical prediction input_id distinguishing Run B, video channels, and default images."""
-    base_id = record["input_id"]
-    if no_image:
-        return f"no_image:{base_id}"
-    if modality == INPUT_MODALITY_VIDEO:
-        return f"video:{num_frames}f:{base_id}"
-    return base_id
 
 
 def _validate_record_frame_metadata(
@@ -317,7 +302,10 @@ def _resolve_and_verify_frozen_subset(
         raise InputError(f"infer eval_subset_id mismatch across inputs: {sorted(seen)}")
     effective = next(iter(seen)) if seen else None
     if effective is not None:
-        verify_frozen_subset_samples(effective, samples.values(), context="infer manifest")
+        selection = verify_frozen_subset_samples(effective, samples.values(), context="infer manifest")
+        if selection and (sorted(r["candidate_id"] for r in records) != sorted(selection.candidate_ids)
+                          or any(r["input_id"] != selection.input_ids[r["candidate_id"]] for r in records)):
+            raise InputError("infer: frame inputs differ from frozen virtual subset")
     return effective
 
 
@@ -352,7 +340,7 @@ def plan_predictions(
             "run_id": run_id,
             "model_id": model_id,
             "prompt_id": prompt_id,
-            "input_id": _effective_input_id(record, no_image=False, modality=modality, num_frames=num_frames),
+            "input_id": channel_input_id(record["input_id"], no_image=False, modality=modality, num_frames=num_frames),
             "request_id": f"{run_id}/{cid}",
             "raw_output": fake_raw_output(category),
             "status": category if category in NON_ANSWERS else "success",
@@ -474,6 +462,8 @@ def run_inference(
     effective_subset_id = _resolve_and_verify_frozen_subset(
         records, samples, manifest, eval_subset_id=eval_subset_id
     )
+    if any(cid.startswith("veval_") for cid in samples):
+        paths.require_virtual_outputs(output_path, meta_output_path)
     prepared: list[tuple[str, dict, tuple[Path, ...], tuple[float, ...]]] = []
     seen_cids: set[str] = set()
     batch_sampling_policy: dict[str, Any] | None = None
@@ -667,8 +657,8 @@ def run_inference(
                 modality=modality,
             )
             result = normalize_result(backend.infer_one(req))
-            effective_input_id = _effective_input_id(
-                record, no_image=no_image, modality=modality, num_frames=num_frames
+            effective_input_id = channel_input_id(
+                record["input_id"], no_image=no_image, modality=modality, num_frames=num_frames
             )
             row = {
                 "candidate_id": cid,
@@ -812,6 +802,8 @@ def main(argv=None) -> int:
                 )
 
         manifest = read_json(args.manifest)
+        if args.profile == "virtual-eval-v1" or any(str(r.get("candidate_id", "")).startswith("veval_") for r in records):
+            paths.require_virtual_outputs(args.output, args.meta_output or f"{args.output}.meta.json")
         manifest_subset_id = manifest.get("eval_subset_id") if isinstance(manifest, dict) else None
         if manifest_subset_id is not None and (not isinstance(manifest_subset_id, str) or not manifest_subset_id.strip()):
             raise InputError(f"manifest eval_subset_id must be nonempty string, got {manifest_subset_id!r}")

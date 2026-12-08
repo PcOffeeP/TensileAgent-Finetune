@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .errors import InputError
+
 PROFILE_KEYS = ("source_videos", "roi_videos", "sub_video_dir", "sub_video_manifest", "sub_video_videos",
                 "review_store", "prompts_dir", "output_dir", "score_output_dir")
 CONFIG_RELATIVE = "config/eval_paths.json"
@@ -22,6 +24,17 @@ TODO_MARKER, PLACEHOLDER_ROOT = "TODO_MIGRATION_FILL:", Path("/nonexistent")
 
 class EvalPathError(ValueError):
     """Path profile is missing, malformed or names an unknown profile."""
+
+
+def require_virtual_outputs(*values):
+    """Keep evaluator artifacts physically inside this checkout's virtual input workspace."""
+    directory = REPO_ROOT.resolve() / "data/virtual/eval-virtual-v1/eval_inputs"
+    for value in values:
+        if value is None:
+            continue
+        target = Path(value).absolute()
+        if not target.is_relative_to(directory) or target.resolve() != target:
+            raise InputError(f"virtual eval output must be under {directory}, without symlinks: {value}")
 
 
 def is_placeholder(profile, key=None) -> bool:
