@@ -40,7 +40,7 @@
 | 专题 | 文档及状态 |
 | --- | --- |
 | 整体测评方案 | [整体模型测评方案](design-test.md)：五类离线评价体系、分母口径、失败处理与测试安排。 |
-| 评测输入契约与基座方案 | [评测专题目录](eval/README.md)：含 6 篇输入契约（输出/Prompt/入口/输入记录/[评测子集](eval/eval-subset.md) §6.1 已冻结 `data/eval-subsets/eval-{dev,test}-v1.json`）、[基座模型测评方案](eval/base-model-eval-plan.md) 及 [时序敏感度探针方案](eval/temporal-sensitivity-probe.md)（PR #3，`script/five_label_eval/temporal_probe.py`）；PR #4 已在 `script/five_label_eval/` 补齐 `8f/16f <video>` 评测链路与自动三画幅档分档报告（`width_band_report.py`）。 |
+| 评测输入契约与基座方案 | 5 篇评测契约（[输出契约](eval/output-contract.md) / [Prompt](eval/prompt.md) / [推理入口](eval/inference-entry.md) / [输入记录](eval/input-record.md) / [评测子集](eval/eval-subset.md) §6.1 已冻结 `data/eval-subsets/eval-{dev,test}-v1.json`）、[基座模型测评方案](eval/base-model-eval-plan.md) 及 `script/five_label_eval/temporal_probe.py`（PR #3 时序敏感度探针）；PR #4 已在 `script/five_label_eval/` 补齐 `8f/16f <video>` 评测链路与自动三画幅档分档报告（`width_band_report.py`）。 |
 | 正式评测结果总入口 | [正式评测结果总入口](eval/runs/README.md)：归档 `eval-dev-v1` 评测轻量报告与跨模型对照总表（已归档 14 组标准 Run + 1 组 5 模式时序敏感度探针：涵盖第一梯队全部 4 款基座正式主榜与严格配对 Run A/B、`Qwen3-VL-8B-Instruct` 原生 `<video>` 8f/16f 与 1,050 请求零样本时序探针、自动配对分档报告及 4 模型 4090 QLoRA 冒烟总结）。 |
 | 评测抽帧与首轮模型名单 | [DEC-006 评测抽帧口径与首轮模型名单](decisions/0006-eval-frame-sampling-and-model-lineup.md)：2026-11-25 确认 8 帧 `evenly_spaced_inclusive`、短片 `fail_closed`、L3 `resize: null`、MiniCPM 首轮官方风格（登记后续对照优化项）、首轮 3+1 基座名单及 GLM-4.1V 主榜原生格式罚分。 |
 | 首轮 SFT 主基座与 4090 QLoRA 配方 | [DEC-008 首轮微调主基座与 QLoRA 配方](decisions/0008-finetune-base-model-and-sft-recipe.md)：2026-11-26 确认锁定 `Qwen3-VL-8B-Instruct`、`vlm-sft` 环境与 `PATH` 隔离、RTX 4090 黄金 8 帧全分辨率对齐 4-bit QLoRA 配方（峰值 22,525 MiB）、InternVL-HF 切换与 `InternVLPlugin` `max_patches: 12` 限制及 SFT 三折严格隔离红线。 |
@@ -52,7 +52,6 @@
 
 | 专题 | 文档及状态 |
 | --- | --- |
-| 检查机制台账 | [检查机制台账](checks.md)：全项目 134 处检查的位置、触发方式与快照状态。 |
 | 专项调研 | [测评数据覆盖与虚拟数据建议](research/evaluation-data-requirements.md) · [MiniCPM 视频加载核查](research/minicpm-video-loading.md) · [65 条虚拟视频溯源](research/virtual-video-provenance.md) · [虚拟视频测试集泄漏审查与 110 条真实源视频去重审计](research/source-video-dedup-audit.md) · [8B/9B 开源视频多模态基座选型](research/vlm-8b-9b-model-comparison.md) · [模型输入 8 帧抽帧口径方案](research/model-input-frame-sampling-options.md) · [训练机前置体检与推理适配器规划](research/eval-preflight-and-adapter-plan.md) · [独立虚拟补充测评集设计方案](research/virtual-eval-supplement-design.md)。 |
 | 变更窗口声明 | `docs/changes/`：按 `AGENTS.md` 规范留存，自「已完成」记录之日起保留 7 天，期满直接删除。 |
 

@@ -7,29 +7,25 @@
 | 项 | 现状 |
 | --- | --- |
 | 模块 | `script/five_label_eval/infer.py` |
-| 文件位置 | 已随提交 `2baf363` 合入本分支 `feat/tensileagent-finetune`，本工作树内可直接读取 |
-| 实际入口 | `main(argv=None) -> int`（74 行），无名为 `infer` 的函数 |
-| 退出码 | 0 成功；2 输入身份或文件错误（`InputError`／`OSError`／`UnicodeError`／`NotImplementedError` 统一返回 2，116 行） |
+| 文件位置 | 已合入主线 `main`，可直接读取 `script/five_label_eval/infer.py` |
+| 实际入口 | `main(argv=None) -> int`，无名为 `infer` 的函数 |
+| 退出码 | 0 成功；2 输入身份或文件错误（`InputError`／`OSError`／`UnicodeError`／`NotImplementedError` 统一返回 2） |
 
-上述「行」与 §2 参数行号均指本分支 `script/five_label_eval/infer.py` 的当前内容。
+**接口契约（已落地）**：入口即 `main(argv=None) -> int`，全部输入走 CLI 参数（完整参数以 `python -m script.five_label_eval.infer --help` 为准），代码里没有名为 `infer` 的函数签名。
 
-**接口契约（已落地）**：入口即 `main(argv=None) -> int`（74 行），全部输入走 §2 的 CLI 参数，代码里没有名为 `infer` 的函数、也没有 `infer(manifest_path, ...)` 这类关键字签名。实现与验收以 §2 的 CLI 为对齐基准，调用方不得按函数签名传参。
+## 2. 核心 CLI 参数（完整清单以 `--help` 为准）
 
-## 2. CLI 参数表（行号指 `script/five_label_eval/infer.py`）
-
-| 参数 | 必填 | 含义 | 行号 |
-| --- | --- | --- | --- |
-| `--manifest` | 是 | 评分用清单 JSON，请求按它绑定候选身份 | 76 |
-| `--candidate-ids` | 否 | 候选 ID 的 JSON 字符串数组文件，非空、无重复；给定时按它定记录顺序 | 77 |
-| `--profile` | 否 | 路径配置；仅在未给 `--input-config` 时用来推出默认记录路径 | 78 |
-| `--model-id` | 否（默认 `fake`） | 权重身份；`fake` backend 只接受 `fake` | 79、89 |
-| `--run-id` | 是 | 批次身份 | 80 |
-| `--prompt-file` | 是 | prompt 正文文件；本切片只用其身份（`prompt_id`） | 81 |
-| `--input-config` | 否 | 抽帧记录 JSONL；缺省取 profile 的 `output_dir/records.jsonl` | 82 |
-| `--output` | 是 | 新 `predictions.jsonl`，**独占创建、不覆盖** | 83 |
-| `--backend` | 否（默认 `fake`） | `choices=("fake", "transformers")`；**`http` 拟增，当前未实现** | 84 |
-
-注意：`--backend` 只有两个已声明取值，不要按三选实现或验收；`http` 尚无参数、无代码。
+| 参数 | 必填 | 含义 |
+| --- | --- | --- |
+| `--manifest` | 是 | 评分用清单 JSON，请求按它绑定候选身份 |
+| `--candidate-ids` | 否 | 候选 ID 列表或 `tensile-eval-subset/1` 冻结子集 JSON |
+| `--profile` | 否 | 路径配置；仅在未给 `--input-config` 时推出默认记录路径 |
+| `--model-id` | 否（默认 `fake`） | 权重身份；`fake` backend 只接受 `fake` |
+| `--run-id` | 是 | 批次身份 |
+| `--prompt-file` | 是 | prompt 正文文件；自动计算 `prompt@sha256:` 身份 |
+| `--input-config` | 否 | 抽帧记录 JSONL；缺省取 profile 的 `output_dir/records.jsonl` |
+| `--output` | 是 | 新 `predictions.jsonl`，**独占创建、不覆盖** |
+| `--backend` | 否（默认 `fake`） | `choices=("fake", "http", "transformers")`（均已实现对应适配器） |
 
 ## 3. 输入与输出
 
@@ -37,7 +33,7 @@
 | --- | --- |
 | 输入 1 | `--manifest`：清单顶层 `manifest_version` + `samples[]`，每 sample 带 `IDENTITY`（`manifest_sha256/candidate_id/clip_sha256/source_id/source_type`） |
 | 输入 2 | `--input-config`：每个候选一条输入记录（结构见 `docs/eval/input-record.md`）；记录中的 `clip_sha256`／`record_schema`／`manifest_sha256` 必须与清单一致，否则入口拒绝 |
-| 输入 3 | `--prompt-file`：正文文本；本切片只取其 `prompt@sha256:` 身份，不把正文发出去 |
+| 输入 3 | `--prompt-file`：正文文本；`load_prompt` 统一计算 `prompt@sha256:` 用于身份追溯；`http` 随请求发送给推理端点，`transformers` 交给本地模型使用，`fake` 不使用正文 |
 | 输出 | `predictions.jsonl`，每候选每批一行，字段与 `score.py` 对齐（见 `docs/eval/output-contract.md` §3） |
 
 ## 4. 身份字段填写口径
@@ -91,9 +87,9 @@
 
 | backend | 状态 | 职责 | 边界 |
 | --- | --- | --- | --- |
-| `fake` | **唯一已实现**（`infer.py` 的 `plan_predictions`） | 链路自检：按类别轮转生成合法／非法输出，验证清单绑定、身份透传、每候选一行、文件不覆盖 | 不产生任何真实判读结论；不得用于评测结论 |
-| `transformers` | CLI 已声明，本切片抛 `NotImplementedError`（88 行）；本机权重不可用，属训练机侧 | 本地加载权重逐条推理，产出 `raw_output` 原文 | 只在训练机侧执行；本机不得声称已跑通 |
-| `http` | **拟增，当前未实现** | 远端服务推理，按 HTTP 结果映射三态 | 尚无参数、无代码、无超时实现；不得按已支持三选验收 |
+| `fake` | **已实现**（`backends/fake_backend.py`） | 链路自检：按类别轮转生成合法／非法输出，验证清单绑定、身份透传、每候选一行、文件不覆盖 | 不产生任何真实判读结论；不得用于评测结论 |
+| `transformers` | **已实现**（`backends/transformers_backend.py`，训练机侧运行） | 本地加载权重逐条推理，产出 `raw_output` 原文 | 只在训练机侧执行；本机不得声称已跑通 |
+| `http` | **已实现**（`backends/http_backend.py`，OpenAI-compatible / vLLM） | 远端服务推理，按 HTTP 结果映射三态（含 `--no-image` 与视频帧列表协议） | 依赖训练机或远端推理服务；不得篡改三态与原始 `raw_output` |
 
 不变项：三个 backend 共用同一份身份字段口径、同一份输出字段与三态语义；切换 backend 不改变 `predictions.jsonl` 的字段与校验。
 

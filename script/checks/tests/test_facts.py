@@ -1665,3 +1665,87 @@ def test_should_parse_combined_refs_and_files_rule(tmp_path: Path) -> None:
     assert rule["ref"].fullmatch("a.py")
     assert rule["file"].fullmatch("docs/x.md")
     assert not rule["ref"].fullmatch("sub/a.py"), "规则按 fullmatch 判定，不做子串搜索"
+
+
+# --------------------------------------------------------------------------- #
+# 15. --baseline 门禁与扩展 DOC_PATH_RE（覆盖 script/、data/、config/）
+# --------------------------------------------------------------------------- #
+def test_baseline_passes_when_only_unverifiable_and_zero_errors(tmp_path: Path, capsys) -> None:
+    _linear_source(tmp_path)
+    _write_facts(
+        tmp_path,
+        _yaml(
+            _fact("DF-001", _ev("src/a.txt:1", "alpha")),
+            _fact("DF-002", _ev("pipeline/contracts/legacy.json:10", "legacy")),
+        ),
+    )
+
+    code = main(["--root", str(tmp_path), "--baseline", "--json"])
+    payload = json.loads(capsys.readouterr().out)
+
+    assert payload["totals"]["unverifiable"] == 1
+    assert code == 0, "--baseline 应放行 unverifiable>0 且零错误的仓库基线"
+
+
+def test_baseline_fails_on_entry_and_document_structure_errors_even_when_structure_is_zero(
+    tmp_path: Path, capsys
+) -> None:
+    # (1) 条目级非法 affects：totals['structure'] == 0 但 structure_errors > 0
+    _linear_source(tmp_path)
+    _write_facts(
+        tmp_path,
+        _yaml(_fact("DF-001", _ev("src/a.txt:1", "alpha"), affects=("code", "mystery"))),
+    )
+    code_entry = main(["--root", str(tmp_path), "--baseline", "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["totals"]["structure"] == 0
+    assert payload["totals"]["structure_errors"] > 0
+    assert code_entry == 1, "--baseline 不得在 structure_errors>0 时 fail-open"
+
+    # (2) 文档级 YAML 语法错误（不支持的行内映射 {}，触发 YamlError）
+    _write(tmp_path, "docs/facts.yaml", "version: 1\nfacts: {bad: 1}\n")
+    code_yaml = main(["--root", str(tmp_path), "--baseline", "--json"])
+    payload_yaml = json.loads(capsys.readouterr().out)
+    assert payload_yaml["totals"]["structure"] == 0
+    assert payload_yaml["totals"]["structure_errors"] > 0
+    assert code_yaml == 1, "--baseline 遇到 YamlError 必须返回非零"
+
+    # (3) 缺少 claim
+    _write(
+        tmp_path,
+        "docs/facts.yaml",
+        "version: 1\nfacts:\n  - id: DF-001\n    state: active\n    topic: t\n"
+        "    affects: [code]\n    evidence:\n      - ref: src/a.txt:1\n        expect: alpha\n",
+    )
+    code_claim = main(["--root", str(tmp_path), "--baseline"])
+    capsys.readouterr()
+    assert code_claim == 1, "--baseline 遇到缺失 claim 必须返回非零"
+
+
+def test_baseline_and_strict_are_mutually_exclusive(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        main(["--root", str(tmp_path), "--baseline", "--strict"])
+    assert excinfo.value.code == 2
+
+
+def test_check_doc_paths_catches_missing_script_data_and_config_refs(tmp_path: Path, capsys) -> None:
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    _write(tmp_path, "script/real_mod.py", "x = 1\n")
+    _write(
+        tmp_path,
+        "README.md",
+        "ok: `script/real_mod.py`\n"
+        "bad1: `script/missing_mod.py`\n"
+        "bad2: `data/missing_table.csv`\n"
+        "bad3: `config/missing_cfg.json`\n",
+    )
+    subprocess.run(["git", "add", "README.md", "script/real_mod.py"], cwd=tmp_path, check=True, capture_output=True)
+
+    code = main(["--root", str(tmp_path), "--check-doc-paths"])
+    out = capsys.readouterr().out
+
+    assert code == 1
+    assert "MISSING script/missing_mod.py" in out
+    assert "MISSING data/missing_table.csv" in out
+    assert "MISSING config/missing_cfg.json" in out
+    assert "MISSING script/real_mod.py" not in out

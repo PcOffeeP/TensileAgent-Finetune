@@ -8,8 +8,8 @@
 2. `GET /api/batches`：只读、无需令牌、配置缺失时仍 200 且 batches 为空；并守卫
    `/api/bootstrap` 的键集合与 `app.export()` 字节不因该功能改变（批次配置不得进入身份摘要）。
 3. 真实清单漂移守卫：读仓库内 `data/sub_video/manifest.json` + `data/splits/three-fold/`
-   七份成员文件实算，与 `data/subvideo-review/batches.json` 的定义对齐；B0 的 id 从
-   `docs/TODO.md` 第 6 节解析，不硬编码后再断言同一份硬编码。
+   七份成员文件实算，与 `data/subvideo-review/batches.json` 的结构化定义直接校验（B0 32 条与
+   B2 180 条以结构化 `batches.json` 及清单/审核/划分不变量为准，不反向解析 Markdown 文档）。
 
 合成项目只写临时目录，不访问真实媒体、不写真实审核记录、不绑定 8765。
 """
@@ -37,8 +37,6 @@ REAL_MANIFEST_PATH = REPO_ROOT / "data/sub_video/manifest.json"
 REAL_SPLIT_DIR = REPO_ROOT / "data/splits/three-fold"
 REAL_BATCHES_PATH = REPO_ROOT / "data/subvideo-review/batches.json"
 REAL_AUDIT_PATH = REPO_ROOT / "data/sub_video/audit.json"
-REAL_TODO_PATH = REPO_ROOT / "docs/TODO.md"
-REAL_B2_DRAFT_PATH = REPO_ROOT / "docs/subvideo-eval-subset-draft.md"
 
 # `/api/bootstrap` 改动前（本功能之前）的键集合；本功能不得新增批次相关字段。
 BOOTSTRAP_KEYS = {"manifest_sha256", "token", "options", "candidates", "audit_current", "audit_status",
@@ -475,45 +473,6 @@ def real_definitions():
     return {row["batch_id"]: row for row in batch_list(module.load_definitions(REAL_BATCHES_PATH))}
 
 
-def b0_ids_from_todo(path=REAL_TODO_PATH):
-    """从 docs/TODO.md 第 6 节「下一步」解析 B0 的候选名（不硬编码任何 id）。"""
-    text = Path(path).read_text(encoding="utf-8")
-    start = text.index("## 6. SUBVIDEO-HUMAN-REVIEW")
-    section = text[start:text.index("\n## ", start)]
-    next_step = section.index("### 下一步")
-    step_end = section.index("### 完成标准", next_step)
-    ids = []
-    for line in section[next_step:step_end].splitlines():
-        match = re.match(r"\s*-\s*`video_\d+`：(.+)$", line)
-        if match:
-            ids.extend(re.findall(r"`([^`]+)`", match.group(1)))
-    return ids
-
-
-def b2_ids_by_fold_from_draft(path=REAL_B2_DRAFT_PATH):
-    """从 docs/subvideo-eval-subset-draft.md §4.3 按折解析 B2 的 180 条候选名（不硬编码任何 id）。"""
-    text = Path(path).read_text(encoding="utf-8")
-    start = text.index("### 4.3 B2 180 条按折分组清单")
-    end = text.index("\n## 5.", start)
-    by_fold = {}
-    current_fold = None
-    for line in text[start:end].splitlines():
-        fold_match = re.match(r"^####\s+Fold\s+([012])\s+val", line)
-        if fold_match:
-            current_fold = fold_match.group(1)
-            by_fold[current_fold] = []
-            continue
-        match = re.match(r"\s*-\s*`video_\d+`：(.+)$", line)
-        if match and current_fold is not None:
-            by_fold[current_fold].extend(re.findall(r"`([^`]+)`", match.group(1)))
-    return by_fold
-
-
-def b2_ids_from_draft(path=REAL_B2_DRAFT_PATH):
-    by_fold = b2_ids_by_fold_from_draft(path)
-    return [cid for f in ("0", "1", "2") for cid in by_fold.get(f, [])]
-
-
 class RealDataGuardTests(unittest.TestCase):
     """真实清单漂移守卫：清单或划分变更时本组测试应当变红。"""
 
@@ -564,26 +523,18 @@ class RealDataGuardTests(unittest.TestCase):
         self.assertEqual(result["fold_pool_counts"], {"0": 432, "1": 440, "2": 447})
 
     def test_real_batch_b2_selects_180_val_candidates_matching_draft_and_guards(self):
-        documented_by_fold = b2_ids_by_fold_from_draft()
-        documented = [cid for f in ("0", "1", "2") for cid in documented_by_fold.get(f, [])]
         b2_def = self.batches["B2"]
+        b2_explicit = b2_def["selection"]["ids"]
         b2 = self.select("B2")
         b0_ids = set(self.select("B0")["candidate_ids"])
         prior_confirmed = b0_ids | {"video_0050_coverage_02"}
 
         self.assertEqual(b2_def["selection"]["type"], "explicit_ids")
-        self.assertEqual(set(documented_by_fold), {"0", "1", "2"})
-        for f in ("0", "1", "2"):
-            self.assertEqual(len(documented_by_fold[f]), 60, f"草稿中 fold {f} 必须恰好列出 60 条")
-            for cid in documented_by_fold[f]:
-                self.assertEqual(self.candidates[cid]["folds"][f], "val",
-                                 f"草稿 fold {f} 下的 {cid} 实际不属于 fold {f} val")
-        self.assertEqual(len(documented), 180)
-        self.assertEqual(len(set(documented)), 180, "subvideo-eval-subset-draft.md 中的 B2 候选名不应重复")
+        self.assertEqual(len(b2_explicit), 180)
+        self.assertEqual(len(set(b2_explicit)), 180, "batches.json 的 B2 候选名不应重复")
         self.assertEqual(b2["candidate_count"], 180)
         self.assertEqual(b2["missing_ids"], [], "B2 的 180 条必须全部存在于当前清单")
-        self.assertEqual(set(b2["candidate_ids"]), set(documented),
-                         "batches.json 的 B2 必须与 docs/subvideo-eval-subset-draft.md 登记的 180 条一致")
+        self.assertEqual(set(b2["candidate_ids"]), set(b2_explicit))
         scopes = {self.candidates[cid]["scope"] for cid in b2["candidate_ids"]}
         self.assertEqual(scopes, {"development"}, "B2 只取开发集，不取 test")
         self.assertEqual(set(b2["candidate_ids"]) & prior_confirmed, set(),
@@ -625,15 +576,16 @@ class RealDataGuardTests(unittest.TestCase):
             self.assertEqual(tiers, {"w_le_200", "w_200_400", "w_gt_400"}, f"fold {f} 须覆盖全部三个画幅档")
 
     def test_real_batch_b0_ids_exist_in_manifest_and_are_development(self):
-        documented = b0_ids_from_todo()
+        b0_def = self.batches["B0"]
+        b0_explicit = b0_def["selection"]["ids"]
         b0 = self.select("B0")
 
-        self.assertEqual(len(documented), 32)
-        self.assertEqual(len(set(documented)), 32, "docs/TODO.md 第 6 节的 B0 候选名不应重复")
-        self.assertEqual(set(b0["candidate_ids"]), set(documented),
-                         "batches.json 的 B0 必须与 docs/TODO.md 登记的 32 条一致")
+        self.assertEqual(b0_def["selection"]["type"], "explicit_ids")
+        self.assertEqual(len(b0_explicit), 32)
+        self.assertEqual(len(set(b0_explicit)), 32, "batches.json 的 B0 候选名不应重复")
+        self.assertEqual(set(b0["candidate_ids"]), set(b0_explicit))
         self.assertEqual(b0["missing_ids"], [], "B0 的 32 条必须全部存在于当前清单")
-        scopes = {self.candidates[candidate_id]["scope"] for candidate_id in documented}
+        scopes = {self.candidates[candidate_id]["scope"] for candidate_id in b0["candidate_ids"]}
         self.assertEqual(scopes, {"development"}, "B0 只取开发集，不取 test")
 
     def test_real_candidate_video_0001_fracture_01_is_val_and_train_in_different_folds(self):
