@@ -22,7 +22,7 @@
 | [5. EVAL-SUBSET](#5-eval-subset--从新批次候选子视频构建测评候选子集) | 构建测评候选子集 | 已冻结（2026-11-25） | 已按方案 A 冻结 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json)（210 条 / 87 源，严格排除 `DEC-007` 近重复源）与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json)（314 条 / 21 源，封存终测），并在 `script/five_label_eval/` 落地 `DEC-007` 代码防漏网守卫；登记见 [eval-subset.md](eval/eval-subset.md) §6.1 |
 | [6. SUBVIDEO-HUMAN-REVIEW](#6-subvideo-human-review--人工审核新批次候选片段) | 人工审核新批次候选片段 | 进行中 | **当前主线**：B0（32/32）、B1（314/314）、B2（180/180）已完成，B3 累计确认 **866** 条（全开发集 `_fracture_` 471/471 与 **`fold_0_train` 干净全量 886/886 均已 100% 清零**），累计有效确认 **1,393/1,633**；下一步执行防漂移盲审抽检并推进剩余 `fold_0_val`（有效干净待审 223 / 总未审 240） |
 | [7. MAPPING-NODE-RENAME](#7-mapping-node-rename--重命名映射节点消除-source_to_media-的方向误读) | 重命名映射节点 | 已解决（2026-11-24） | 已改用 `clip_to_model_input`／`clip_to_roi`／`roi_to_original`（`five-label-input-record/3`，显式拒绝旧 v2），见 `DF-052` |
-| [8. SOURCE-RELABEL](#8-source-relabel--源标注待改清单与集中修正) | 源标注待改清单与集中修正 | 方案已定案／攒批中 | 已登记 10 源 13 字段（7 test + 3 开发集）；2026-12-08 定案先攒批跑 Fold 0 微调，后续原地改源表且「四不动」 |
+| [8. SOURCE-RELABEL](#8-source-relabel--源标注待改清单与集中修正) | 源标注待改清单与集中修正 | 方案已定案／攒批中 | 已登记 10 源 13 字段（7 test + 3 开发集）；2026-12-08 定案先攒批、不阻塞 Fold 0 微调，后续原地改源表且「四不动」 |
 | [1. LABEL-ANNOTATION](#1-label-annotation--确认标签基准并进行人工标注) | 确认标签基准并进行人工标注 | 已解决（2026-11-07） | 110 条源标注与材料类型补全已完成；后续修正由 `§8` 跟踪 |
 
 ---
@@ -345,8 +345,8 @@
 | `video_0010` | 11 | `现象_伸长` | 无法判断 → 是 | 已确认 8 条 `fracture` 中 5 条（`_01`–`_05`）判「是」、3 条（`_06`–`_08`）判「无法判断」；`pre_05`–`pre_10` 亦判「是」 |
 | `video_0019` | 20 | `现象_断后脱夹` | 否 → 是 | 已确认 9 条 `fracture`（`_01`–`_09`）全部判「是」；3 条 `post` 判「无法判断」 |
 | `video_0025` | 26 | `断裂位置` | 无法判断 → 夹持根部 | 已确认 10 条 `fracture` 中 `_08`–`_10` 与 3 条 `post` 判「夹持根部」，`_01`–`_07` 判「无法判断」；**附带备注待清**：原 `标注备注` 为「下夹具不可见，导致断裂位置不确定。」，改表须一并确认清空或改写 |
-| `video_0025` | 26 | `异常_视频异常` | 是 → 否 | **与已确认片段相左**：10 条 `fracture` 中 7 条（`_01`–`_07`）判「是」、3 条（`_08`–`_10`）判「否」；15 条 `pre` 全部判「否」 |
-| `video_0041` | 42 | `现象_断后脱夹` | 是 → 否 | **与已确认片段部分相左**：8 条 `fracture` 中 `_07`、`_08` 判「是」，其余 6 条判「否」 |
+| `video_0025` | 26 | `异常_视频异常` | 是 → 否（建议值，待拍板） | **与已确认片段相左**：10 条 `fracture` 中 7 条（`_01`–`_07`）判「是」、3 条（`_08`–`_10`）判「否」；15 条 `pre` 全部判「否」 |
+| `video_0041` | 42 | `现象_断后脱夹` | 是 → 否（建议值，待拍板） | **与已确认片段部分相左**：8 条 `fracture` 中 `_07`、`_08` 判「是」，其余 6 条判「否」 |
 | `video_0043` | 44 | `现象_伸长` | 否 → 是 | 2026-11-25 审核补充（属开发集 `fold_0_train`／`fold_1_val`／`fold_2_train`，非 `test.json`）；用户直接确认 |
 | `video_0043` | 44 | `断裂模式` | 脆性断裂 → 半脆半韧断裂 | 2026-11-25 审核补充（同上，属开发集）；用户直接确认（按 2026-12-08 定案「四不动」，后续改表亦不重跑开发三折划分） |
 | `video_0046` | 47 | `现象_伸长` | 否 → 是 | 2026-11-25 审核补充（属开发集 `fold_0_val`／`fold_1_train`／`fold_2_train`，非 `test.json`）；用户直接确认 |
@@ -382,7 +382,7 @@
    - 不动 `data/sub_video/`（严禁重生成子视频清单或媒体，接受 `video_0043` 等沿用已生成切片）；
    - 不动 `docs/label.md`（审核身份包含 `label_rules_sha256`，改字即隔离全部已确认审核记录）；
    - 不动 `data/subvideo-review/reviews.json`（已确认片段记录 100% 保留）。
-3. **落盘时点（先攒着跑 Fold 0 微调）**：已核实 `script/five_label_sft/`、`script/five_label_eval/`、`script/subvideo_review/` 均不直接读取源表 CSV；因此当前先继续攒批、直接推进 Fold 0 微调与评测，待后续人工审核收尾、或进入整片级 Agent 评测／论文源级分布统计前一次性改表收口。
+3. **落盘时点（先攒批、不阻塞 Fold 0 微调）**：已核实 `script/five_label_sft/`、`script/five_label_eval/`、`script/subvideo_review/` 均不直接读取源表 CSV；因此源表修正不再作为前置条件阻塞 Fold 0 微调与切片级评测（但不替代 [DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md) 对正式开训的分阶段确认授权），当前先继续攒批，待后续人工审核收尾、或进入整片级 Agent 评测／论文源级分布统计前一次性改表收口。
 4. **改表时的记账与连带收尾**：
    - **历史指纹与变更单**：保留 `data/splits/three-fold/manifest.json` 历史指纹不动，在 `docs/changes/` 变更单中明确写清“仅修正整片级源表真值，历史划分与第 2 批子视频继续沿用生成时快照，不做回溯重建”；复验老批次 `--audit-only` 使用生成时输入快照。
    - **事实链与统计同步**：在 `docs/facts.yaml` DF-033 的标注表 SHA 链（`9970d259…` → `2f046b06…` → `c928bea3…`）追加新 SHA（不覆盖旧值），同步更新 [整体标签分布](label-distribution.md)、[划分设计](split/data-split-design.md)、[测评数据覆盖建议](research/evaluation-data-requirements.md) 与 `data/split-inputs/source-groups-20261107.json`，并在变更单中明确 `data/roi/manifest.json` 是否重扫（重扫只刷标签快照、不重编码视频）以及 DF-049「源标注层不动」的适用边界。
