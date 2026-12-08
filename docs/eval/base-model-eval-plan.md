@@ -1,6 +1,6 @@
 # 基座模型（base model）测评方案
 
-**状态：2026-11-25 方案稿 v6，未经实施验证。** v2–v6 变更：v2 新增 §8.1 跑通判据（区分 run 完整性与格式合法率），补充五类字段的事实源指引；v3 字段计数 13→11，依据 score.py 的 SINGLES/MULTIS/FIELDS 常量；v4 补入画幅分档必报维度（引用输入契约 §4.6）；v5 修正 §6 引言计数与不确定值口径；v6 按 [DEC-006](../decisions/0006-eval-frame-sampling-and-model-lineup.md) 同步首轮第一梯队 3+1 基座名单、8 帧 `evenly_spaced_inclusive` / `fail_closed` / `resize: null`、MiniCPM-V-4.5 首轮官方风格参数（及后续对照/优化跟踪）与 GLM-4.1V 主榜原生格式罚分口径。
+**状态：2026-12-08 状态对齐（2026-11-25 方案稿 v6 已按本方案完成首轮第一梯队基座评测并归档）。** 第一梯队 3+1 款基座在冻结开发集 [`eval-dev-v1`](../../data/eval-subsets/eval-dev-v1.json)（210 条 / 87 源）上的 **14 组标准 Run**（含严格配对 Run A / Run B 与 `Qwen3-VL-8B-Instruct` 原生 `<video>` 8f/16f）及 **1 组 5 模式时序敏感度探针**均已于 2026-11-25 ~ 2026-12-07 在训练机实跑并归档于 [正式评测结果总入口](runs/README.md) 与 [三画幅档完整必报项分档报告](runs/width-band-breakdown.md)；首轮 SFT 主基座（`Qwen3-VL-8B-Instruct`）与 4090 QLoRA 配方已按 [DEC-008](../decisions/0008-finetune-base-model-and-sft-recipe.md) 锁定。以下正文保留 v6 方案结构、实验矩阵与验收口径作为方法基准（封存终测集 [`eval-test-v1`](../../data/eval-subsets/eval-test-v1.json) 仍保持 0 触碰；历史 v2–v6 修订摘要：v2 新增 §8.1 跑通判据并补充五类事实源指引，v3 字段计数 13→11，v4 补入画幅分档必报维度，v5 修正 §6 引言计数与不确定值口径，v6 按 [DEC-006](../decisions/0006-eval-frame-sampling-and-model-lineup.md) 同步第一梯队名单、8 帧口径、MiniCPM 参数与 GLM-4.1V 原生格式罚分口径）。
 
 ## 1. 目的
 
@@ -12,16 +12,16 @@
 
 每条请求记录六项身份：基础权重标识、加载方式、prompt 版本、抽帧配置、解码配置、运行机器。六项写入 `model_id`、`prompt_id`、`input_id` 与运行记录，缺任一项不进入跨模型比较。
 
-下表配置已按 `docs/decisions/README.md`、`docs/facts.yaml`（`DF-044`、`DF-053`）与 [DEC-006](../decisions/0006-eval-frame-sampling-and-model-lineup.md) 同步，其中运行机器前置体检与各模型 processor `max_pixels` 细则仍待落地核对：
+下表配置已按 `docs/decisions/README.md`、`docs/facts.yaml`（`DF-044`、`DF-053`）、[DEC-006](../decisions/0006-eval-frame-sampling-and-model-lineup.md) 与 [DEC-008](../decisions/0008-finetune-base-model-and-sft-recipe.md) 同步，第一梯队首轮实测身份与完整结果见 [正式评测结果总入口](runs/README.md)：
 
 | 配置项 | 当前状态 | 说明 |
 | --- | --- | --- |
-| 基础模型选型 | **已锁定首轮第一梯队 3+1 款**（[DEC-006](../decisions/0006-eval-frame-sampling-and-model-lineup.md)）：`openbmb/MiniCPM-V-4_5`、`Qwen/Qwen3-VL-8B-Instruct`、`OpenGVLab/InternVL3-8B`、`OpenGVLab/InternVL3_5-8B`（标准版，不含 ViR） | 第二梯队（`Keye-VL-1.5-8B`、`Ovis2.5-9B`）与第三梯队（`Qwen3-VL-8B-Thinking`、`GLM-4.1V-9B-Thinking`、`MiMo-VL-7B-RL`）延后至首轮基线完成后评估。 |
-| 加载方式 | `MiniCPM-V-4.5` 走本地 `transformers`（DF-044 / DEC-006）；其余 3 款经 OpenAI-compatible `http`（vLLM）接入 | 当前真实 `transformers` 与 `http` backend 尚待代码适配落地；加载路径须写入运行身份。 |
-| 单请求帧数上限与抽帧口径 | 固定 **8 帧**，采用方案 A（`evenly_spaced_inclusive`，全片均匀含首尾）；短片（`total_frames < 8`）采用 `fail_closed`（DF-044 / DEC-006） | 训练与推理统一 8 帧；`frames.py` 默认帧数由 `3` 对齐为 `8`；主评测消费预抽 L3 PNG，禁止服务端二次抽帧。 |
-| 运行机器（本机 M4 无 GPU / 训练机） | 正式评测限定训练机（待完成只读体检） | 本机产出永不作为正式测评结果（DF-037）；训练机核对清单见 [eval-preflight-and-adapter-plan.md](../research/eval-preflight-and-adapter-plan.md) §2。 |
-| 分辨率上限与 L3 PNG 缩放 | L3 PNG 保持 L2 原始分辨率（**`resize: null`**）；各模型在各自 processor 应用约定 `max_pixels` 并写入运行身份（DEC-006） | 同一份 L3 PNG 兼顾 `DEC-005` 清晰人工核查与多模型复用；各模型 processor 实际 `max_pixels` 不可省略。 |
-| 是否携带 temporal ids（MiniCPM-V-4.5 参数） | **首轮采用官方风格（`0.1 s` 量化 `temporal_ids` + `max_slice_nums=1`）**，并登记为**后续对照/优化项**（DEC-006） | 后续可另起独立 `run_id` 与旧链路（`temporal_ids=None`、`max_slice_nums=2`、`max_pixels=65,536`）对照优化，两者不可混算；3b 顺序对照仍须关闭或重写时间编号防泄露。 |
+| 基础模型选型 | **已完成首轮第一梯队 3+1 款评测并归档**（[DEC-006](../decisions/0006-eval-frame-sampling-and-model-lineup.md) / [DEC-008](../decisions/0008-finetune-base-model-and-sft-recipe.md)）：`openbmb/MiniCPM-V-4_5`、`Qwen/Qwen3-VL-8B-Instruct`、`OpenGVLab/InternVL3-8B-hf`、`OpenGVLab/InternVL3_5-8B-HF`（标准版，不含 ViR；历史非 HF 版 Run 亦原样留档） | 首轮 SFT 主基座已按 [DEC-008](../decisions/0008-finetune-base-model-and-sft-recipe.md) 锁定为 `Qwen3-VL-8B-Instruct`；第二梯队（`Keye-VL-1.5-8B`、`Ovis2.5-9B`）与第三梯队延后评估。 |
+| 加载方式 | **已落地真实 `transformers` 与 `http`（vLLM 0.34.0）backend 并完成实跑**：`MiniCPM-V-4.5` 走本地 `transformers` 及 `vLLM` 双对照（DF-044 / DEC-006）；其余 3 款经 OpenAI-compatible `http`（vLLM）接入 | 除历史留档的 `20261125-minicpm-v45-runb-noimage-dev-v1`（仅作早期描述性对照，无权重快照且未在 `run_meta.json` 记解码参数，已由 `20261207` 严格配对 Run B 替代）外，其余已归档 Run 均已将加载路径、权重快照哈希与运行配置写入 `snapshot_identity.json`、`run_meta.json` 或 `predictions.jsonl.meta.json`。 |
+| 单请求帧数上限与抽帧口径 | 固定 **8 帧**，采用方案 A（`evenly_spaced_inclusive`，全片均匀含首尾）；短片（`total_frames < 8`）采用 `fail_closed`（DF-044 / DEC-006）；另已增补 `Qwen3-VL-8B-Instruct` 原生 `<video>` 8f/16f 对照 | `frames.py` 默认帧数已对齐为 `8`；主评测消费预抽 L3 PNG，禁止服务端二次抽帧。 |
+| 运行机器（本机 M4 无 GPU / 训练机） | **已完成训练机只读体检与首轮实测归档**（`dell-Precision-3660`，1× RTX 4090，见 [DEC-008](../decisions/0008-finetune-base-model-and-sft-recipe.md)） | 本机产出永不作为正式测评结果（DF-037）；`config/eval_paths.json` 已同步训练机 `gpu-train` 路径。 |
+| 分辨率上限与 L3 PNG 缩放 | L3 PNG 保持 L2 原始分辨率（**`resize: null`**）；第一梯队 4 款模型 processor 实测 `max_pixels` / 切片规则均已核验并写入各 Run `snapshot_identity.json` 与 [分档报告](runs/width-band-breakdown.md) | 同一份 L3 PNG 兼顾 `DEC-005` 清晰人工核查与多模型复用；各模型 processor 实际 `max_pixels` 不可省略。 |
+| 是否携带 temporal ids（MiniCPM-V-4.5 参数） | **首轮已按官方风格（`0.1 s` 量化 `temporal_ids` + `max_slice_nums=1`）完成 `tf` 实测并补齐 `vLLM` 严格配对 Run B 正式入榜**（[DEC-006](../decisions/0006-eval-frame-sampling-and-model-lineup.md)） | 后续可另起独立 `run_id` 与旧链路（`temporal_ids=None`、`max_slice_nums=2`、`max_pixels=65,536`）对照优化，两者不可混算；3b 顺序对照仍须关闭或重写时间编号防泄露。 |
 
 ## 3. 三层结构
 
@@ -113,3 +113,5 @@ base 很可能大面积格式不合规或拒答。此时准确率低是格式失
 - 无对照素材时层 3 无法执行。
 - base 的结果不能外推为「该任务不可学」。
 - 真实与虚拟数据分开报告。
+
+**失效条件：** 当评测子集、评分器版本（`five-label-score/3`）、`DEC-006`/`DEC-008` 基座与输入口径或本轮正式运行归档状态发生变化时，须同步核对本文状态说明与方法边界。
