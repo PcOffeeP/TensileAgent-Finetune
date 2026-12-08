@@ -100,11 +100,18 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           git diff --name-status --no-renames -z "$BASE_SHA...HEAD" > /tmp/pr_changed_files.z
-          if python3 -m script.checks.pr_policy --check-prefix script/subvideo_generation/ --name-status-z-from /tmp/pr_changed_files.z; then
+          set +e
+          python3 -m script.checks.pr_policy --check-prefix script/subvideo_generation/ --name-status-z-from /tmp/pr_changed_files.z
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "$rc" -eq 1 ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "No changes under script/subvideo_generation/; skipping subvideo generation suite cleanly."
+          else
+            echo "❌ Prefix detection failed with exit code $rc (must not silently skip)." >&2
+            exit "$rc"
           fi
 
       - name: Install system libraries for OpenCV and FFmpeg

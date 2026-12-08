@@ -262,3 +262,43 @@ def test_real_git_diff_catches_rename_out_of_protected_and_subvideo_dirs(tmp_pat
     rename_entries = parse_name_status_z(raw_rename_z)
     assert any(e.status == "D" and e.path == "data/splits/three-fold/fold_0_train.json" for e in rename_entries)
     assert has_prefix_change(rename_entries, "script/subvideo_generation/") is True
+
+
+def test_non_utf8_raw_bytes_and_hidden_dir_do_not_break_or_false_trigger(tmp_path: Path) -> None:
+    # Raw 0xFF byte in an unrelated filename alongside a real script/subvideo_generation/ edit
+    raw_z = b"A\x00weird_\xff_name.bin\x00M\x00script/subvideo_generation/generate.py\x00"
+    z_file = tmp_path / "non_utf8.z"
+    z_file.write_bytes(raw_z)
+
+    entries = parse_name_status_z(raw_z)
+    assert len(entries) == 2
+    assert has_prefix_change(entries, "script/subvideo_generation/") is True
+    assert main(["--check-prefix", "script/subvideo_generation/", "--name-status-z-from", str(z_file)]) == 0
+    assert (
+        main(
+            [
+                "--title",
+                "fix: handle non-utf8 paths",
+                "--body",
+                VALID_READY_BODY,
+                "--draft",
+                "false",
+                "--name-status-z-from",
+                str(z_file),
+            ]
+        )
+        == 0
+    )
+
+    # Malformed name-status-z must exit 2 (error), never 1 (not-matched/skip)
+    bad_z = tmp_path / "malformed.z"
+    bad_z.write_bytes(b"M")
+    assert main(["--check-prefix", "script/subvideo_generation/", "--name-status-z-from", str(bad_z)]) == 2
+
+    # Hidden dot-directory `.script/subvideo_generation/` must NOT falsely match `script/subvideo_generation/`
+    hidden_entries = [
+        ChangedEntry("M", ".script/subvideo_generation/fake.py"),
+        ChangedEntry("M", ".data/splits/fake.json"),
+    ]
+    assert has_prefix_change(hidden_entries, "script/subvideo_generation/") is False
+    assert is_protected_shared_path(".data/splits/fake.json") is False

@@ -56,8 +56,15 @@ class PolicyResult:
     change_records: tuple[str, ...] = ()
 
 
+def _normalize_rel_path(rel_path: str) -> str:
+    norm = rel_path.strip()
+    while norm.startswith("./"):
+        norm = norm[2:]
+    return norm
+
+
 def is_protected_shared_path(rel_path: str) -> bool:
-    norm = rel_path.strip().lstrip("./")
+    norm = _normalize_rel_path(rel_path)
     if norm in PROTECTED_EXACT_PATHS:
         return True
     if any(norm.startswith(prefix) for prefix in PROTECTED_DIR_PREFIXES):
@@ -68,7 +75,7 @@ def is_protected_shared_path(rel_path: str) -> bool:
 
 
 def is_change_record_path(rel_path: str) -> bool:
-    norm = rel_path.strip().lstrip("./")
+    norm = _normalize_rel_path(rel_path)
     if not norm.startswith("docs/changes/") or not norm.endswith(".md"):
         return False
     name = Path(norm).name.lower()
@@ -76,30 +83,33 @@ def is_change_record_path(rel_path: str) -> bool:
 
 
 def parse_name_status_z(raw_bytes: bytes) -> list[ChangedEntry]:
-    """Parse NUL-delimited output of `git diff --name-status --no-renames -z` (also handles R/C safely)."""
+    """Parse NUL-delimited output of `git diff --name-status --no-renames -z` losslessly (handles non-UTF-8 bytes & R/C)."""
     if not raw_bytes:
         return []
-    tokens = raw_bytes.decode("utf-8").split("\0")
+    raw_tokens = raw_bytes.split(b"\0")
     entries: list[ChangedEntry] = []
     i = 0
-    while i < len(tokens):
-        status_tok = tokens[i]
-        if not status_tok:
+    while i < len(raw_tokens):
+        status_raw = raw_tokens[i]
+        if not status_raw:
             i += 1
             continue
+        status_tok = status_raw.decode("ascii", errors="strict")
         code = status_tok[0].upper()
         if code in ("R", "C"):
-            if i + 2 >= len(tokens):
+            if i + 2 >= len(raw_tokens):
                 raise ValueError(f"malformed rename/copy record in name-status -z: {status_tok!r}")
-            old_path, new_path = tokens[i + 1], tokens[i + 2]
+            old_path = raw_tokens[i + 1].decode("utf-8", errors="surrogateescape")
+            new_path = raw_tokens[i + 2].decode("utf-8", errors="surrogateescape")
             if code == "R":
                 entries.append(ChangedEntry(status="D", path=old_path))
             entries.append(ChangedEntry(status="A", path=new_path))
             i += 3
         else:
-            if i + 1 >= len(tokens):
+            if i + 1 >= len(raw_tokens):
                 raise ValueError(f"malformed record in name-status -z: {status_tok!r}")
-            entries.append(ChangedEntry(status=code, path=tokens[i + 1]))
+            path_str = raw_tokens[i + 1].decode("utf-8", errors="surrogateescape")
+            entries.append(ChangedEntry(status=code, path=path_str))
             i += 2
     return entries
 
@@ -117,8 +127,8 @@ def normalize_changed_entries(
 
 
 def has_prefix_change(entries: list[ChangedEntry], prefix: str) -> bool:
-    norm_prefix = prefix.strip().lstrip("./")
-    return any(e.path.strip().lstrip("./").startswith(norm_prefix) for e in entries)
+    norm_prefix = _normalize_rel_path(prefix)
+    return any(_normalize_rel_path(e.path).startswith(norm_prefix) for e in entries)
 
 
 def _check_ready_sections(body: str) -> tuple[list[str], list[str]]:
@@ -241,7 +251,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    entries = _read_changed_entries(args)
+    try:
+        entries = _read_changed_entries(args)
+    except (OSError, ValueError) as exc:
+        print(f"❌ 变更列表解析失败: {exc}", file=sys.stderr)
+        return 2
+
     if args.check_prefix is not None:
         matched = has_prefix_change(entries, args.check_prefix)
         return 0 if matched else 1
