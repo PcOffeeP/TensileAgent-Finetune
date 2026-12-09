@@ -192,7 +192,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.frames \
 
 ### Step 1 — 校验 LoRA 血缘并启动 `vLLM 0.34.0 --enable-lora`（纯系统 `PATH` 红线）
 
-以 `qlora_fold0_video_16f.yaml.commands.json` 内的 `vllm_serve_lora_command` 为基准（先跑 `--verify-serve-commands-json` 守卫防止跨折误挂，再以不含 `vlm-sft/bin/ninja` 的纯净 `PATH` 启动服务），并**显式追加 `--trust-request-mm-kwargs`**（已归档的 `.commands.json` 中尚未包含该选项，而下方 Step 2 Run A 会随请求传入 `--max-pixels 1200000`）：
+以 `qlora_fold0_video_16f.yaml.commands.json` 内的 `vllm_serve_lora_command` 为基准（先跑 `--verify-serve-commands-json` 守卫防止跨折误挂，再以不含 `vlm-sft/bin/ninja` 的纯净 `PATH` 启动服务）。**默认 `<video>` 原分辨率评测无需追加 `--trust-request-mm-kwargs`，且下方 Step 2 严禁传入 `--max-pixels 1200000`**：
 
 ```bash
 ${SFT_PY} -m script.five_label_sft.render_config \
@@ -211,16 +211,15 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
   --lora-modules "qwen3vl-fold0-video-16f=${ADAPTER_DIR}" \
   --limit-mm-per-prompt '{"video": 1, "image": 0}' \
   --media-io-kwargs '{"video": {"num_frames": -1, "fps": 2.0}}' \
-  --mm-processor-kwargs '{"videos_kwargs": {"do_sample_frames": false, "cap_pixels_per_frame": false}}' \
-  --trust-request-mm-kwargs
+  --mm-processor-kwargs '{"videos_kwargs": {"do_sample_frames": false, "cap_pixels_per_frame": false}}'
 ```
 
-> 注（2026-12-09 `vLLM 0.35.0` 实测）：Step 2 Run A 若传入 `--max-pixels 1200000`，`http_backend.py` 会在单次请求体携带 `mm_processor_kwargs.videos_kwargs.max_pixels`，服务端必须开启 `--trust-request-mm-kwargs`，否则返回 HTTP 400。同时注意：`vLLM 0.35.0` 将 `videos_kwargs.max_pixels=1200000` 解释为整段视频总像素上限（实测会将宽画幅样本 `video_0015_coverage_01` 从零样本 `6,200` tokens 压缩至 `1,182` tokens），与训练侧 `LlamaFactory` 单帧 `video_max_pixels=1200000` 及历史零样本归档（`video_total_pixels=[4096,25165824]`）不等价；若需与零样本或训练侧做全分辨率同口径归因对照，请勿在 `<video>` 推理请求中传入 `--max-pixels 1200000`，而应在同一服务配置下同口径重跑基座与 SFT。
+> 注（2026-12-09 `vLLM 0.35.0` 实测确认）：`vLLM 0.35.0` 将请求级 `videos_kwargs.max_pixels=1200000` 解释为整段 16 帧视频的总像素上限（实测会将宽画幅样本 `video_0015_coverage_01` 从 `6,198` tokens 压缩至 `1,182` tokens，`w_gt_400` 14/14 条全部受损），与训练侧 `LlamaFactory` 单帧 `video_max_pixels=1200000` 及历史零样本归档（`video_total_pixels=[4096,25165824]`）不等价。**因此 `<video>` Run A 评测必须省略 `--max-pixels`**（仅在确需复现早期压缩版时才需服务端开启 `--trust-request-mm-kwargs` 并传 `--max-pixels`）。Fold 0 首轮同引擎原分辨率配对对照归档见 [`20261209-qwen3-vl-8b-fold0-video16f-fullres-val69/report.md`](20261209-qwen3-vl-8b-fold0-video16f-fullres-val69/report.md)。
 
-### Step 2 — Run A（16f `<video>` 正常画面推理）、评分与严格配对分档增量报告
+### Step 2 — Run A（16f `<video>` 原分辨率正常画面推理）、评分与严格配对分档增量报告
 
 ```bash
-# 2.1 Run A 推理（api-model-name 必须指定 LoRA 模块名 qwen3vl-fold0-video-16f）
+# 2.1 Run A 推理（api-model-name 必须指定 LoRA 模块名 qwen3vl-fold0-video-16f；严禁传 --max-pixels 1200000）
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
@@ -232,17 +231,18 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --run-id "${RUN_TAG}-runa" \
   --prompt-file script/five_label_eval/prompts/five_label_v2.txt \
   --modality video --num-frames 16 \
-  --temperature 0.0 --max-tokens 512 --max-pixels 1200000 \
+  --temperature 0.0 --max-tokens 512 \
   --output "${EVAL_DIR}/runa_predictions.jsonl"
 
-# 2.2 评分（复用 evaluations/eval-dev-v1/reviews.jsonl）
+# 2.2 评分（复用 evaluations/eval-dev-v1/reviews.jsonl，并拷贝 .meta.json 供 width_band_report 填充运行身份）
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
   --predictions "${EVAL_DIR}/runa_predictions.jsonl" \
   --output "${EVAL_DIR}/runa_score"
+cp "${EVAL_DIR}/runa_predictions.jsonl.meta.json" "${EVAL_DIR}/runa_score/predictions.jsonl.meta.json"
 
-# 2.3 三画幅档严格配对增量报告（Zero-shot video_16f vs SFT Fold 0 video_16f，绝不跨档合并）
+# 2.3 三画幅档严格配对增量报告（同引擎原分辨率 Base vs SFT Fold 0 video_16f，绝不跨档合并）
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
   --run "zero_shot_video16f=${VAL69_PREP}/zero_shot_video16f_val69" \
   --run "sft_fold0_video16f=${EVAL_DIR}/runa_score" \
@@ -274,6 +274,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
   --predictions "${EVAL_DIR}/runb_predictions.jsonl" \
   --output "${EVAL_DIR}/runb_score"
+cp "${EVAL_DIR}/runb_predictions.jsonl.meta.json" "${EVAL_DIR}/runb_score/predictions.jsonl.meta.json"
 
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
   --run "sft_runb_noimage=${EVAL_DIR}/runb_score" \
