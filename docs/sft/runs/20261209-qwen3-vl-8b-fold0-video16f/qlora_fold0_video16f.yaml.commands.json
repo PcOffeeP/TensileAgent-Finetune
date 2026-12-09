@@ -1,0 +1,31 @@
+{
+  "schema": "five-label-sft-config-manifest/1",
+  "fold": 0,
+  "modality": "video",
+  "num_frames": 16,
+  "lora_module_name": "qwen3vl-fold0-video-16f",
+  "runtime_binaries": {
+    "sft_python_bin": "/home/liuyang/miniconda3/envs/vlm-sft/bin/python",
+    "llamafactory_cli": "/home/liuyang/miniconda3/envs/vlm-sft/bin/llamafactory-cli",
+    "vllm_bin": "/home/liuyang/miniconda3/envs/vlm-eval/bin/vllm"
+  },
+  "path_isolation_warning": "DEC-008 §2: vLLM in vlm-eval MUST run with pure system PATH (excluding vlm-sft/bin/ninja) to prevent FlashInfer JIT nvcc --compress-mode=size crashes.",
+  "eval_scope_warning": "DEC-008 §5: Evaluate fold_0 adapter ONLY on eval-dev-v1 ∩ fold_0_val (29 clean val sources). NEVER touch eval-test-v1.",
+  "train_command_manual_only": "/home/liuyang/miniconda3/envs/vlm-sft/bin/python -m script.five_label_sft.render_config --run-verified-train /home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/qlora_fold0_video16f.yaml.commands.json --verify-yaml /home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/qlora_fold0_video16f.yaml",
+  "vllm_serve_lora_command": "/home/liuyang/miniconda3/envs/vlm-sft/bin/python -m script.five_label_sft.render_config --verify-serve-commands-json /home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/qlora_fold0_video16f.yaml.commands.json --expected-fold 0 --expected-adapter-dir /home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/adapter && \\\n  PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \\\n  /home/liuyang/miniconda3/envs/vlm-eval/bin/vllm \\\n  serve \\\n  /home/liuyang/workspace/models/Qwen3-VL-8B-Instruct \\\n  --served-model-name \\\n  Qwen3-VL-8B-Instruct \\\n  --host \\\n  127.0.0.1 \\\n  --port \\\n  18080 \\\n  --dtype \\\n  bfloat16 \\\n  --gpu-memory-utilization \\\n  0.88 \\\n  --max-model-len \\\n  12288 \\\n  --max-num-seqs \\\n  1 \\\n  --enable-lora \\\n  --max-lora-rank \\\n  16 \\\n  --lora-modules \\\n  qwen3vl-fold0-video-16f=/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/adapter \\\n  --limit-mm-per-prompt \\\n  '{\"video\": 1, \"image\": 0}' \\\n  --media-io-kwargs \\\n  '{\"video\": {\"num_frames\": -1, \"fps\": 2.0}}' \\\n  --mm-processor-kwargs \\\n  '{\"videos_kwargs\": {\"do_sample_frames\": false, \"cap_pixels_per_frame\": false}}'",
+  "yaml_path": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/qlora_fold0_video16f.yaml",
+  "dataset_bundle_verification": {
+    "verified": true,
+    "resolved_dataset_dir": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/input",
+    "dataset_file": "tensile_five_label_fold0_video_16f.json",
+    "build_summary_sha256": "c5f0219496e226ea6f4f33c074d31cfa9971438e597388285f38af768dc6269d",
+    "dataset_sha256": "4232f296cecfdd853d1a156a0f76751cd634cd6699dadc1291ac3c871f4c6797",
+    "dataset_info_sha256": "2ca0fb06d63da7e12a12be8c79c68b21f609379dcf2829e1b28c8dc711ce5788",
+    "preflight_report_sha256": "deb5398a6b105a7dc06ad496b1325c9716957e9c8e6b1347cd33fc536599b99c",
+    "frame_lineage_sha256": "0ec46eef229c25d5becf70ee6b09da352e80d45bf1dc5353c0cbed5f6f3c595f",
+    "verified_frame_count": 14176,
+    "exported_candidate_count": 886,
+    "exported_source_count": 58
+  },
+  "yaml_sha256": "bf795add4d9118d322e1706eae5517ca88702d6dccde28331158633c1604ae00"
+}
