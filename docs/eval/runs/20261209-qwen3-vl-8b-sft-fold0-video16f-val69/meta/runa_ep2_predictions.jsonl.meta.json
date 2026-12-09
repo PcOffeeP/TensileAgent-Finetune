@@ -1,0 +1,1301 @@
+{
+  "run_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa",
+  "model_id": "qwen3vl-fold0-ep2",
+  "prompt_id": "prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf",
+  "run_status": "completed",
+  "no_image": false,
+  "modality": "video_text",
+  "input_modality": "video",
+  "num_frames": 16,
+  "payload_format": "vllm_video_url_jpeg_seq_png_bytes",
+  "decode_config": {
+    "temperature": 0.0,
+    "max_tokens": 512,
+    "top_p": null,
+    "seed": null
+  },
+  "sampling_policy": {
+    "sampling_rule": "evenly_spaced_inclusive",
+    "target_frame_count": 16,
+    "short_clip_policy": "fail_closed",
+    "resize": null
+  },
+  "backend_identity": {
+    "backend": "http",
+    "model_id": "qwen3vl-fold0-ep2",
+    "api_model_name": "qwen3vl-fold0-ep2",
+    "base_url": "http://127.0.0.1:18080/v1",
+    "completions_url": "http://127.0.0.1:18080/v1/chat/completions",
+    "api_key_env": null,
+    "no_image": false,
+    "modality": "video_text",
+    "input_modality": "video",
+    "num_frames": 16,
+    "payload_format": "vllm_video_url_jpeg_seq_png_bytes",
+    "max_pixels": 1200000,
+    "sampling_policy": {
+      "sampling_rule": "evenly_spaced_inclusive",
+      "target_frame_count": 16,
+      "short_clip_policy": "fail_closed",
+      "resize": null
+    },
+    "timeout_seconds": 600.0,
+    "decode_config": {
+      "temperature": 0.0,
+      "max_tokens": 512,
+      "top_p": null,
+      "seed": null
+    },
+    "output_unwrapping": "none"
+  },
+  "total_requests": 69,
+  "status_counts": {
+    "success": 69,
+    "request_failed": 0,
+    "timeout": 0
+  },
+  "requests": [
+    {
+      "candidate_id": "video_0001_fracture_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0001_fracture_02",
+      "input_id": "video:16f:input@sha256:43633ec9bec97e3c93546693f0c81dd533c6ffb10ed18059f8f9dff16e3ac686",
+      "status": "success",
+      "latency_seconds": 3.3339113090005412,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1277,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:43633ec9bec97e3c93546693f0c81dd533c6ffb10ed18059f8f9dff16e3ac686"
+    },
+    {
+      "candidate_id": "video_0004_fracture_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0004_fracture_02",
+      "input_id": "video:16f:input@sha256:4ea5e1e5918b1f5af1f1e11469289969a14a189225ee77bb5a1df99ba4bfc5de",
+      "status": "success",
+      "latency_seconds": 3.1750362960010534,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 965,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:4ea5e1e5918b1f5af1f1e11469289969a14a189225ee77bb5a1df99ba4bfc5de"
+    },
+    {
+      "candidate_id": "video_0004_pre_05",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0004_pre_05",
+      "input_id": "video:16f:input@sha256:f9d063151293d62aef28896910c7cd5753ff6eadf07da18829cbbeeabb1c16cc",
+      "status": "success",
+      "latency_seconds": 3.142942328002391,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 963,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:f9d063151293d62aef28896910c7cd5753ff6eadf07da18829cbbeeabb1c16cc"
+    },
+    {
+      "candidate_id": "video_0007_fracture_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0007_fracture_01",
+      "input_id": "video:16f:input@sha256:72cce5da6b86c4b5c97ea7949ef2e5c3eb427214e10a07271e05e6b83b371eab",
+      "status": "success",
+      "latency_seconds": 3.3109911610008567,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:72cce5da6b86c4b5c97ea7949ef2e5c3eb427214e10a07271e05e6b83b371eab"
+    },
+    {
+      "candidate_id": "video_0007_pre_10",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0007_pre_10",
+      "input_id": "video:16f:input@sha256:2bd03cb107a61d9762a75e5fa8787aa2c3092e128f9f34b1af1f56b84e149a08",
+      "status": "success",
+      "latency_seconds": 3.2407139999995707,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:2bd03cb107a61d9762a75e5fa8787aa2c3092e128f9f34b1af1f56b84e149a08"
+    },
+    {
+      "candidate_id": "video_0009_pre_04",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0009_pre_04",
+      "input_id": "video:16f:input@sha256:f0da549ad676d2b38200d417ca2cb185ab7b5f324d32f93ef081feebf14f2871",
+      "status": "success",
+      "latency_seconds": 3.134516545000224,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:f0da549ad676d2b38200d417ca2cb185ab7b5f324d32f93ef081feebf14f2871"
+    },
+    {
+      "candidate_id": "video_0009_pre_08",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0009_pre_08",
+      "input_id": "video:16f:input@sha256:0ab6fc69384abce9bb2981b1916d089931d6913f409a9ad84232e8f551f130b4",
+      "status": "success",
+      "latency_seconds": 3.1436118519995944,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:0ab6fc69384abce9bb2981b1916d089931d6913f409a9ad84232e8f551f130b4"
+    },
+    {
+      "candidate_id": "video_0011_fracture_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0011_fracture_02",
+      "input_id": "video:16f:input@sha256:d5ff5cc3a80f95dcd620b38bb14ff6eaf75ea7ef4f76c50587face00fcde103d",
+      "status": "success",
+      "latency_seconds": 3.126519503999589,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 838,
+          "total_tokens": 932,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:d5ff5cc3a80f95dcd620b38bb14ff6eaf75ea7ef4f76c50587face00fcde103d"
+    },
+    {
+      "candidate_id": "video_0011_pre_05",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0011_pre_05",
+      "input_id": "video:16f:input@sha256:7e2155651546ef809d791856f94c552fe922c5ec7131be66c4c2d42f0e5f4994",
+      "status": "success",
+      "latency_seconds": 3.1423140490005608,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 838,
+          "total_tokens": 932,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7e2155651546ef809d791856f94c552fe922c5ec7131be66c4c2d42f0e5f4994"
+    },
+    {
+      "candidate_id": "video_0012_fracture_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0012_fracture_01",
+      "input_id": "video:16f:input@sha256:5fb10b0e8854267806d6e6e4564e2ee5a6847510106fa215d2a09d399681aa97",
+      "status": "success",
+      "latency_seconds": 3.4355009680002695,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:5fb10b0e8854267806d6e6e4564e2ee5a6847510106fa215d2a09d399681aa97"
+    },
+    {
+      "candidate_id": "video_0012_pre_05",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0012_pre_05",
+      "input_id": "video:16f:input@sha256:09ffffa300fd2d4f4c1dd9bab98460a51059f933321452618ab0b72322b90419",
+      "status": "success",
+      "latency_seconds": 3.3572366560001683,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:09ffffa300fd2d4f4c1dd9bab98460a51059f933321452618ab0b72322b90419"
+    },
+    {
+      "candidate_id": "video_0014_fracture_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0014_fracture_01",
+      "input_id": "video:16f:input@sha256:2afb0c639fa0e1e70b0b79e81d6bf2ab7e8768d2044d3251b4ce774d26bc1dc1",
+      "status": "success",
+      "latency_seconds": 3.2775539510003,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:2afb0c639fa0e1e70b0b79e81d6bf2ab7e8768d2044d3251b4ce774d26bc1dc1"
+    },
+    {
+      "candidate_id": "video_0014_pre_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0014_pre_02",
+      "input_id": "video:16f:input@sha256:a8971c9ae5fa3b3992008032fbf4d0f53c1b7c8558c19330813d3772fe475d6d",
+      "status": "success",
+      "latency_seconds": 3.297015950000059,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:a8971c9ae5fa3b3992008032fbf4d0f53c1b7c8558c19330813d3772fe475d6d"
+    },
+    {
+      "candidate_id": "video_0014_pre_06",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0014_pre_06",
+      "input_id": "video:16f:input@sha256:b118e94af2dd5eb561e5b485b85be09b825129bab511d32cdec49d4745be8b0e",
+      "status": "success",
+      "latency_seconds": 3.266007410999009,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:b118e94af2dd5eb561e5b485b85be09b825129bab511d32cdec49d4745be8b0e"
+    },
+    {
+      "candidate_id": "video_0015_coverage_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0015_coverage_01",
+      "input_id": "video:16f:input@sha256:54748e580dcffe79e6d204f30c04477d2ad1ec6c26099e121ff334b7d9f0c50d",
+      "status": "success",
+      "latency_seconds": 3.4880906279977353,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:54748e580dcffe79e6d204f30c04477d2ad1ec6c26099e121ff334b7d9f0c50d"
+    },
+    {
+      "candidate_id": "video_0016_fracture_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0016_fracture_01",
+      "input_id": "video:16f:input@sha256:442ae0732c726250029c32ad866b7176e284e54e1c25ccfecf2fe9a3cbe4bd38",
+      "status": "success",
+      "latency_seconds": 3.2407217440013483,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:442ae0732c726250029c32ad866b7176e284e54e1c25ccfecf2fe9a3cbe4bd38"
+    },
+    {
+      "candidate_id": "video_0017_fracture_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0017_fracture_01",
+      "input_id": "video:16f:input@sha256:00759e05d3351e7d7aa33f7fb1066bd67639cd404c7d09fb310b700cdbd2449a",
+      "status": "success",
+      "latency_seconds": 3.1782113689987455,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1052,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:00759e05d3351e7d7aa33f7fb1066bd67639cd404c7d09fb310b700cdbd2449a"
+    },
+    {
+      "candidate_id": "video_0017_fracture_04",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0017_fracture_04",
+      "input_id": "video:16f:input@sha256:ff7287a78987f5c12d9d3c54fda529a33967d541391a6ad84e3150df32bcf43d",
+      "status": "success",
+      "latency_seconds": 3.1904857359986636,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1052,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:ff7287a78987f5c12d9d3c54fda529a33967d541391a6ad84e3150df32bcf43d"
+    },
+    {
+      "candidate_id": "video_0017_pre_09",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0017_pre_09",
+      "input_id": "video:16f:input@sha256:430601ae18661f761b9211a405ac083fb8cd060c9125cc3262fb5a06af6ecb85",
+      "status": "success",
+      "latency_seconds": 3.164908522998303,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1051,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:430601ae18661f761b9211a405ac083fb8cd060c9125cc3262fb5a06af6ecb85"
+    },
+    {
+      "candidate_id": "video_0020_fracture_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0020_fracture_02",
+      "input_id": "video:16f:input@sha256:bcfd07361297afc3947d33a75fe5928481cf9caed61bc4de91d45f3d8c0206b4",
+      "status": "success",
+      "latency_seconds": 3.234606784000789,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:bcfd07361297afc3947d33a75fe5928481cf9caed61bc4de91d45f3d8c0206b4"
+    },
+    {
+      "candidate_id": "video_0020_fracture_10",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0020_fracture_10",
+      "input_id": "video:16f:input@sha256:67113e131ac0f2def863a77805f1de63b902e3c995f2cbbe93b6c0490de49b49",
+      "status": "success",
+      "latency_seconds": 3.2153176440006064,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:67113e131ac0f2def863a77805f1de63b902e3c995f2cbbe93b6c0490de49b49"
+    },
+    {
+      "candidate_id": "video_0022_post_03",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0022_post_03",
+      "input_id": "video:16f:input@sha256:b0fa8bc0bf0c88b342468a750f0c07f6694ef52d381cbd2a1849d4a9d61c0af8",
+      "status": "success",
+      "latency_seconds": 3.2723962740019488,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:b0fa8bc0bf0c88b342468a750f0c07f6694ef52d381cbd2a1849d4a9d61c0af8"
+    },
+    {
+      "candidate_id": "video_0022_pre_08",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0022_pre_08",
+      "input_id": "video:16f:input@sha256:83910fe27345a69fe170ba45e5138ca084ab3a22cd270435621f0f638c02d00c",
+      "status": "success",
+      "latency_seconds": 3.239737456002331,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:83910fe27345a69fe170ba45e5138ca084ab3a22cd270435621f0f638c02d00c"
+    },
+    {
+      "candidate_id": "video_0026_fracture_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0026_fracture_01",
+      "input_id": "video:16f:input@sha256:699c96e4b586dc464bdd8e6f9778c7b06be68b163fab5712b8ea6d6f01496f9c",
+      "status": "success",
+      "latency_seconds": 3.1743619379994925,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:699c96e4b586dc464bdd8e6f9778c7b06be68b163fab5712b8ea6d6f01496f9c"
+    },
+    {
+      "candidate_id": "video_0026_fracture_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0026_fracture_02",
+      "input_id": "video:16f:input@sha256:5db2e3d9f56702f40747443b2a531d79c08fdf8f521e0a5fb7e41b98ecd4c815",
+      "status": "success",
+      "latency_seconds": 3.19429877100265,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:5db2e3d9f56702f40747443b2a531d79c08fdf8f521e0a5fb7e41b98ecd4c815"
+    },
+    {
+      "candidate_id": "video_0026_fracture_03",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0026_fracture_03",
+      "input_id": "video:16f:input@sha256:ee2797dc1eeb0795fbb42a8d1688cd479c90220058389900baa9722e5118f247",
+      "status": "success",
+      "latency_seconds": 3.1928674049995607,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:ee2797dc1eeb0795fbb42a8d1688cd479c90220058389900baa9722e5118f247"
+    },
+    {
+      "candidate_id": "video_0026_pre_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0026_pre_01",
+      "input_id": "video:16f:input@sha256:7f48c66238806a0d3a80fea86edbb95d7a1efd876a9dae2945baa889df6a3082",
+      "status": "success",
+      "latency_seconds": 3.187045028000284,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7f48c66238806a0d3a80fea86edbb95d7a1efd876a9dae2945baa889df6a3082"
+    },
+    {
+      "candidate_id": "video_0026_pre_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0026_pre_02",
+      "input_id": "video:16f:input@sha256:2a49fd8fdd3c339c8e6e5b0ab3fc235747c91dc509503ebdd8e0f7baec0affad",
+      "status": "success",
+      "latency_seconds": 3.2274992410020786,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1156,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:2a49fd8fdd3c339c8e6e5b0ab3fc235747c91dc509503ebdd8e0f7baec0affad"
+    },
+    {
+      "candidate_id": "video_0026_pre_03",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0026_pre_03",
+      "input_id": "video:16f:input@sha256:d4130a2a4856b624f623da5a2a10e3dbce835b50cc32a5c4b5601876b1de6b3d",
+      "status": "success",
+      "latency_seconds": 3.1874237150004774,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:d4130a2a4856b624f623da5a2a10e3dbce835b50cc32a5c4b5601876b1de6b3d"
+    },
+    {
+      "candidate_id": "video_0029_fracture_07",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0029_fracture_07",
+      "input_id": "video:16f:input@sha256:5ebc3ea5da249798370393b42cec2343fd6cd9bc909cdb5dd36b312c73263248",
+      "status": "success",
+      "latency_seconds": 3.119329932000255,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 963,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:5ebc3ea5da249798370393b42cec2343fd6cd9bc909cdb5dd36b312c73263248"
+    },
+    {
+      "candidate_id": "video_0029_fracture_09",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0029_fracture_09",
+      "input_id": "video:16f:input@sha256:f92c9d8c2933f114e8bd1125606f1f1ae8ef9176252c1b834e1f83021fa79397",
+      "status": "success",
+      "latency_seconds": 3.1232234870003595,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 963,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:f92c9d8c2933f114e8bd1125606f1f1ae8ef9176252c1b834e1f83021fa79397"
+    },
+    {
+      "candidate_id": "video_0030_fracture_10",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0030_fracture_10",
+      "input_id": "video:16f:input@sha256:4087277b5a094631ea9f050c0a92511b6ca1e9df4b9904185d62e3d4f6af2721",
+      "status": "success",
+      "latency_seconds": 3.1877886629990826,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 965,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:4087277b5a094631ea9f050c0a92511b6ca1e9df4b9904185d62e3d4f6af2721"
+    },
+    {
+      "candidate_id": "video_0030_pre_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0030_pre_02",
+      "input_id": "video:16f:input@sha256:aa721c909e2b87e05dd498bf7851f6b8ee6a1edcf8dae0563fc85e55486f8dc9",
+      "status": "success",
+      "latency_seconds": 3.131848278997495,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 963,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:aa721c909e2b87e05dd498bf7851f6b8ee6a1edcf8dae0563fc85e55486f8dc9"
+    },
+    {
+      "candidate_id": "video_0033_fracture_06",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0033_fracture_06",
+      "input_id": "video:16f:input@sha256:395a41d1d30164f58c92b32c07f0ccbf2ab5a09a14f30b284b77a06baee79c77",
+      "status": "success",
+      "latency_seconds": 3.2685620939992077,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:395a41d1d30164f58c92b32c07f0ccbf2ab5a09a14f30b284b77a06baee79c77"
+    },
+    {
+      "candidate_id": "video_0033_pre_07",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0033_pre_07",
+      "input_id": "video:16f:input@sha256:a1a313cb12884fe84c48fd0a9f1c6763822b013fb21f7c659c65687b34f1d3e9",
+      "status": "success",
+      "latency_seconds": 3.2238414470011776,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:a1a313cb12884fe84c48fd0a9f1c6763822b013fb21f7c659c65687b34f1d3e9"
+    },
+    {
+      "candidate_id": "video_0034_coverage_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0034_coverage_01",
+      "input_id": "video:16f:input@sha256:253813b0b0d7d37fa3bd51146861ce0144ce50c010d620fcad611601d9c6ba94",
+      "status": "success",
+      "latency_seconds": 3.1328336599981412,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:253813b0b0d7d37fa3bd51146861ce0144ce50c010d620fcad611601d9c6ba94"
+    },
+    {
+      "candidate_id": "video_0042_coverage_03",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0042_coverage_03",
+      "input_id": "video:16f:input@sha256:40b7ca338a7438ebece6a2828a2c72c5ccb86ca50207d379a7241c1065aacff7",
+      "status": "success",
+      "latency_seconds": 3.1836609019992466,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1052,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:40b7ca338a7438ebece6a2828a2c72c5ccb86ca50207d379a7241c1065aacff7"
+    },
+    {
+      "candidate_id": "video_0046_pre_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0046_pre_02",
+      "input_id": "video:16f:input@sha256:90c34ad9ab0e8abcc3eb64e6733e487797dc3808cc6ad055cce0b25f7591c77a",
+      "status": "success",
+      "latency_seconds": 3.412003684999945,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:90c34ad9ab0e8abcc3eb64e6733e487797dc3808cc6ad055cce0b25f7591c77a"
+    },
+    {
+      "candidate_id": "video_0046_pre_04",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0046_pre_04",
+      "input_id": "video:16f:input@sha256:b372d5e736579187b4ada289c3fe33af1a8d33e009f798d351393718c601d5ab",
+      "status": "success",
+      "latency_seconds": 3.340480700997432,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:b372d5e736579187b4ada289c3fe33af1a8d33e009f798d351393718c601d5ab"
+    },
+    {
+      "candidate_id": "video_0051_pre_04",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0051_pre_04",
+      "input_id": "video:16f:input@sha256:f329978993fcb99bcefd711aa49f58643da0987c3a7f497e02b91fdcbf23a49d",
+      "status": "success",
+      "latency_seconds": 3.3846682909970696,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:f329978993fcb99bcefd711aa49f58643da0987c3a7f497e02b91fdcbf23a49d"
+    },
+    {
+      "candidate_id": "video_0059_fracture_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0059_fracture_02",
+      "input_id": "video:16f:input@sha256:18d07fa6972ad9035d37a07be669d82f7c61ee705fd9ad75b6122d71a0adfc27",
+      "status": "success",
+      "latency_seconds": 3.1204123429997708,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:18d07fa6972ad9035d37a07be669d82f7c61ee705fd9ad75b6122d71a0adfc27"
+    },
+    {
+      "candidate_id": "video_0059_fracture_05",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0059_fracture_05",
+      "input_id": "video:16f:input@sha256:fb13b8bd7bdf7de64da541422421f6ce8d01bd64bdf1ac1091e417cd1a07b75f",
+      "status": "success",
+      "latency_seconds": 3.1321672429985483,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:fb13b8bd7bdf7de64da541422421f6ce8d01bd64bdf1ac1091e417cd1a07b75f"
+    },
+    {
+      "candidate_id": "video_0059_post_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0059_post_01",
+      "input_id": "video:16f:input@sha256:45480c549300d36698b3507a4e59ba9a9260bf6493e6e029cdf35784600227be",
+      "status": "success",
+      "latency_seconds": 3.1541407449985854,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:45480c549300d36698b3507a4e59ba9a9260bf6493e6e029cdf35784600227be"
+    },
+    {
+      "candidate_id": "video_0065_fracture_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0065_fracture_02",
+      "input_id": "video:16f:input@sha256:cf27c8306bb3e31f609ef60d854630bc1242e0cc38d616e7db2246be4750a75f",
+      "status": "success",
+      "latency_seconds": 3.465685327002575,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1277,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:cf27c8306bb3e31f609ef60d854630bc1242e0cc38d616e7db2246be4750a75f"
+    },
+    {
+      "candidate_id": "video_0068_pre_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_01",
+      "input_id": "video:16f:input@sha256:7a58fd079aaaaed57e21f18bf81047d7037124e8df752b39c0d42d66532d5a7a",
+      "status": "success",
+      "latency_seconds": 3.3529539139999542,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1277,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7a58fd079aaaaed57e21f18bf81047d7037124e8df752b39c0d42d66532d5a7a"
+    },
+    {
+      "candidate_id": "video_0068_pre_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_02",
+      "input_id": "video:16f:input@sha256:edc0a17b3814a6772a7adadc7a4d13988781b0140f987c5742d3693900ec33c0",
+      "status": "success",
+      "latency_seconds": 3.346271809998143,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1277,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:edc0a17b3814a6772a7adadc7a4d13988781b0140f987c5742d3693900ec33c0"
+    },
+    {
+      "candidate_id": "video_0068_pre_03",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_03",
+      "input_id": "video:16f:input@sha256:4b9b8afaebb572ddb1bdfeecbe05dab791b2bce5d6974f46fda8b177079724c5",
+      "status": "success",
+      "latency_seconds": 3.2578669889990124,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:4b9b8afaebb572ddb1bdfeecbe05dab791b2bce5d6974f46fda8b177079724c5"
+    },
+    {
+      "candidate_id": "video_0068_pre_04",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_04",
+      "input_id": "video:16f:input@sha256:a7afdb7a8024fcd1ce06c9c290f405f292a7d05f54c80bb17fbe6632a259ba1c",
+      "status": "success",
+      "latency_seconds": 3.3684029989999544,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1277,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:a7afdb7a8024fcd1ce06c9c290f405f292a7d05f54c80bb17fbe6632a259ba1c"
+    },
+    {
+      "candidate_id": "video_0068_pre_05",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_05",
+      "input_id": "video:16f:input@sha256:14db98121ebb8b150a1cc0032e5c34ba777e5f0eb2512670cefd79fe80a6c9cc",
+      "status": "success",
+      "latency_seconds": 3.343304096000793,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1277,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:14db98121ebb8b150a1cc0032e5c34ba777e5f0eb2512670cefd79fe80a6c9cc"
+    },
+    {
+      "candidate_id": "video_0068_pre_06",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_06",
+      "input_id": "video:16f:input@sha256:30a8118dc774529f7c049d796851f5d3b20ee2025b7dbcc85addb443e501af6f",
+      "status": "success",
+      "latency_seconds": 3.2987596719976864,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:30a8118dc774529f7c049d796851f5d3b20ee2025b7dbcc85addb443e501af6f"
+    },
+    {
+      "candidate_id": "video_0068_pre_07",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_07",
+      "input_id": "video:16f:input@sha256:95e9c5cbeadd7e749941121ccb36fb01b645021639f09c833f89601e59f2af5d",
+      "status": "success",
+      "latency_seconds": 3.34957932999896,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1277,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:95e9c5cbeadd7e749941121ccb36fb01b645021639f09c833f89601e59f2af5d"
+    },
+    {
+      "candidate_id": "video_0068_pre_08",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_08",
+      "input_id": "video:16f:input@sha256:2743b0d0e2d1f1663cbaa616c510ca0fdad5efc1984b0205eefd70e6b8b11333",
+      "status": "success",
+      "latency_seconds": 3.2950255750001816,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:2743b0d0e2d1f1663cbaa616c510ca0fdad5efc1984b0205eefd70e6b8b11333"
+    },
+    {
+      "candidate_id": "video_0068_pre_09",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_09",
+      "input_id": "video:16f:input@sha256:6a0bdc518f3ac24dc9741a5e824257b574a204f4b6d57aee94307dd4274def94",
+      "status": "success",
+      "latency_seconds": 3.3239335430007486,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:6a0bdc518f3ac24dc9741a5e824257b574a204f4b6d57aee94307dd4274def94"
+    },
+    {
+      "candidate_id": "video_0068_pre_10",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0068_pre_10",
+      "input_id": "video:16f:input@sha256:a1e6b72e882c61ff080c9658e8da963947a7d8a225eeb655601a67324ac0d51e",
+      "status": "success",
+      "latency_seconds": 3.3116644769979757,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:a1e6b72e882c61ff080c9658e8da963947a7d8a225eeb655601a67324ac0d51e"
+    },
+    {
+      "candidate_id": "video_0075_fracture_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0075_fracture_02",
+      "input_id": "video:16f:input@sha256:8ed05ac826de87375d50b3ca4d0f3c5eb45f2445fcaa7b7e638b694884aef064",
+      "status": "success",
+      "latency_seconds": 3.2037772349976876,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1053,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:8ed05ac826de87375d50b3ca4d0f3c5eb45f2445fcaa7b7e638b694884aef064"
+    },
+    {
+      "candidate_id": "video_0075_post_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0075_post_01",
+      "input_id": "video:16f:input@sha256:b0e153ed042d420edd7d6a0a1094ef7090cb3b3c99039ae0839c904a5e37e6c7",
+      "status": "success",
+      "latency_seconds": 3.1808358630005387,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1052,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:b0e153ed042d420edd7d6a0a1094ef7090cb3b3c99039ae0839c904a5e37e6c7"
+    },
+    {
+      "candidate_id": "video_0083_fracture_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0083_fracture_01",
+      "input_id": "video:16f:input@sha256:e01bb34b0be49a5f7c22304da8b571f1f112ca0ab36bf302fa2f047a8b67e332",
+      "status": "success",
+      "latency_seconds": 3.221583678998286,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:e01bb34b0be49a5f7c22304da8b571f1f112ca0ab36bf302fa2f047a8b67e332"
+    },
+    {
+      "candidate_id": "video_0083_fracture_06",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0083_fracture_06",
+      "input_id": "video:16f:input@sha256:7abeabaf82f58f3adb022134ac1d6e71636055e3d4857cb9bf82c151370fe7df",
+      "status": "success",
+      "latency_seconds": 3.196772876999603,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7abeabaf82f58f3adb022134ac1d6e71636055e3d4857cb9bf82c151370fe7df"
+    },
+    {
+      "candidate_id": "video_0083_fracture_07",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0083_fracture_07",
+      "input_id": "video:16f:input@sha256:a10bde12da0c630912ca77c09d2d131af00fb383e596d9399b632a1f31ec475b",
+      "status": "success",
+      "latency_seconds": 3.188441613001487,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:a10bde12da0c630912ca77c09d2d131af00fb383e596d9399b632a1f31ec475b"
+    },
+    {
+      "candidate_id": "video_0096_coverage_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0096_coverage_01",
+      "input_id": "video:16f:input@sha256:7abe5030b1e606ac3b5782fb8f0e6ff95666a5b1da1b8012107e648f10b73765",
+      "status": "success",
+      "latency_seconds": 3.2446208229994227,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7abe5030b1e606ac3b5782fb8f0e6ff95666a5b1da1b8012107e648f10b73765"
+    },
+    {
+      "candidate_id": "video_0096_coverage_07",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0096_coverage_07",
+      "input_id": "video:16f:input@sha256:cbfd4bf63f11ef26fa00c76921072b48fcf099ef944a8feef1e433514b073fe7",
+      "status": "success",
+      "latency_seconds": 3.2224438180019206,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:cbfd4bf63f11ef26fa00c76921072b48fcf099ef944a8feef1e433514b073fe7"
+    },
+    {
+      "candidate_id": "video_0099_fracture_01",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0099_fracture_01",
+      "input_id": "video:16f:input@sha256:185b4dc0c3717010943f7b3ace3772f9e4348315721cd9b48c061028be6b3921",
+      "status": "success",
+      "latency_seconds": 3.354090155000449,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:185b4dc0c3717010943f7b3ace3772f9e4348315721cd9b48c061028be6b3921"
+    },
+    {
+      "candidate_id": "video_0099_fracture_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0099_fracture_02",
+      "input_id": "video:16f:input@sha256:0de242253adf025c4c93228878373d759f335efb057b6eecc24ee5d48836403f",
+      "status": "success",
+      "latency_seconds": 3.3052425230016524,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:0de242253adf025c4c93228878373d759f335efb057b6eecc24ee5d48836403f"
+    },
+    {
+      "candidate_id": "video_0099_post_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0099_post_02",
+      "input_id": "video:16f:input@sha256:623093431014495014314cf108875eeb64b0645d4dc7679b06c0dc4c84c38d8c",
+      "status": "success",
+      "latency_seconds": 3.339241811001557,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1276,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:623093431014495014314cf108875eeb64b0645d4dc7679b06c0dc4c84c38d8c"
+    },
+    {
+      "candidate_id": "video_0099_pre_08",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0099_pre_08",
+      "input_id": "video:16f:input@sha256:9abe8f5b3c0af0cab46c33d60f4085bb16f8558678eda702314c76abfce83f4a",
+      "status": "success",
+      "latency_seconds": 3.3077373179985443,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:9abe8f5b3c0af0cab46c33d60f4085bb16f8558678eda702314c76abfce83f4a"
+    },
+    {
+      "candidate_id": "video_0102_fracture_06",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0102_fracture_06",
+      "input_id": "video:16f:input@sha256:7f966dd03a3d58eb19bb1cfacb246f04115c74c59aad2f3e5c0ccc576e9aa70a",
+      "status": "success",
+      "latency_seconds": 3.130654977998347,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1051,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7f966dd03a3d58eb19bb1cfacb246f04115c74c59aad2f3e5c0ccc576e9aa70a"
+    },
+    {
+      "candidate_id": "video_0102_post_02",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0102_post_02",
+      "input_id": "video:16f:input@sha256:e43529d9798be5f25e8e35421cc022af052ed41a554d37ef7da6d00771f34d7c",
+      "status": "success",
+      "latency_seconds": 3.1588119469997764,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1051,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:e43529d9798be5f25e8e35421cc022af052ed41a554d37ef7da6d00771f34d7c"
+    },
+    {
+      "candidate_id": "video_0102_pre_09",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0102_pre_09",
+      "input_id": "video:16f:input@sha256:bc8c5409c4cec1e5061408fd9f64b312359e5da497b770106175704f921cdb75",
+      "status": "success",
+      "latency_seconds": 3.1656805240018002,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1051,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:bc8c5409c4cec1e5061408fd9f64b312359e5da497b770106175704f921cdb75"
+    },
+    {
+      "candidate_id": "video_0107_coverage_04",
+      "request_id": "20261209-qwen3-vl-8b-sft-fold0-video16f-val69-ep2-runa/video_0107_coverage_04",
+      "input_id": "video:16f:input@sha256:081bccfac44a4f3190ca221c563bc33ec9fd7b79fe4bcff2f1994a042b55143a",
+      "status": "success",
+      "latency_seconds": 3.1924561619998713,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:081bccfac44a4f3190ca221c563bc33ec9fd7b79fe4bcff2f1994a042b55143a"
+    }
+  ]
+}
