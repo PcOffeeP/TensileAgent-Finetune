@@ -159,7 +159,7 @@ assert len(val69) == 69, len(val69)
 out_dir = root / "evaluations/eval-dev-v1-fold0-val69-video16f"
 (out_dir / "fold0_val69_cids.json").write_text(json.dumps(val69, ensure_ascii=False, indent=2) + "\n")
 
-# 切出同 69 条的零样本 video_16f results.json（供 width_band_report --require-paired 严格配对）
+# 切出同 69 条的历史零样本 video_16f results.json（用于跨版本/多方历史对照；同引擎配对基线在 Step 2.1a 现跑）
 base_dir = out_dir / "zero_shot_video16f_val69"
 base_dir.mkdir(parents=True, exist_ok=True)
 src_dir = root / "docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1"
@@ -216,10 +216,25 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 
 > 注（2026-12-09 `vLLM 0.35.0` 实测确认）：`vLLM 0.35.0` 将请求级 `videos_kwargs.max_pixels=1200000` 解释为整段 16 帧视频的总像素上限（实测会将宽画幅样本 `video_0015_coverage_01` 从 `6,198` tokens 压缩至 `1,182` tokens，`w_gt_400` 14/14 条全部受损），与训练侧 `LlamaFactory` 单帧 `video_max_pixels=1200000` 及历史零样本归档（`video_total_pixels=[4096,25165824]`）不等价。**因此 `<video>` Run A 评测必须省略 `--max-pixels`**（仅在确需复现早期压缩版时才需服务端开启 `--trust-request-mm-kwargs` 并传 `--max-pixels`）。Fold 0 首轮同引擎原分辨率配对对照归档见 [`20261209-qwen3-vl-8b-fold0-video16f-fullres-val69/report.md`](20261209-qwen3-vl-8b-fold0-video16f-fullres-val69/report.md)。
 
-### Step 2 — Run A（16f `<video>` 原分辨率正常画面推理）、评分与严格配对分档增量报告
+### Step 2 — Run A（16f `<video>` 原分辨率同引擎 Base 与 LoRA 推理）、评分与严格配对分档增量报告
 
 ```bash
-# 2.1 Run A 推理（api-model-name 必须指定 LoRA 模块名 qwen3vl-fold0-video-16f；严禁传 --max-pixels 1200000）
+# 2.1a 同引擎 Base 原分辨率推理（指向同一 vLLM 端点上的基座 Qwen3-VL-8B-Instruct；严禁传 --max-pixels 1200000）
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
+  --manifest "${VAL69_PREP}/manifest-reviewed.json" \
+  --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
+  --input-config "${VAL69_PREP}/records_16f.jsonl" \
+  --frames-dir "${VAL69_PREP}/frames" \
+  --backend http --endpoint http://127.0.0.1:18080/v1 \
+  --model-id Qwen3-VL-8B-Instruct \
+  --api-model-name Qwen3-VL-8B-Instruct \
+  --run-id "${RUN_TAG}-base-fullres" \
+  --prompt-file script/five_label_eval/prompts/five_label_v2.txt \
+  --modality video --num-frames 16 \
+  --temperature 0.0 --max-tokens 512 \
+  --output "${EVAL_DIR}/base_fullres_predictions.jsonl"
+
+# 2.1b 同引擎 LoRA Run A 推理（api-model-name 必须指定 LoRA 模块名 qwen3vl-fold0-video-16f；同样严禁传 --max-pixels 1200000）
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
@@ -234,7 +249,14 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --temperature 0.0 --max-tokens 512 \
   --output "${EVAL_DIR}/runa_predictions.jsonl"
 
-# 2.2 评分（复用 evaluations/eval-dev-v1/reviews.jsonl，并拷贝 .meta.json 供 width_band_report 填充运行身份）
+# 2.2 分别评分并拷贝 .meta.json 供 width_band_report 填充运行身份，同时逐条核验 Base 与 LoRA 的 input_id / prompt_tokens 一致
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
+  --manifest "${VAL69_PREP}/manifest-reviewed.json" \
+  --reviews evaluations/eval-dev-v1/reviews.jsonl \
+  --predictions "${EVAL_DIR}/base_fullres_predictions.jsonl" \
+  --output "${EVAL_DIR}/base_fullres_score"
+cp "${EVAL_DIR}/base_fullres_predictions.jsonl.meta.json" "${EVAL_DIR}/base_fullres_score/predictions.jsonl.meta.json"
+
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
@@ -242,14 +264,31 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
   --output "${EVAL_DIR}/runa_score"
 cp "${EVAL_DIR}/runa_predictions.jsonl.meta.json" "${EVAL_DIR}/runa_score/predictions.jsonl.meta.json"
 
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -c '
+import json, sys
+b = {r["candidate_id"]: (r["input_id"], ((r.get("extra_meta") or {}).get("usage") or {}).get("prompt_tokens")) for r in json.load(open(sys.argv[1]))["requests"]}
+s = {r["candidate_id"]: (r["input_id"], ((r.get("extra_meta") or {}).get("usage") or {}).get("prompt_tokens")) for r in json.load(open(sys.argv[2]))["requests"]}
+assert b == s and len(b) == 69, f"Base vs LoRA mismatch: len=({len(b)},{len(s)})"
+print("OK: 69/69 Base vs LoRA input_id & prompt_tokens exact match")
+' "${EVAL_DIR}/base_fullres_predictions.jsonl.meta.json" "${EVAL_DIR}/runa_predictions.jsonl.meta.json"
+
 # 2.3 三画幅档严格配对增量报告（同引擎原分辨率 Base vs SFT Fold 0 video_16f，绝不跨档合并）
+# （Step 0.1 切出的历史零样本 ${VAL69_PREP}/zero_shot_video16f_val69 仅用于跨版本/多方历史对照，不得替代同引擎 Base）
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
-  --run "zero_shot_video16f=${VAL69_PREP}/zero_shot_video16f_val69" \
+  --run "base_zeroshot_fullres=${EVAL_DIR}/base_fullres_score" \
   --run "sft_fold0_video16f=${EVAL_DIR}/runa_score" \
-  --baseline zero_shot_video16f \
+  --baseline base_zeroshot_fullres \
   --require-paired \
   --json-out "${EVAL_DIR}/paired_vs_zeroshot.json" \
   --md-out "${EVAL_DIR}/paired_vs_zeroshot.md"
+
+# 核验配对报告基线确为本次同引擎 Base 运行 ID
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -c '
+import json, sys
+rep = json.load(open(sys.argv[1]))
+assert rep["comparisons"][0]["base_run_id"] == sys.argv[2], rep["comparisons"][0]["base_run_id"]
+print("OK: paired report base_run_id =", rep["comparisons"][0]["base_run_id"])
+' "${EVAL_DIR}/paired_vs_zeroshot.json" "${RUN_TAG}-base-fullres"
 ```
 
 ### Step 3 — 严格配对 Run B（`--no-image` 无图先验防幻觉检查）
