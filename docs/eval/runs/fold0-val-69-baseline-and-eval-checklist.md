@@ -219,6 +219,9 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 ### Step 2 — Run A（16f `<video>` 原分辨率同引擎 Base 与 LoRA 推理）、评分与严格配对分档增量报告
 
 ```bash
+(
+set -euo pipefail
+
 # 2.1a 同引擎 Base 原分辨率推理（指向同一 vLLM 端点上的基座 Qwen3-VL-8B-Instruct；严禁传 --max-pixels 1200000）
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
@@ -249,7 +252,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --temperature 0.0 --max-tokens 512 \
   --output "${EVAL_DIR}/runa_predictions.jsonl"
 
-# 2.2 分别评分并拷贝 .meta.json 供 width_band_report 填充运行身份，同时逐条核验 Base 与 LoRA 的 input_id / prompt_tokens 一致
+# 2.2 分别评分并拷贝 .meta.json 供 width_band_report 填充运行身份，同时逐条核验 Base 与 LoRA 均成功且 input_id / 正整数 prompt_tokens 一致
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
@@ -266,10 +269,23 @@ cp "${EVAL_DIR}/runa_predictions.jsonl.meta.json" "${EVAL_DIR}/runa_score/predic
 
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -c '
 import json, sys
-b = {r["candidate_id"]: (r["input_id"], ((r.get("extra_meta") or {}).get("usage") or {}).get("prompt_tokens")) for r in json.load(open(sys.argv[1]))["requests"]}
-s = {r["candidate_id"]: (r["input_id"], ((r.get("extra_meta") or {}).get("usage") or {}).get("prompt_tokens")) for r in json.load(open(sys.argv[2]))["requests"]}
-assert b == s and len(b) == 69, f"Base vs LoRA mismatch: len=({len(b)},{len(s)})"
-print("OK: 69/69 Base vs LoRA input_id & prompt_tokens exact match")
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        reqs = json.load(f)["requests"]
+    out = {}
+    for r in reqs:
+        cid = r["candidate_id"]
+        assert cid not in out, f"{path}: duplicate candidate_id {cid}"
+        st = r.get("status")
+        assert st == "success", f"{path}: {cid} status={st!r}"
+        tok = ((r.get("extra_meta") or {}).get("usage") or {}).get("prompt_tokens")
+        assert type(tok) is int and tok > 0, f"{path}: {cid} invalid prompt_tokens={tok!r}"
+        out[cid] = (r["input_id"], tok)
+    assert len(out) == 69, f"{path}: expected 69 requests, got {len(out)}"
+    return out
+b, s = load(sys.argv[1]), load(sys.argv[2])
+assert b == s, "Base vs LoRA input_id or prompt_tokens mismatch"
+print("OK: 69/69 Base vs LoRA success, input_id & positive prompt_tokens exact match")
 ' "${EVAL_DIR}/base_fullres_predictions.jsonl.meta.json" "${EVAL_DIR}/runa_predictions.jsonl.meta.json"
 
 # 2.3 三画幅档严格配对增量报告（同引擎原分辨率 Base vs SFT Fold 0 video_16f，绝不跨档合并）
@@ -285,10 +301,12 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
 # 核验配对报告基线确为本次同引擎 Base 运行 ID
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -c '
 import json, sys
-rep = json.load(open(sys.argv[1]))
+with open(sys.argv[1], encoding="utf-8") as f:
+    rep = json.load(f)
 assert rep["comparisons"][0]["base_run_id"] == sys.argv[2], rep["comparisons"][0]["base_run_id"]
 print("OK: paired report base_run_id =", rep["comparisons"][0]["base_run_id"])
 ' "${EVAL_DIR}/paired_vs_zeroshot.json" "${RUN_TAG}-base-fullres"
+)
 ```
 
 ### Step 3 — 严格配对 Run B（`--no-image` 无图先验防幻觉检查）
