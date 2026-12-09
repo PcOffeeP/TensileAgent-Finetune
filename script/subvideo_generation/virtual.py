@@ -376,9 +376,10 @@ def _encode(output: Path, source: dict, entries: list[dict], media: dict, path: 
             candidate.update(status="cropped", output_sha256=result["sha256"],
                              output_frames=result["media"]["total_frames"])
             candidate.pop("reason", None)
-            save()
         except SOURCE_ERRORS as exc:
             candidate.update(status="failed", reason=f"{type(exc).__name__}: {exc}")
+        else:
+            save()
     failures = [candidate for candidate in entries if candidate["status"] == "failed"]
     if failures:
         source.update(status="failed",
@@ -424,7 +425,10 @@ def _validate_existing(output: Path, manifest: dict) -> None:
         raise VirtualError("virtual resume output holds missing or unrecorded files")
 
 
-def _complete(manifest: dict) -> bool:
+def _complete(manifest: dict, expected_source_ids: set[str] | None = None) -> bool:
+    source_ids = {source["video_id"] for source in manifest["sources"]}
+    if expected_source_ids is not None and source_ids != set(expected_source_ids):
+        return False
     return (bool(manifest["sources"])
             and all(source["status"] == "cropped" for source in manifest["sources"])
             and all(candidate["status"] == "cropped" for candidate in manifest["candidates"]))
@@ -508,9 +512,10 @@ def run(project_root, videos_dir, output_dir, *, plan_only: bool = False, resume
             base._atomic_json(output / "manifest.json", manifest)
             base._atomic_json(output / "summary.json", summarize(manifest))
 
+        expected_source_ids = {path.stem for path in videos}
         resumed_ids = {source["video_id"] for source in manifest["sources"]}
-        if rows and (not resumed_ids.issubset(rows) or len(resumed_ids) != len(manifest["sources"])):
-            raise VirtualError("unexpected source in event-anchor checkpoint")
+        if not resumed_ids.issubset(expected_source_ids) or len(resumed_ids) != len(manifest["sources"]):
+            raise VirtualError("unexpected source in virtual resume checkpoint")
         save()
         if resuming:
             for source in manifest["sources"]:
@@ -538,35 +543,34 @@ def run(project_root, videos_dir, output_dir, *, plan_only: bool = False, resume
                 source.update(total_frames=media["total_frames"], fps=media["fps"],
                               duration=media["duration"])
                 _encode(output, source, entries, media, path, save, plan_only=plan_only)
-        # An interrupted event batch may have checkpointed only a prefix of the package.
-        if not resuming or rows:
-            for path in videos:
-                if path.stem in resumed_ids:
-                    continue
-                source = {"video_id": path.stem, "source_path": str(path), "status": "planned"}
-                if rows:
-                    relative = path.relative_to(root).as_posix()
-                    source.update(source_type="virtual", source_path=relative, roi_path=relative,
-                                  roi_sha256=hashes[path.name], frame_preserving_replay={
-                                      "status": replay.VERIFIED, "proof_type": "identical_source_file",
-                                      "mapping": "source_frame_i_to_ROI_frame_i_by_verified_frame_preserving_pipeline"})
-                manifest["sources"].append(source)
-                if path.name in hash_errors:
-                    source.update(status="failed", reason=hash_errors[path.name])
-                    save()
-                    continue
-                source["source_sha256"] = hashes[path.name]
-                try:
-                    media, entries = _plan_source(path, hashes[path.name], rows.get(path.stem))
-                except SOURCE_ERRORS as exc:
-                    source.update(status="failed", reason=f"{type(exc).__name__}: {exc}")
-                    save()
-                    continue
-                source.update(total_frames=media["total_frames"], fps=media["fps"],
-                              duration=media["duration"])
-                manifest["candidates"].extend(entries)
-                _encode(output, source, entries, media, path, save, plan_only=plan_only)
-        manifest["complete"] = _complete(manifest)
+        # An interrupted batch (in either window or event-anchor mode) may have checkpointed only a prefix of sources.
+        for path in videos:
+            if path.stem in resumed_ids:
+                continue
+            source = {"video_id": path.stem, "source_path": str(path), "status": "planned"}
+            if rows:
+                relative = path.relative_to(root).as_posix()
+                source.update(source_type="virtual", source_path=relative, roi_path=relative,
+                              roi_sha256=hashes[path.name], frame_preserving_replay={
+                                  "status": replay.VERIFIED, "proof_type": "identical_source_file",
+                                  "mapping": "source_frame_i_to_ROI_frame_i_by_verified_frame_preserving_pipeline"})
+            manifest["sources"].append(source)
+            if path.name in hash_errors:
+                source.update(status="failed", reason=hash_errors[path.name])
+                save()
+                continue
+            source["source_sha256"] = hashes[path.name]
+            try:
+                media, entries = _plan_source(path, hashes[path.name], rows.get(path.stem))
+            except SOURCE_ERRORS as exc:
+                source.update(status="failed", reason=f"{type(exc).__name__}: {exc}")
+                save()
+                continue
+            source.update(total_frames=media["total_frames"], fps=media["fps"],
+                          duration=media["duration"])
+            manifest["candidates"].extend(entries)
+            _encode(output, source, entries, media, path, save, plan_only=plan_only)
+        manifest["complete"] = _complete(manifest, expected_source_ids)
         # Report what this run asked for: only --plan-only makes a batch plan-only.
         manifest["plan_only"] = bool(plan_only)
         save()

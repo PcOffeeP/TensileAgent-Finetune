@@ -226,7 +226,40 @@ def request_identity(row):
     return tuple(row.get(k) for k in ("candidate_id", "clip_sha256") + REQUEST_KEYS)
 
 
-def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None, enforce_exclusions=True):
+def _validate_frozen_run_meta(run_meta, frozen, run_identity, pred_channel):
+    if not isinstance(run_meta, dict):
+        raise InputError("run_meta must be a JSON object")
+    for key in ("run_id", "model_id", "prompt_id"):
+        require_text(run_meta, key, "run_meta")
+    meta_run_identity = tuple(run_meta[k] for k in ("run_id", "model_id", "prompt_id"))
+    if run_identity is not None and meta_run_identity != run_identity:
+        raise InputError("run_meta identity differs from predictions")
+    meta_subset = run_meta.get("eval_subset_id")
+    if meta_subset is not None and meta_subset != frozen.subset_id:
+        raise InputError(f"run_meta eval_subset_id {meta_subset!r} != {frozen.subset_id!r}")
+    no_image = run_meta.get("no_image")
+    if not isinstance(no_image, bool):
+        raise InputError("run_meta must declare boolean no_image")
+    modality = run_meta.get("modality")
+    input_modality = run_meta.get("input_modality")
+    num_frames = run_meta.get("num_frames")
+    if no_image:
+        if modality != "text_only":
+            raise InputError(f"no-image run_meta requires modality='text_only', got {modality!r}")
+        meta_channel = "no_image"
+    else:
+        if input_modality not in ("images", "video") or modality != input_modality or num_frames != 8:
+            raise InputError(
+                f"visual frozen run_meta requires matching images/video modality and num_frames=8 "
+                f"(got modality={modality!r}, input_modality={input_modality!r}, num_frames={num_frames!r})"
+            )
+        meta_channel = input_modality
+    if pred_channel is not None and pred_channel != meta_channel:
+        raise InputError(f"run_meta channel {meta_channel!r} differs from predictions {pred_channel!r}")
+    return meta_channel, meta_run_identity
+
+
+def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None, enforce_exclusions=True, run_meta=None):
     if not isinstance(manifest, dict) or not isinstance(manifest.get("samples"), list):
         raise InputError("manifest must contain samples array")
     require_text(manifest, "manifest_version", "manifest")
@@ -335,7 +368,14 @@ def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None
                 raise InputError(f"{cid}: prediction input differs from audited virtual frames")
         if len(channels_seen) > 1:
             raise InputError(f"one scoring batch cannot mix input channels: {sorted(channels_seen)}")
-        frozen_channel = next(iter(channels_seen)) if channels_seen else None
+        pred_channel = next(iter(channels_seen)) if channels_seen else None
+        meta_channel = None
+        meta_run_identity = None
+        if run_meta is not None:
+            meta_channel, meta_run_identity = _validate_frozen_run_meta(run_meta, frozen, run_identity, pred_channel)
+        frozen_channel = meta_channel if meta_channel is not None else pred_channel
+        if run_identity is None and meta_run_identity is not None:
+            run_identity = meta_run_identity
     input_index = {}
     frozen_input_by_cid = {}
     missing_pred_input_index = {}
@@ -359,6 +399,10 @@ def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None
         if len(bound_flags) > 1:
             raise InputError("cannot mix request-bound and standalone frozen input reviews")
         is_bound = next(iter(bound_flags))
+        if frozen_channel is None:
+            raise InputError(
+                "frozen virtual actual-input scoring with zero predictions requires validated run_meta to establish input channel"
+            )
         if frozen_channel == "no_image":
             if is_bound:
                 raise InputError("a no-image control cannot use an eight-frame visibility audit")
@@ -636,9 +680,9 @@ def counterfactual_pairs(pairs, rows):
     return result
 
 
-def _score_impl(manifest, reviews, predictions, input_reviews=(), *, exclusions=None, enforce_exclusions=True):
+def _score_impl(manifest, reviews, predictions, input_reviews=(), *, exclusions=None, enforce_exclusions=True, run_meta=None):
     rows = prepare(manifest, reviews, predictions, input_reviews,
-                   exclusions=exclusions, enforce_exclusions=enforce_exclusions)
+                   exclusions=exclusions, enforce_exclusions=enforce_exclusions, run_meta=run_meta)
     groups = {}
     for source_type in ("real", "virtual"):
         selected = [r for r in rows if r["sample"]["source_type"] == source_type]
@@ -665,6 +709,10 @@ def _score_impl(manifest, reviews, predictions, input_reviews=(), *, exclusions=
 
 def score(manifest, reviews, predictions, input_reviews=()):
     return _score_impl(manifest, reviews, predictions, input_reviews)
+
+
+def score_with_meta(manifest, reviews, predictions, input_reviews=(), *, run_meta=None):
+    return _score_impl(manifest, reviews, predictions, input_reviews, run_meta=run_meta)
 
 
 def display_ratio(metric):
@@ -735,6 +783,7 @@ def main(argv=None):
     parser.add_argument("--reviews", required=True)
     parser.add_argument("--predictions", required=True)
     parser.add_argument("--input-reviews")
+    parser.add_argument("--run-meta", help="Optional infer.py sidecar .meta.json validating run channel (auto-discovered if adjacent)")
     parser.add_argument("--output", required=True, help="New output directory; refuses existing directory")
     parser.add_argument("--exclusions", help="DEC-007 dev-exclusions JSON; defaults to data/splits/dev-exclusions.json")
     parser.add_argument("--allow-excluded", action="store_true", help="Disable DEC-007 exclusion guard (forensic use only)")
@@ -742,10 +791,16 @@ def main(argv=None):
     try:
         from .exclusions import load_dev_exclusions
         exclusions = None if args.allow_excluded else load_dev_exclusions(args.exclusions)
+        run_meta_path = Path(args.run_meta) if args.run_meta else Path(f"{args.predictions}.meta.json")
+        has_run_meta = bool(args.run_meta) or run_meta_path.is_file()
+        run_meta = read_json(run_meta_path) if has_run_meta else None
         paths = {k: Path(v) for k, v in vars(args).items()
-                 if k not in ("output", "exclusions", "allow_excluded") and v is not None}
+                 if k not in ("output", "exclusions", "allow_excluded", "run_meta") and v is not None}
+        if has_run_meta:
+            paths["run_meta"] = run_meta_path
         result = _score_impl(read_json(args.manifest), read_jsonl(args.reviews), read_jsonl(args.predictions),
-                             read_jsonl(args.input_reviews), exclusions=exclusions, enforce_exclusions=not args.allow_excluded)
+                             read_jsonl(args.input_reviews), exclusions=exclusions, enforce_exclusions=not args.allow_excluded,
+                             run_meta=run_meta)
         result["input_files"] = {k: {"path": str(p), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for k, p in paths.items()}
         output = Path(args.output)
         if any(r["sample"]["candidate_id"].startswith("veval_") for r in result["samples"]):

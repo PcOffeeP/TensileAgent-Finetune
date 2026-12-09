@@ -219,6 +219,42 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
     with pytest.raises(score.InputError, match="no-image control"):
         score.score(manifest, reviews, no_image_clean, bound)
 
+    # Zero-prediction batches must establish channel via validated run_meta (fail closed if missing).
+    visual_meta = {"run_id": "fake-run", "model_id": "fake", "prompt_id": "fake-prompt",
+                   "eval_subset_id": "eval-virtual-v1", "no_image": False,
+                   "modality": "images", "input_modality": "images", "num_frames": 8}
+    video_meta = {**visual_meta, "run_id": "fake-video", "modality": "video", "input_modality": "video"}
+    no_image_meta = {**visual_meta, "no_image": True, "modality": "text_only"}
+    with pytest.raises(score.InputError, match="run_meta"):
+        score.score(manifest, reviews, [], audit)
+    empty_images = score.score_with_meta(manifest, reviews, [], audit, run_meta=visual_meta)["groups"]["virtual"]["counterfactual_pairs"]
+    assert (empty_images["full_clip"]["numerator"], empty_images["full_clip"]["denominator"]) == (0, 2)
+    assert (empty_images["actual_input"]["numerator"], empty_images["actual_input"]["denominator"]) == (0, 2)
+    empty_bound = score.score_with_meta(manifest, reviews, [], bound, run_meta=visual_meta)["groups"]["virtual"]["counterfactual_pairs"]
+    assert (empty_bound["actual_input"]["numerator"], empty_bound["actual_input"]["denominator"]) == (0, 2)
+    empty_video = score.score_with_meta(manifest, reviews, [], audit, run_meta=video_meta)["groups"]["virtual"]["counterfactual_pairs"]
+    assert (empty_video["actual_input"]["numerator"], empty_video["actual_input"]["denominator"]) == (0, 2)
+    empty_no_image = score.score_with_meta(manifest, reviews, [], audit, run_meta=no_image_meta)["groups"]["virtual"]["counterfactual_pairs"]
+    assert empty_no_image["actual_input"]["denominator"] == 0
+    with pytest.raises(score.InputError, match="no-image control"):
+        score.score_with_meta(manifest, reviews, [], bound, run_meta=no_image_meta)
+    with pytest.raises(score.InputError, match="run_meta channel"):
+        score.score_with_meta(manifest, reviews, predictions, audit, run_meta=no_image_meta)
+
+    # Verify CLI --run-meta on an empty predictions JSONL preserves the 0/2 actual_input denominator.
+    empty_preds_path = inputs / "empty_preds.jsonl"
+    empty_preds_path.write_text("", encoding="utf-8")
+    meta_path = inputs / "empty_preds.jsonl.meta.json"
+    dump(meta_path, visual_meta)
+    reviews_path = inputs / "exported_reviews.jsonl"
+    write_rows(reviews_path, reviews)
+    cli_out = inputs / "empty_score_out"
+    assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
+                       "--predictions", str(empty_preds_path), "--input-reviews", str(audit_path),
+                       "--output", str(cli_out)]) == 0
+    cli_pairs = json.loads((cli_out / "results.json").read_bytes())["groups"]["virtual"]["counterfactual_pairs"]
+    assert (cli_pairs["actual_input"]["numerator"], cli_pairs["actual_input"]["denominator"]) == (0, 2)
+
     next(p for p in predictions if p["candidate_id"].startswith("veval_slip"))["status"] = "timeout"
     timeout_pairs = score.score(manifest, reviews, predictions, bound)["groups"]["virtual"]["counterfactual_pairs"]
     assert (timeout_pairs["full_clip"]["numerator"], timeout_pairs["full_clip"]["denominator"]) == (1, 2)
@@ -234,3 +270,76 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
 def test_training_entry_rejects_reserved_ids_even_when_marked_real(cid, sid):
     with pytest.raises(score.InputError, match="permanently forbidden"):
         data_guards.assert_no_fold_leakage(None, [dict(candidate_id=cid, source_id=sid, source_type="real")])
+
+
+def test_window_mode_resume_completes_unregistered_sources_after_mid_source_interrupt(tmp_path, monkeypatch):
+    videos = tmp_path / "inputs"
+    videos.mkdir()
+    for name, secs, color in (("a.mp4", "25", "red"), ("b.mp4", "10", "blue")):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color={color}:size=48x32:rate=5",
+                        "-t", secs, "-c:v", "libx264", str(videos / name)], check=True)
+    out = tmp_path / "out"
+    real_crop = virtual.base.crop_video
+
+    def interrupt_second_window(path, destination, candidate, media):
+        if candidate["source_video_id"] == "a" and candidate["sequence"] == 2:
+            raise KeyboardInterrupt("mid-source interrupt in window mode")
+        return real_crop(path, destination, candidate, media)
+
+    with monkeypatch.context() as ctx:
+        ctx.setattr(virtual.base, "crop_video", interrupt_second_window)
+        with pytest.raises(KeyboardInterrupt):
+            virtual.run(tmp_path, videos, out)
+    partial = json.loads((out / "manifest.json").read_bytes())
+    assert [s["video_id"] for s in partial["sources"]] == ["a"]
+    assert partial["complete"] is False
+
+    resumed = virtual.run(tmp_path, videos, out, resume=True)
+    assert resumed["complete"] is True
+    assert {s["video_id"] for s in resumed["sources"]} == {"a", "b"}
+    assert len([c for c in resumed["candidates"] if c["source_video_id"] == "a"]) == 2
+    assert len([c for c in resumed["candidates"] if c["source_video_id"] == "b"]) == 1
+    assert all(c["status"] == "cropped" for c in resumed["candidates"])
+
+
+def test_summary_write_failure_preserves_cropped_clip_and_resumes_without_reencode(tmp_path, monkeypatch):
+    videos = tmp_path / "inputs"
+    videos.mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=green:size=48x32:rate=5",
+                    "-t", "25", "-c:v", "libx264", str(videos / "a.mp4")], check=True)
+    out = tmp_path / "out"
+    real_atomic = virtual.base._atomic_json
+    failed_once = False
+
+    def fail_summary_after_first_clip(target, payload):
+        nonlocal failed_once
+        if (target.name == "summary.json" and not failed_once
+                and payload.get("candidate_status", {}).get("cropped", 0) >= 1):
+            failed_once = True
+            raise OSError("simulated summary.json disk error")
+        return real_atomic(target, payload)
+
+    with monkeypatch.context() as ctx:
+        ctx.setattr(virtual.base, "_atomic_json", fail_summary_after_first_clip)
+        with pytest.raises(OSError, match="simulated summary.json"):
+            virtual.run(tmp_path, videos, out)
+
+    checkpoint = json.loads((out / "manifest.json").read_bytes())
+    cropped = [c["candidate_id"] for c in checkpoint["candidates"] if c["status"] == "cropped"]
+    assert len(cropped) == 1
+
+    encoded_on_resume = []
+    real_crop = virtual.base.crop_video
+
+    def track_crop(path, destination, candidate, media):
+        encoded_on_resume.append(candidate["candidate_id"])
+        return real_crop(path, destination, candidate, media)
+
+    with monkeypatch.context() as ctx:
+        ctx.setattr(virtual.base, "crop_video", track_crop)
+        resumed = virtual.run(tmp_path, videos, out, resume=True)
+
+    assert resumed["complete"] is True
+    assert cropped[0] not in encoded_on_resume
+    assert len(encoded_on_resume) == 1
+    assert json.loads((out / "summary.json").read_bytes())["complete"] is True

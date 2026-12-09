@@ -238,4 +238,4 @@ subset_name=eval-virtual-v1
 python -m script.five_label_eval.manifest_convert --source-type virtual --input "$dataset/sub_video/manifest.json" --candidate-ids "data/eval-subsets/${subset_name}.json" --output "$dataset/eval_inputs/scoring.json"
 ```
 
-评分使用导出的完整视频审核记录。实际输入评分在冻结虚拟视觉通道（图像或视频）下支持直接传入经冻结摘要核验的完整 `eval_inputs/input_reviews.jsonl`，或传入覆盖全部冻结候选的请求绑定审核；任一侧缺失预测仍保留在配对分母中并计为未答对（不可通过删去缺预测侧审核来缩小分母）。无图对照只计完整片段真值，不计实际输入分数。配对全对率以两侧均有可判定人工标签的配对为分母，两侧目标字段都答对才计入分子。超时或缺预测计为未答对。八帧证据不足的配对仅从实际输入分母中剔除。
+评分使用导出的完整视频审核记录。实际输入评分在冻结虚拟视觉通道（图像或视频）下支持直接传入经冻结摘要核验的完整 `eval_inputs/input_reviews.jsonl`，或传入覆盖全部冻结候选的请求绑定审核；任一侧缺失预测（包括零预测批次，此时须通过 `--run-meta` 或同目录 `.meta.json` 提供经校验的运行通道元数据，无法确认通道则显式报错）仍保留在配对分母中并计为未答对（不可通过删去缺预测侧审核来缩小分母）。无图对照只计完整片段真值，不计实际输入分数。配对全对率以两侧均有可判定人工标签的配对为分母，两侧目标字段都答对才计入分子。超时或缺预测计为未答对。八帧证据不足的配对仅从实际输入分母中剔除。
