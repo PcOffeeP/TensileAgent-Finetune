@@ -211,8 +211,11 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
   --lora-modules "qwen3vl-fold0-video-16f=${ADAPTER_DIR}" \
   --limit-mm-per-prompt '{"video": 1, "image": 0}' \
   --media-io-kwargs '{"video": {"num_frames": -1, "fps": 2.0}}' \
-  --mm-processor-kwargs '{"videos_kwargs": {"do_sample_frames": false, "cap_pixels_per_frame": false}}'
+  --mm-processor-kwargs '{"videos_kwargs": {"do_sample_frames": false, "cap_pixels_per_frame": false}}' \
+  --trust-request-mm-kwargs
 ```
+
+> 注（2026-12-09 `vLLM 0.35.0` 实测）：Step 2 Run A 传入 `--max-pixels 1200000` 时，`http_backend.py` 会在单次请求体携带 `mm_processor_kwargs.videos_kwargs.max_pixels`，服务端必须开启 `--trust-request-mm-kwargs`，否则返回 HTTP 400。
 
 ### Step 2 — Run A（16f `<video>` 正常画面推理）、评分与严格配对分档增量报告
 
