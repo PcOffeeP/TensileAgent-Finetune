@@ -215,7 +215,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
   --trust-request-mm-kwargs
 ```
 
-> 注（2026-12-09 `vLLM 0.35.0` 实测）：Step 2 Run A 传入 `--max-pixels 1200000` 时，`http_backend.py` 会在单次请求体携带 `mm_processor_kwargs.videos_kwargs.max_pixels`，服务端必须开启 `--trust-request-mm-kwargs`，否则返回 HTTP 400。
+> 注（2026-12-09 `vLLM 0.35.0` 实测）：Step 2 Run A 若传入 `--max-pixels 1200000`，`http_backend.py` 会在单次请求体携带 `mm_processor_kwargs.videos_kwargs.max_pixels`，服务端必须开启 `--trust-request-mm-kwargs`，否则返回 HTTP 400。同时注意：`vLLM 0.35.0` 将 `videos_kwargs.max_pixels=1200000` 解释为整段视频总像素上限（实测会将宽画幅样本 `video_0015_coverage_01` 从零样本 `6,200` tokens 压缩至 `1,182` tokens），与训练侧 `LlamaFactory` 单帧 `video_max_pixels=1200000` 及历史零样本归档（`video_total_pixels=[4096,25165824]`）不等价；若需与零样本或训练侧做全分辨率同口径归因对照，请勿在 `<video>` 推理请求中传入 `--max-pixels 1200000`，而应在同一服务配置下同口径重跑基座与 SFT。
 
 ### Step 2 — Run A（16f `<video>` 正常画面推理）、评分与严格配对分档增量报告
 
