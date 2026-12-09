@@ -47,7 +47,7 @@
 - `w_200_400`：`video_16f` 为 `未断裂 14/14`、`发生断裂 0/6`、`已断裂 0/1`、`无法判断 0/1`（`images_8f` 为 `未断裂 11/14`，其余均为 `0`）；
 - `w_gt_400`：`video_16f` 为 `未断裂 7/7`、`发生断裂 1/5`、`已断裂 0/1`、`无法判断 0/1`（`images_8f` 为 `发生断裂 2/5`，其余同上）。
 
-可见零样本在 69 条 Fold 0 验证集上几乎完全拒判 `发生断裂`（三档合计仅 1/28，逐档 `0/17`、`0/6`、`1/5`）与 `已断裂`（三档均为 `0`），同时导致 `断裂模式`/`断裂位置` 绝大部分输出 `无法判断`；微调后的核心收益应重点观察三画幅档内 `发生断裂` 召回、`断裂模式`/`断裂位置` 准确率及 `伸长`/`颈缩` 的配对提升，同时严防 `未断裂` 误报飙升。
+可见零样本在 69 条 Fold 0 验证集上几乎完全拒判 `发生断裂`（逐档 `0/17`、`0/6`、`1/5`）与 `已断裂`（三档均为 `0`），同时导致 `断裂模式`/`断裂位置` 绝大部分输出 `无法判断`；微调后的核心收益应重点观察三画幅档内 `发生断裂` 召回、`断裂模式`/`断裂位置` 准确率及 `伸长`/`颈缩` 的配对提升，同时严防 `未断裂` 误报飙升。
 
 ### 2.2 全部 11 个叶字段零样本基线（`video_16f` 主对照 vs `images_8f` vs `Run B`）
 
@@ -103,7 +103,7 @@
 
 ## 3. Fold 0 LoRA 训练完成后的标准评测与配对对照执行清单（训练机 `dell-Precision-3660`）
 
-> **前置发现（2026-12-09 实测）**：训练机既有 `evaluations/eval-dev-v1-video16f/records_16f.jsonl` 产出较早（2026-11-27），**缺少 `record_schema: "five-label-input-record/3"` 字段**（已被 `script.frame_correspondence` fail-closed 拒接）。为保证 16 帧评测、`DEC-005` 取证与时序探针全程消费合规的 `five-label-input-record/3`，执行前须先在 CPU 上用 `script.five_label_eval.frames` 为 69 条验证集重新抽帧落盘（69 × 16 = 1,104 张无损 PNG，纯 CPU 仅需数秒）。
+> **前置发现（2026-12-09 实测）**：训练机既有 `evaluations/eval-dev-v1-video16f/records_16f.jsonl` 产出较早（2026-11-27），**缺少 `record_schema: "five-label-input-record/3"` 字段**（已被 `script.frame_correspondence` fail-closed 拒接）。为保证 16 帧评测、`DEC-005` 取证与时序探针全程消费合规的 `five-label-input-record/3`，执行前须先在 CPU 上用 `script.five_label_eval.frames` 为 69 条验证集重新抽帧落盘（69 × 16 = 1,104 张无损 PNG，纯 CPU 约 2～3 分钟）。
 
 以下全部命令均在训练机 `~/文档/TensileAgent-Finetune` 执行；变量约定：
 
@@ -153,12 +153,13 @@ for meta_name in ("run_meta.json", "predictions.jsonl.meta.json", "snapshot_iden
 print("Prepared fold0_val69_cids.json (69) and sliced zero-shot baseline.")
 PY
 
-# 0.2 构建 69 条评分清单与合规 five-label-input-record/3 16 帧输入记录
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.manifest_convert \
-  --manifest data/sub_video/manifest.json \
+# 0.2 从同一份人审导出锁定 69 条已确认 review_id 生成评分清单，并生成合规 five-label-input-record/3 16 帧输入记录
+# （不可用 manifest_convert 生成的 review_id=null 清单替代，否则 score.py 会将 69 条全部按未审核处理并在 --require-paired 时拒配）
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.build_manifest \
+  --reviews evaluations/eval-dev-v1/reviews.jsonl \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
   --manifest-version "eval-dev-v1-fold0-val69" \
-  --output "${VAL69_PREP}/manifest.json"
+  --output "${VAL69_PREP}/manifest-reviewed.json"
 
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.frames \
   --profile gpu-train \
@@ -197,7 +198,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 ```bash
 # 2.1 Run A 推理（api-model-name 必须指定 LoRA 模块名 qwen3vl-fold0-video-16f）
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
-  --manifest "${VAL69_PREP}/manifest.json" \
+  --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
   --input-config "${VAL69_PREP}/records_16f.jsonl" \
   --frames-dir "${VAL69_PREP}/frames" \
@@ -212,7 +213,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
 
 # 2.2 评分（复用 evaluations/eval-dev-v1/reviews.jsonl）
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
-  --manifest "${VAL69_PREP}/manifest.json" \
+  --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
   --predictions "${EVAL_DIR}/runa_predictions.jsonl" \
   --output "${EVAL_DIR}/runa_score"
@@ -231,7 +232,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
 
 ```bash
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
-  --manifest "${VAL69_PREP}/manifest.json" \
+  --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
   --input-config "${VAL69_PREP}/records_16f.jsonl" \
   --frames-dir "${VAL69_PREP}/frames" \
@@ -245,7 +246,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --output "${EVAL_DIR}/runb_predictions.jsonl"
 
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
-  --manifest "${VAL69_PREP}/manifest.json" \
+  --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
   --predictions "${EVAL_DIR}/runb_predictions.jsonl" \
   --output "${EVAL_DIR}/runb_score"
@@ -261,16 +262,19 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
 
 ### Step 4 — 5 模式时序敏感度探针（防静态捷径必跑项）
 
-> **CLI 边界核实（2026-12-09）**：当前 `script.five_label_eval.temporal_probe run` 通过 HTTP 发送多图 `image_url` 载荷（暂未提供 `--modality video` 参数），因此跑时序探针前须重启一次允许图像输入且开启 `--trust-request-mm-kwargs` 的同 LoRA `vLLM` 服务（例如 `--limit-mm-per-prompt '{"image": 16, "video": 0}' --trust-request-mm-kwargs`，使用 8 帧 `evaluations/eval-dev-v1/frames/records.jsonl` 或 16 帧 `${VAL69_PREP}/records_16f.jsonl`），并在报告中注明探针采用多图载荷通道：
+> **CLI 边界核实（2026-12-09）**：当前 `script.five_label_eval.temporal_probe run` 通过 HTTP 发送多图 `image_url` 载荷（暂未提供 `--modality video` 参数），因此跑时序探针前须重启一次允许 16 图输入且开启 `--trust-request-mm-kwargs` 的同 LoRA `vLLM` 服务（`--limit-mm-per-prompt '{"image": 16, "video": 0}' --trust-request-mm-kwargs`），并在报告中注明探针采用 16 帧多图载荷通道。下方直接使用 Step 0.2 生成的 69 条 `${VAL69_PREP}/records_16f.jsonl` 与 `${VAL69_PREP}/frames`（避免 210 条 `eval-dev-v1/frames/records.jsonl` 内嵌的 `eval_subset_id: "eval-dev-v1"` 与 69 条子集清单冲突），且 `--probe-seed 42` 仅在 `shuffle` 模式下传入（其余模式传 `--probe-seed` 会报错）：
 
 ```bash
 for MODE in original reverse shuffle repeat_first single_mid; do
+  SEED_ARGS=()
+  if [ "${MODE}" = "shuffle" ]; then SEED_ARGS=(--probe-seed 42); fi
+
   CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.temporal_probe run \
-    --manifest "${VAL69_PREP}/manifest.json" \
-    --input-config evaluations/eval-dev-v1/frames/records.jsonl \
-    --frames-dir evaluations/eval-dev-v1/frames \
+    --manifest "${VAL69_PREP}/manifest-reviewed.json" \
+    --input-config "${VAL69_PREP}/records_16f.jsonl" \
+    --frames-dir "${VAL69_PREP}/frames" \
     --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
-    --mode "${MODE}" --probe-seed 42 \
+    --mode "${MODE}" "${SEED_ARGS[@]}" \
     --run-id "${RUN_TAG}-tp-${MODE}" \
     --model-id qwen3vl-fold0-video-16f \
     --api-model-name qwen3vl-fold0-video-16f \
@@ -278,18 +282,26 @@ for MODE in original reverse shuffle repeat_first single_mid; do
     --backend http --endpoint http://127.0.0.1:18080/v1 \
     --temperature 0.0 --max-tokens 512 --max-pixels 16777216 \
     --output "${EVAL_DIR}/tp_${MODE}_predictions.jsonl"
+
+  CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
+    --manifest "${VAL69_PREP}/manifest-reviewed.json" \
+    --reviews evaluations/eval-dev-v1/reviews.jsonl \
+    --predictions "${EVAL_DIR}/tp_${MODE}_predictions.jsonl" \
+    --output "${EVAL_DIR}/tp_${MODE}_score"
 done
 
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.temporal_probe compare \
   --baseline-results "${EVAL_DIR}/tp_original_score/results.json" \
-  --perturbed-results reverse="${EVAL_DIR}/tp_reverse_score/results.json" \
-  --perturbed-results shuffle="${EVAL_DIR}/tp_shuffle_score/results.json" \
-  --perturbed-results repeat_first="${EVAL_DIR}/tp_repeat_first_score/results.json" \
-  --perturbed-results single_mid="${EVAL_DIR}/tp_single_mid_score/results.json" \
-  --output-dir "${EVAL_DIR}/tp_compare"
+  --perturbed-results \
+    reverse="${EVAL_DIR}/tp_reverse_score/results.json" \
+    shuffle="${EVAL_DIR}/tp_shuffle_score/results.json" \
+    repeat_first="${EVAL_DIR}/tp_repeat_first_score/results.json" \
+    single_mid="${EVAL_DIR}/tp_single_mid_score/results.json" \
+  --records "${VAL69_PREP}/records_16f.jsonl" \
+  --output "${EVAL_DIR}/tp_compare"
 ```
 
-*(注：`compare` 前须对 5 份 `tp_<MODE>_predictions.jsonl` 逐一调用 `script.five_label_eval.score` 生成对应的 `tp_<MODE>_score/results.json`。)*
+*(注：上述 Step 0～Step 4 全链路已于 2026-12-09 在训练机 `/tmp/` 下以 `--backend fake` 完成端到端冒烟验真：`manifest-reviewed.json` 69/69 `confirmed`、`width_band_report --require-paired` 三档配对通过、`temporal_probe compare` 产出含全部 4 种扰动模式的 `comparison.json` 与 `report.md`。)*
 
 ---
 
