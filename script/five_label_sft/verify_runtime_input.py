@@ -30,6 +30,9 @@ from script.five_label_eval.errors import InputError
 from script.five_label_eval.score import decode_file
 
 from .constants import (
+    SAMPLE_KIND_REAL,
+    SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL,
+    SUPPORTED_SAMPLE_KINDS,
     FRAME_LINEAGE_SCHEMA,
     QWEN3_VL_MERGE_SIZE,
     QWEN3_VL_PATCH_SIZE,
@@ -198,24 +201,9 @@ def _expected_pair_timestamps_from_lineage(sample_lineage: dict[str, Any]) -> li
     return [seen_pairs[idx] for idx in sorted(seen_pairs)]
 
 
-def verify_sample_runtime_outputs(
-    *,
-    sample_lineage: dict[str, Any],
-    preflight_entry: dict[str, Any],
-    modality: str,
-    cutoff_len: int,
-    actual_grid_thw: list[list[int]],
-    actual_input_ids_len: int,
-    actual_pad_token_count: int,
-    actual_timestamps: list[str],
-    l4_frames: list[np.ndarray],
-    patch_size: int = QWEN3_VL_PATCH_SIZE,
-) -> dict[str, Any]:
-    """Compare live LlamaFactory processor outputs against preflight geometry and ``frame_lineage.jsonl``."""
-    cid = validate_safe_path_component(sample_lineage.get("candidate_id"), "candidate_id")
-    sid = validate_safe_path_component(sample_lineage.get("source_id"), "source_id")
-    num_frames = int(sample_lineage["num_frames"])
-
+def _expected_visual_geometry(
+    preflight_entry: dict[str, Any], cid: str, modality: str, num_frames: int,
+) -> tuple[list[list[int]], list[int]]:
     raw_grid = preflight_entry.get("grid_thw")
     if not isinstance(raw_grid, list) or len(raw_grid) != 3 or not all(isinstance(x, int) and not isinstance(x, bool) for x in raw_grid):
         raise InputError(f"{cid}: preflight entry missing valid 3-element integer grid_thw: {raw_grid!r}")
@@ -240,7 +228,38 @@ def verify_sample_runtime_outputs(
         # Qwen2VLImageProcessorFast emits one [1, gh, gw] row per image frame.
         expected_grid_list = [[1, expected_single_grid[1], expected_single_grid[2]] for _ in range(num_frames)]
 
-    expected_pad_tokens = int(preflight_entry["visual_pad_tokens"])
+    return expected_grid_list, [expected_resized_h, expected_resized_w, 3]
+
+
+def verify_sample_runtime_outputs(
+    *,
+    sample_lineage: dict[str, Any],
+    preflight_entry: dict[str, Any],
+    modality: str,
+    cutoff_len: int,
+    actual_grid_thw: list[list[int]],
+    actual_input_ids_len: int,
+    actual_pad_token_count: int,
+    actual_timestamps: list[str],
+    l4_frames: list[np.ndarray],
+    patch_size: int = QWEN3_VL_PATCH_SIZE,
+) -> dict[str, Any]:
+    """Compare live LlamaFactory processor outputs against preflight geometry and ``frame_lineage.jsonl``."""
+    cid = validate_safe_path_component(sample_lineage.get("candidate_id"), "candidate_id")
+    sid = validate_safe_path_component(sample_lineage.get("source_id"), "source_id")
+    num_frames = int(sample_lineage["num_frames"])
+
+    kind = sample_lineage.get("sample_kind", SAMPLE_KIND_REAL)
+    if kind not in SUPPORTED_SAMPLE_KINDS:
+        raise InputError(f"{cid}: unknown sample_kind {kind!r}")
+    text_only = kind == SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL
+    if text_only:
+        if num_frames != 0 or sample_lineage.get("frames") != []:
+            raise InputError(f"{cid}: no-image sample requires zero lineage frames")
+        expected_grid_list, expected_shape, expected_pad_tokens = [], None, 0
+    else:
+        expected_grid_list, expected_shape = _expected_visual_geometry(preflight_entry, cid, modality, num_frames)
+        expected_pad_tokens = int(preflight_entry["visual_pad_tokens"])
 
     errors: list[str] = []
     grid_match = actual_grid_thw == expected_grid_list
@@ -276,18 +295,17 @@ def verify_sample_runtime_outputs(
         errors.append(f"reconstructed L4 frame count {len(l4_frames)} != num_frames {num_frames}")
 
     l4_shapes = [list(f.shape) for f in l4_frames]
-    expected_shape = [expected_resized_h, expected_resized_w, 3]
     shape_match = all(s == expected_shape for s in l4_shapes)
     if not shape_match:
         errors.append(
             f"reconstructed L4 frame shape mismatch: expected {expected_shape} "
-            f"(grid*patch_size={expected_single_grid[1]*patch_size}x{expected_single_grid[2]*patch_size}), "
-            f"got {l4_shapes[:2]}"
+            f"(processor patch_size={patch_size}), got {l4_shapes[:2]}"
         )
 
     return {
         "candidate_id": cid,
         "source_id": sid,
+        "sample_kind": kind,
         "sample_index": sample_lineage["sample_index"],
         "modality": modality,
         "num_frames": num_frames,
@@ -366,7 +384,6 @@ def _build_llamafactory_cpu_runner(cfg: dict[str, Any], *, modality: str) -> Cal
         videos = list(dataset_row.get("videos") or [])
 
         processed_messages = plugin.process_messages(raw_messages, images, videos, [], processor)
-        mm_inputs = plugin._get_mm_inputs(images, videos, [], processor)
         encoded_pairs = template.encode_multiturn(tokenizer, processed_messages, None, None)
         if not encoded_pairs:
             raise InputError("template.encode_multiturn returned empty encoded_pairs")
@@ -383,6 +400,12 @@ def _build_llamafactory_cpu_runner(cfg: dict[str, Any], *, modality: str) -> Cal
         decoded_source = tokenizer.decode(source_ids_all, skip_special_tokens=False)
         timestamps = extract_decoded_video_timestamps(decoded_source)
 
+        result = dict(actual_input_ids_len=len(untruncated_ids), actual_pad_token_count=pad_count,
+                      actual_timestamps=timestamps, patch_size=patch_size)
+        if not images and not videos:
+            return dict(**result, actual_grid_thw=[], l4_frames=[])
+
+        mm_inputs = plugin._get_mm_inputs(images, videos, [], processor)
         if modality == "video":
             grid = _to_numpy_int64(mm_inputs["video_grid_thw"])
             pv = mm_inputs["pixel_values_videos"]
@@ -402,11 +425,8 @@ def _build_llamafactory_cpu_runner(cfg: dict[str, Any], *, modality: str) -> Cal
         )
         return {
             "actual_grid_thw": [[int(v) for v in row] for row in grid.reshape(-1, 3).tolist()],
-            "actual_input_ids_len": len(untruncated_ids),
-            "actual_pad_token_count": pad_count,
-            "actual_timestamps": timestamps,
+            **result,
             "l4_frames": l4_frames,
-            "patch_size": patch_size,
         }
 
     return _run_one
@@ -568,7 +588,7 @@ def run_runtime_verification(
     for lineage_row, _ in selected_pairs:
         cid_safe = validate_safe_path_component(lineage_row.get("candidate_id"), "candidate_id")
         validate_safe_path_component(lineage_row.get("source_id"), "source_id")
-        for idx in range(num_frames):
+        for idx in range(lineage_row["num_frames"]):
             planned_outputs.append(l4_root / cid_safe / f"frame_{idx:02d}.png")
 
     all_input_paths: list[Path | str | None] = [
@@ -623,7 +643,8 @@ def run_runtime_verification(
         )
 
         dumped_files: list[dict[str, Any]] = []
-        for idx, frame_rgb in enumerate(l4_frames):
+        frames_to_dump = [] if ver["sample_kind"] == SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL else l4_frames
+        for idx, frame_rgb in enumerate(frames_to_dump):
             out_png = l4_root / cid / f"frame_{idx:02d}.png"
             png_bytes = _encode_png_bytes(frame_rgb)
             safe_write_bytes(out_png, png_bytes, overwrite=overwrite, label="l4_reconstructed_png")

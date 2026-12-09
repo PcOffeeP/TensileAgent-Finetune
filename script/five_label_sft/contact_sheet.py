@@ -29,6 +29,7 @@ from script.five_label_eval.frames import size_bucket
 from script.five_label_eval.score import decode_file
 
 from .constants import (
+    SAMPLE_KIND_REAL,
     CORRESPONDENCE_AUDIT_SCHEMA,
     DEFAULT_NCC_THRESHOLD,
     DEFAULT_ROI_MANIFEST_REL,
@@ -522,7 +523,7 @@ def _load_and_verify_runtime_report_for_l4(
             continue
         cid = sample_rec.get("candidate_id")
         files = sample_rec.get("l4_reconstructed_files")
-        if isinstance(cid, str) and isinstance(files, list):
+        if isinstance(cid, str) and isinstance(files, list) and files:
             l4_sha_index[cid] = {
                 int(item["display_order"]): str(item["sha256"])
                 for item in files
@@ -565,7 +566,6 @@ def build_contact_sheets_and_audit(
     assert_no_symlink_components(out_dir, label="output_dir")
 
     roi_path = Path(roi_manifest_path) if roi_manifest_path is not None else root / DEFAULT_ROI_MANIFEST_REL
-    roi_geom_map = load_roi_geometry_map(roi_path)
     l0_root = Path(l0_dir) if l0_dir is not None else root / "data" / "videos"
     l1_root = Path(l1_dir) if l1_dir is not None else root / "data" / "roi" / "videos"
     l2_root = Path(l2_dir) if l2_dir is not None else root / "data" / "sub_video" / "videos"
@@ -573,6 +573,25 @@ def build_contact_sheets_and_audit(
     has_l4 = l4_root is not None
 
     lineage_rows = load_frame_lineage_jsonl(lin_path)
+    real_rows = [r for r in lineage_rows if r.get("sample_kind", SAMPLE_KIND_REAL) == SAMPLE_KIND_REAL]
+    if candidate_ids:
+        wanted = list(dict.fromkeys(candidate_ids))
+        by_cid = {r["candidate_id"]: r for r in lineage_rows}
+        missing = [c for c in wanted if c not in by_cid]
+        if missing:
+            raise InputError(f"requested --candidate-ids absent from {lin_path}: {missing}")
+        selected = [by_cid[c] for c in wanted]
+        if any(r.get("sample_kind", SAMPLE_KIND_REAL) != SAMPLE_KIND_REAL for r in selected):
+            raise InputError("synthetic refusal samples have no L0/L1/L2 source videos; select real candidate IDs")
+    if not real_rows:
+        raise InputError("no real samples with L0/L1/L2 source videos in lineage")
+    roi_geom_map = load_roi_geometry_map(roi_path)
+    if not candidate_ids:
+        selected = select_representative_lineage_rows(
+            real_rows,
+            sample_count=sample_count,
+            roi_geometry_map=roi_geom_map,
+        )
 
     # Require runtime_verify_report.json by default whenever --l4-dir is supplied so L4 frames
     # cannot silently mix across 8f/16f or folds (allow explicit opt-in via --allow-unverified-l4).
@@ -595,23 +614,9 @@ def build_contact_sheets_and_audit(
         l4_sha_index = _load_and_verify_runtime_report_for_l4(
             runtime_report_path=effective_runtime_report,
             lineage_path=lin_path,
-            lineage_rows=lineage_rows,
+            lineage_rows=real_rows,
         )
     l4_verified = l4_sha_index is not None
-
-    if candidate_ids:
-        wanted = list(dict.fromkeys(candidate_ids))
-        by_cid = {r["candidate_id"]: r for r in lineage_rows}
-        missing = [c for c in wanted if c not in by_cid]
-        if missing:
-            raise InputError(f"requested --candidate-ids absent from {lin_path}: {missing}")
-        selected = [by_cid[c] for c in wanted]
-    else:
-        selected = select_representative_lineage_rows(
-            lineage_rows,
-            sample_count=sample_count,
-            roi_geometry_map=roi_geom_map,
-        )
 
     extractor = frame_extractor if frame_extractor is not None else extract_video_frames_ffmpeg
     audit_path = out_dir / "correspondence_audit.json"

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 import json
+import math
 from pathlib import Path
 import re
 import struct
@@ -32,6 +33,8 @@ from script.five_label_eval.score import FIELDS, decode_file, extract, flatten
 from .constants import (
     BUILD_SUMMARY_SCHEMA,
     DEFAULT_PROMPT_REL,
+    DEFAULT_REFUSAL_SEED,
+    SAMPLE_KIND_REAL,
     FRAME_LINEAGE_SCHEMA,
     QWEN3_VL_TEMPORAL_PATCH_SIZE,
     REPO_ROOT,
@@ -57,6 +60,7 @@ from .data_guards import (
     validate_safe_output_path,
 )
 from .preflight import run_preflight_on_samples
+from .refusal_samples import build_no_image_refusal_labels, build_visual_refusal_labels, plan_refusals, visual_pngs
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
@@ -114,8 +118,8 @@ def compute_video_temporal_timestamps(num_frames: int, video_fps: float) -> list
     """
     if num_frames % QWEN3_VL_TEMPORAL_PATCH_SIZE != 0:
         raise InputError(f"video num_frames must be even, got {num_frames}")
-    if video_fps <= 0:
-        raise InputError(f"video_fps must be positive, got {video_fps}")
+    if not math.isfinite(video_fps) or video_fps <= 0:
+        raise InputError(f"video_fps must be positive and finite, got {video_fps}")
     out: list[tuple[int, float, str]] = []
     for order in range(num_frames):
         pair_idx = order // QWEN3_VL_TEMPORAL_PATCH_SIZE
@@ -123,6 +127,8 @@ def compute_video_temporal_timestamps(num_frames: int, video_fps: float) -> list
         t0 = (pair_idx * QWEN3_VL_TEMPORAL_PATCH_SIZE) / video_fps
         t1 = (pair_idx * QWEN3_VL_TEMPORAL_PATCH_SIZE + 1) / video_fps
         ts = (t0 + t1) / 2.0
+        if not math.isfinite(ts):
+            raise InputError(f"video_fps={video_fps} produces a non-finite timestamp at frame {order}")
         out.append((pair_idx, ts, f"<{ts:.1f} seconds>"))
     return out
 
@@ -142,6 +148,7 @@ def _build_frame_lineage_entry(
     return {
         "schema": FRAME_LINEAGE_SCHEMA,
         "sample_index": sample_index,
+        "sample_kind": SAMPLE_KIND_REAL,
         "candidate_id": sample.candidate_id,
         "source_id": sample.source_id,
         "input_id": input_id,
@@ -553,30 +560,22 @@ def build_sharegpt_record(
             f"refusing to emit non-strict target JSON: issues={parsed['issues']!r}, conflicts={parsed['conflicts']!r}"
         )
 
-    if modality == "images":
+    if not frame_paths:
+        user_content = prompt_text
+        media = []
+    elif modality == "images":
         user_content = ("<image>" * num_frames) + "\n" + prompt_text
-        record: dict[str, Any] = {
-            "messages": [
-                {"role": "user", "content": user_content},
-                {"role": "assistant", "content": target_json},
-            ],
-            "images": list(frame_paths),
-        }
-        assert record["messages"][0]["content"].count("<image>") == num_frames
-        assert record["messages"][0]["content"].count("<video>") == 0
+        media = list(frame_paths)
     else:
         user_content = "<video>\n" + prompt_text
-        record = {
-            "messages": [
-                {"role": "user", "content": user_content},
-                {"role": "assistant", "content": target_json},
-            ],
-            "videos": [list(frame_paths)],
-        }
-        assert record["messages"][0]["content"].count("<video>") == 1
-        assert record["messages"][0]["content"].count("<image>") == 0
-
-    return record
+        media = [list(frame_paths)]
+    return {
+        "messages": [
+            {"role": "user", "content": user_content},
+            {"role": "assistant", "content": target_json},
+        ],
+        ("images" if modality == "images" else "videos"): media,
+    }
 
 
 def build_dataset_info_fragment(*, dataset_name: str, file_name: str, modality: str) -> dict[str, Any]:
@@ -653,10 +652,18 @@ def build_fold_sft_dataset(
     video_min_pixels: int | None = None,
     video_fps: float | None = None,
     max_safe_train_frame_pixels: int | None = None,
+    no_image_refusal_count: int = 0,
+    visual_refusal_count: int = 0,
+    refusal_seed: int = DEFAULT_REFUSAL_SEED,
     fail_on_lf_downscale: bool = False,
     overwrite: bool = False,
 ) -> dict[str, Any]:
     """Build and write a leakage-free Fold k SFT dataset bundle to ``output_dir``."""
+    for name, count in (("no_image_refusal_count", no_image_refusal_count), ("visual_refusal_count", visual_refusal_count)):
+        if type(count) is not int or count < 0:
+            raise InputError(f"{name} must be a non-negative integer, got {count!r}")
+    if type(refusal_seed) is not int:
+        raise InputError(f"refusal_seed must be an integer, got {refusal_seed!r}")
     preset = get_channel_preset(modality, num_frames)
     validate_safe_output_path(output_dir, label="output_dir")
     root = Path(repo_root).resolve()
@@ -700,9 +707,11 @@ def build_fold_sft_dataset(
     # Re-assert leakage invariants explicitly right before building records.
     isolation_checks = assert_no_fold_leakage(ctx, samples, context=f"build_dataset:fold_{fold}")
 
+    refusals = plan_refusals(ctx, visual_refusal_count, no_image_refusal_count, num_frames)
+
     # Offline token/cutoff_len & short-clip preflight (fail-closed).
     preflight_report = run_preflight_on_samples(
-        samples,
+        [*samples, *refusals],
         modality=modality,
         num_frames=num_frames,
         cutoff_len=cutoff_len if cutoff_len is not None else preset.cutoff_len,
@@ -718,7 +727,8 @@ def build_fold_sft_dataset(
         fail_on_lf_downscale=fail_on_lf_downscale,
     )
     preflight_report["fold"] = fold
-    preflight_report["scope"] = "confirmed_train"
+    preflight_report["scope"] = "confirmed_train_with_refusals" if refusals else "confirmed_train"
+    preflight_bytes = (json.dumps(preflight_report, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
 
     manifest_records: dict[str, dict[str, Any]] | None = None
     f_manifest_path = Path(frames_manifest) if frames_manifest is not None else None
@@ -729,10 +739,10 @@ def build_fold_sft_dataset(
             f_dir_path = f_manifest_path.resolve().parent
 
     eff_video_fps: float | None = None
+    temporal_meta = None
     if modality == "video":
         eff_video_fps = float(video_fps if video_fps is not None else (preset.video_fps or 2.0))
-        if eff_video_fps <= 0:
-            raise InputError(f"video_fps must be positive, got {eff_video_fps!r}")
+        temporal_meta = compute_video_temporal_timestamps(num_frames, eff_video_fps)
 
     dataset_rows: list[dict[str, Any]] = []
     lineage_rows: list[dict[str, Any]] = []
@@ -767,11 +777,6 @@ def build_fold_sft_dataset(
                 allow_missing_frames_dry_run=allow_missing_frames_dry_run,
             )
             indices = sample_frame_indices(sample.total_frames, num_frames)
-            temporal_meta = (
-                compute_video_temporal_timestamps(num_frames, eff_video_fps or 2.0)
-                if modality == "video"
-                else None
-            )
             rec_input_id = None
             lineage_ver = {
                 "method": "dry_run_no_manifest",
@@ -830,6 +835,97 @@ def build_fold_sft_dataset(
         )
 
     dataset_file_name = f"{ds_name}.json"
+    synthetic_dir = out_dir / "synthetic_frames"
+    frame_plans = [
+        [synthetic_dir / row["candidate_id"] / f"frame_{i:02d}.png" for i in range(row["total_frames"])]
+        for row in refusals
+    ]
+    planned_outputs = [out_dir / name for name in (
+        dataset_file_name, "dataset_info.json", "build_summary.json", "preflight_report.json", "frame_lineage.jsonl",
+    )]
+    if visual_refusal_count and not allow_missing_frames_dry_run:
+        # Keep macOS's system temp aliases usable. Refuse user-controlled links above the bundle too.
+        for parent in synthetic_dir.absolute().parents:
+            if parent.is_symlink() and not (
+                sys.platform == "darwin" and parent in (Path("/tmp"), Path("/var"))
+                and parent.resolve() == Path("/private") / parent.name
+            ):
+                raise InputError(f"synthetic_frames ancestor must not be a symlink: {parent}")
+        assert_no_symlink_components(synthetic_dir, label="synthetic_frames")
+        planned_outputs.extend(path for paths in frame_plans for path in paths)
+    resolved_targets_ci = [str(p.resolve()).lower() for p in planned_outputs]
+    if len(set(resolved_targets_ci)) != len(planned_outputs):
+        raise InputError(f"output artifact paths collide (case-insensitive): {[str(p) for p in planned_outputs]}")
+    assert_no_input_output_collision(
+        planned_outputs,
+        [
+            ctx.manifest_path,
+            ctx.reviews_path,
+            ctx.exclusions_path,
+            ctx.exclusions.extra_path,
+            ctx.fold_train_path,
+            ctx.fold_val_path,
+            ctx.test_path,
+            ctx.eval_dev_path,
+            ctx.eval_test_path,
+            p_path,
+            f_manifest_path,
+            *verified_frame_sha256s,
+        ],
+        context="build_dataset",
+    )
+    for path in planned_outputs:
+        validate_safe_output_path(path, label="bundle output")
+        assert_no_symlink_components(path, label="bundle output")
+        if path.is_dir() or (path.parent.exists() and not path.parent.is_dir()):
+            raise InputError(f"bundle output collides with existing file or directory: {path}")
+    if not overwrite:
+        existing = [str(p) for p in planned_outputs if p.exists()]
+        if existing:
+            raise InputError(f"refusing to overwrite existing output files (pass --overwrite to force): {existing}")
+    else:
+        existing_summary_path = out_dir / "build_summary.json"
+        if existing_summary_path.is_file() and not existing_summary_path.is_symlink():
+            try:
+                prev_summary = decode_file(existing_summary_path.read_text(encoding="utf-8"), str(existing_summary_path))
+            except (InputError, OSError, UnicodeError):
+                prev_summary = None
+            if isinstance(prev_summary, dict) and prev_summary.get("fold") not in (None, fold):
+                raise InputError(
+                    f"refusing to overwrite existing fold_{prev_summary.get('fold')} bundle in {out_dir} "
+                    f"with fold_{fold} export; use a fold-specific output directory"
+                )
+
+    for row, paths in zip(refusals, frame_plans, strict=True):
+        frame_count = row["total_frames"]
+        emitted = [
+            _format_emitted_frame_path(
+                resolved_path=path.resolve(), candidate_id=row["candidate_id"], image_name=path.name,
+                frames_dir=synthetic_dir, frame_path_prefix=frame_path_prefix,
+            )
+            for path in paths
+        ]
+        if paths and not allow_missing_frames_dry_run:
+            for path, png in zip(paths, visual_pngs(row, refusal_seed), strict=True):
+                safe_write_bytes(path, png, overwrite=overwrite, label="synthetic PNG")
+                verified_frame_sha256s[str(path.resolve())] = sha256_bytes(png)
+        timing = temporal_meta[:frame_count] if temporal_meta is not None else [(None, None, None)] * frame_count
+        frames = [
+            dict(display_order=i, emitted_path=path, png_sha256=verified_frame_sha256s.get(path),
+                 temporal_pair_index=pair, injected_timestamp_sec=sec, injected_timestamp_label=label)
+            for i, (path, (pair, sec, label)) in enumerate(zip(emitted, timing, strict=True))
+        ]
+        lineage_rows.append({
+            **row, "schema": FRAME_LINEAGE_SCHEMA, "sample_index": len(dataset_rows), "modality": modality,
+            "num_frames": frame_count, "video_fps": eff_video_fps, "manifest_sha256": ctx.manifest_sha256,
+            "frames": frames,
+        })
+        _, target = build_visual_refusal_labels() if paths else build_no_image_refusal_labels()
+        dataset_rows.append(build_sharegpt_record(
+            modality=modality, num_frames=frame_count, prompt_text=prompt_text, target_json=target, frame_paths=emitted,
+        ))
+
+    exported_ids = [row["candidate_id"] for row in lineage_rows]
     dataset_info = build_dataset_info_fragment(
         dataset_name=ds_name,
         file_name=dataset_file_name,
@@ -838,7 +934,6 @@ def build_fold_sft_dataset(
 
     dataset_bytes = (json.dumps(dataset_rows, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
     dataset_info_bytes = (json.dumps(dataset_info, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
-    preflight_bytes = (json.dumps(preflight_report, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
     frame_lineage_bytes = (
         "\n".join(json.dumps(row, ensure_ascii=False, allow_nan=False) for row in lineage_rows) + "\n"
     ).encode("utf-8")
@@ -884,7 +979,7 @@ def build_fold_sft_dataset(
         "isolation_checks": isolation_checks,
         "skipped_revisions": guard_meta["skipped"],
         "lineage_verification_summary": {
-            "sample_count": len(lineage_rows),
+            "sample_count": len(samples),
             "methods": dict(sorted(lineage_methods.items())),
             "failed_conditions": dict(sorted(lineage_failed_tokens.items())),
         },
@@ -894,7 +989,7 @@ def build_fold_sft_dataset(
             "dataset_info_sha256": sha256_bytes(dataset_info_bytes),
             "preflight_report_sha256": sha256_bytes(preflight_bytes),
             "frame_lineage_sha256": sha256_bytes(frame_lineage_bytes),
-            "candidate_ids_sha256": candidate_ids_sha256([s.candidate_id for s in samples]),
+            "candidate_ids_sha256": candidate_ids_sha256(exported_ids),
         },
         "preflight_summary": {
             "cutoff_len": preflight_report["cutoff_len"],
@@ -912,7 +1007,13 @@ def build_fold_sft_dataset(
             "estimated_total_tokens": preflight_report["estimated_total_tokens"],
         },
         "exported_source_ids": sorted({s.source_id for s in samples}),
-        "exported_candidate_ids": [s.candidate_id for s in samples],
+        "exported_candidate_ids": exported_ids,
+        "synthetic_samples": {
+            "no_image_refusal_count": no_image_refusal_count, "visual_refusal_count": visual_refusal_count,
+            "total_synthetic_count": len(refusals), "total_dataset_rows": len(dataset_rows),
+            "refusal_seed": refusal_seed, "visual_refusal_video_anomaly": "是",
+            "archetype_counts": dict(Counter(r["archetype"] for r in refusals if "archetype" in r)),
+        },
         "verified_frame_sha256s": dict(sorted(verified_frame_sha256s.items())),
     }
     summary_bytes = (json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
@@ -924,46 +1025,6 @@ def build_fold_sft_dataset(
         (out_dir / "preflight_report.json", preflight_bytes, "preflight_report"),
         (out_dir / "frame_lineage.jsonl", frame_lineage_bytes, "frame_lineage"),
     ]
-    resolved_targets_ci = [str(p.resolve()).lower() for p, _, _ in targets]
-    if len(set(resolved_targets_ci)) != len(targets):
-        raise InputError(f"output artifact paths collide (case-insensitive): {[str(p) for p, _, _ in targets]}")
-    assert_no_input_output_collision(
-        [p for p, _, _ in targets],
-        [
-            ctx.manifest_path,
-            ctx.reviews_path,
-            ctx.exclusions_path,
-            ctx.exclusions.extra_path,
-            ctx.fold_train_path,
-            ctx.fold_val_path,
-            ctx.test_path,
-            ctx.eval_dev_path,
-            ctx.eval_test_path,
-            p_path,
-            f_manifest_path,
-        ],
-        context="build_dataset",
-    )
-    for path, _, label in targets:
-        validate_safe_output_path(path, label=label)
-        assert_no_symlink_components(path, label=label)
-    if not overwrite:
-        existing = [str(p) for p, _, _ in targets if p.exists()]
-        if existing:
-            raise InputError(f"refusing to overwrite existing output files (pass --overwrite to force): {existing}")
-    else:
-        existing_summary_path = out_dir / "build_summary.json"
-        if existing_summary_path.is_file() and not existing_summary_path.is_symlink():
-            try:
-                prev_summary = decode_file(existing_summary_path.read_text(encoding="utf-8"), str(existing_summary_path))
-            except (InputError, OSError, UnicodeError):
-                prev_summary = None
-            if isinstance(prev_summary, dict) and prev_summary.get("fold") not in (None, fold):
-                raise InputError(
-                    f"refusing to overwrite existing fold_{prev_summary.get('fold')} bundle in {out_dir} "
-                    f"with fold_{fold} export; use a fold-specific output directory"
-                )
-
     out_dir.mkdir(parents=True, exist_ok=True)
     for path, content, label in targets:
         safe_write_bytes(path, content, overwrite=overwrite, label=label)
@@ -977,6 +1038,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--modality", choices=SUPPORTED_MODALITIES, required=True, help="Channel modality: images or video")
     parser.add_argument("--num-frames", type=int, choices=SUPPORTED_NUM_FRAMES, required=True, help="Number of L3 frames per clip")
     parser.add_argument("--output-dir", required=True, help="Directory to write dataset JSON, dataset_info.json, and summaries")
+    parser.add_argument("--no-image-refusal-count", type=int, default=0)
+    parser.add_argument("--visual-refusal-count", type=int, default=0)
+    parser.add_argument("--refusal-seed", type=int, default=DEFAULT_REFUSAL_SEED)
     parser.add_argument("--dataset-name", help="LlamaFactory dataset key (default: tensile_five_label_fold{k}_{modality}_{K}f)")
     parser.add_argument("--frames-manifest", help="Optional records*.jsonl from script/five_label_eval/frames.py")
     parser.add_argument("--frames-dir", help="Directory containing <candidate_id>/*.png L3 frames")
@@ -1010,6 +1074,9 @@ def main(argv: list[str] | None = None) -> int:
             num_frames=args.num_frames,
             output_dir=Path(args.output_dir),
             dataset_name=args.dataset_name,
+            no_image_refusal_count=args.no_image_refusal_count,
+            visual_refusal_count=args.visual_refusal_count,
+            refusal_seed=args.refusal_seed,
             frames_manifest=Path(args.frames_manifest) if args.frames_manifest else None,
             frames_dir=Path(args.frames_dir) if args.frames_dir else None,
             frame_path_prefix=args.frame_path_prefix,
@@ -1035,7 +1102,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"Wrote {args.output_dir}/{summary['dataset_file']} "
             f"(fold={summary['fold']}, modality={summary['modality']}, num_frames={summary['num_frames']}, "
-            f"samples={summary['isolation_checks']['exported_candidate_count']}, "
+            f"samples={len(summary['exported_candidate_ids'])}, "
             f"sources={summary['isolation_checks']['exported_source_count']}/{summary['isolation_checks']['clean_train_source_pool_count']}, "
             f"dry_run={summary['dry_run_missing_frames']}, "
             f"max_est_tokens={summary['preflight_summary']['estimated_total_tokens']['max']}/{summary['preflight_summary']['cutoff_len']})"
