@@ -718,6 +718,12 @@ class ScoreTests(unittest.TestCase):
             self.assertTrue((root / "out/report.md").exists())
             self.assertIn("five-label-score/3", (root / "out/report.md").read_text())
             self.assertEqual(main(args), 2)  # Never overwrite outputs.
+            # Non-frozen scoring must ignore an unrelated/corrupt adjacent .meta.json when --run-meta is omitted.
+            (root / "predictions.jsonl.meta.json").write_text("{corrupt", encoding="utf-8")
+            args2 = ["--manifest", str(root / "manifest.json"), "--reviews", str(root / "reviews.jsonl"),
+                     "--predictions", str(root / "predictions.jsonl"), "--output", str(root / "out2")]
+            self.assertEqual(main(args2), 0)
+            self.assertNotIn("run_meta", json.loads((root / "out2/results.json").read_text())["input_files"])
             (root / "manifest.json").write_text('{"manifest_version":"a","manifest_version":"b"}')
             self.assertEqual(main(args[:-1] + [str(root / "other")]), 2)
 

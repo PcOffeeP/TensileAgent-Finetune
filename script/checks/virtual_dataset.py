@@ -142,14 +142,37 @@ def _record_video(item: dict[str, Any], paths: dict[str, str], errors: list[str]
         errors.append(f"{source} video_path 与 id 不符: {vid!r}, {path!r}")
 
 
+def normalize_event_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Normalize labels.csv fields identically for contract validation and event-anchor windowing."""
+    def cell(key: str) -> str:
+        raw = row.get(key)
+        return raw.strip() if isinstance(raw, str) else ""
+
+    return {
+        "duration": _parse_finite_float(row.get("视频时长", "")),
+        "fps": _parse_finite_float(row.get("视频帧率", "")),
+        "total_frames": _parse_strict_int_str(row.get("视频总帧数", "")),
+        "state": cell("断裂状态"),
+        "before": cell("断裂帧_前"),
+        "after": cell("断裂帧_后"),
+        "point": cell("断裂时间点"),
+        "low": cell("断裂时间范围_下界"),
+        "high": cell("断裂时间范围_上界"),
+        "unclamped": cell("异常_未夹紧") == "是",
+        "explosive": cell("异常_爆炸性断裂") == "是",
+        "detached": cell("现象_断后脱夹") == "是",
+    }
+
+
 def _check_row(row: dict[str, str], paths: dict[str, str], errors: list[str], source: str) -> None:
     _record_video(row, paths, errors, source)
     if not _is_safe_relpath_under(row["video_path"], "videos")[0]:
         errors.append(f"{source} 非法 video_path: {row['video_path']!r}")
 
-    duration = _parse_finite_float(row["视频时长"])
-    fps = _parse_finite_float(row["视频帧率"])
-    total = _parse_strict_int_str(row["视频总帧数"])
+    norm = normalize_event_row(row)
+    duration = norm["duration"]
+    fps = norm["fps"]
+    total = norm["total_frames"]
     if duration is None or duration <= 0:
         errors.append(f"{source} 视频时长 非法: {row['视频时长']!r}")
     if fps is None or fps <= 0:
@@ -157,10 +180,10 @@ def _check_row(row: dict[str, str], paths: dict[str, str], errors: list[str], so
     if total is None or total <= 0:
         errors.append(f"{source} 视频总帧数 非法: {row['视频总帧数']!r}")
 
-    state = row["断裂状态"].strip()
-    before, after = row["断裂帧_前"].strip(), row["断裂帧_后"].strip()
-    point = row["断裂时间点"].strip()
-    low, high = row["断裂时间范围_下界"].strip(), row["断裂时间范围_上界"].strip()
+    state = norm["state"]
+    before, after = norm["before"], norm["after"]
+    point = norm["point"]
+    low, high = norm["low"], norm["high"]
     if state not in FRACTURE_STATES:
         errors.append(f"{source} 非法断裂状态: {row['断裂状态']!r}")
 
@@ -213,7 +236,7 @@ def _check_row(row: dict[str, str], paths: dict[str, str], errors: list[str], so
 
     has_numeric_anchor = any(v is not None for v in (before_int, after_int, point_val, low_val, high_val))
     has_uncertainty_anchor = any(v in {"无法判断", "无法确认"} for v in (before, after, point, low, high))
-    unclamped = row["异常_未夹紧"].strip() == "是"
+    unclamped = norm["unclamped"]
     if state == "发生断裂":
         if not has_numeric_anchor and not has_uncertainty_anchor and "无" in (before, after, point, low, high):
             errors.append(f"{source} 发生断裂与断裂锚点矛盾")
@@ -221,7 +244,8 @@ def _check_row(row: dict[str, str], paths: dict[str, str], errors: list[str], so
             errors.append(f"{source} 发生断裂已给出断裂后帧但断裂时间点填无矛盾")
     if state == "未断裂" and (
         any(v not in ("", "无", "不适用") for v in (before, after, point, low, high))
-        or "是" in (row["异常_爆炸性断裂"].strip(), row["现象_断后脱夹"].strip())
+        or norm["explosive"]
+        or norm["detached"]
     ):
         errors.append(f"{source} 未断裂与断裂标注矛盾")
 

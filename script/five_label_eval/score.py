@@ -226,7 +226,54 @@ def request_identity(row):
     return tuple(row.get(k) for k in ("candidate_id", "clip_sha256") + REQUEST_KEYS)
 
 
-def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None, enforce_exclusions=True):
+def _validate_frozen_run_meta(run_meta, frozen, run_identity, pred_channel):
+    if not isinstance(run_meta, dict):
+        raise InputError("run_meta must be a JSON object")
+    for key in ("run_id", "model_id", "prompt_id"):
+        require_text(run_meta, key, "run_meta")
+    meta_run_identity = tuple(run_meta[k] for k in ("run_id", "model_id", "prompt_id"))
+    if run_identity is not None and meta_run_identity != run_identity:
+        raise InputError("run_meta identity differs from predictions")
+    meta_subset = run_meta.get("eval_subset_id")
+    if pred_channel is None:
+        if not isinstance(meta_subset, str) or meta_subset != frozen.subset_id:
+            raise InputError(
+                f"run_meta for zero-prediction batch requires eval_subset_id={frozen.subset_id!r}, got {meta_subset!r}"
+            )
+    elif meta_subset is not None and meta_subset != frozen.subset_id:
+        raise InputError(f"run_meta eval_subset_id {meta_subset!r} != {frozen.subset_id!r}")
+    from .backends import modality_for_channel
+    no_image = run_meta.get("no_image")
+    if not isinstance(no_image, bool):
+        raise InputError("run_meta must declare boolean no_image")
+    modality = run_meta.get("modality")
+    input_modality = run_meta.get("input_modality")
+    num_frames = run_meta.get("num_frames")
+    if no_image:
+        expected_modality = modality_for_channel("images", no_image=True)
+        if modality != expected_modality:
+            raise InputError(f"no-image run_meta requires modality={expected_modality!r}, got {modality!r}")
+        meta_channel = "no_image"
+    else:
+        if input_modality not in ("images", "video") or num_frames != 8:
+            raise InputError(
+                f"visual frozen run_meta requires images/video input_modality and num_frames=8 "
+                f"(got input_modality={input_modality!r}, num_frames={num_frames!r})"
+            )
+        expected_modality = modality_for_channel(input_modality, no_image=False)
+        if modality != expected_modality:
+            raise InputError(
+                f"visual frozen run_meta requires modality={expected_modality!r} for input_modality={input_modality!r}, "
+                f"got {modality!r}"
+            )
+        meta_channel = input_modality
+    if pred_channel is not None and pred_channel != meta_channel:
+        raise InputError(f"run_meta channel {meta_channel!r} differs from predictions {pred_channel!r}")
+    return meta_channel, meta_run_identity
+
+
+def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None, enforce_exclusions=True,
+            run_meta=None, input_reviews_supplied=False):
     if not isinstance(manifest, dict) or not isinstance(manifest.get("samples"), list):
         raise InputError("manifest must contain samples array")
     require_text(manifest, "manifest_version", "manifest")
@@ -308,23 +355,137 @@ def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None
                 f"score eval_subset_id mismatch: manifest={manifest_subset_id!r} != predictions={sorted(subset_ids_seen)}"
             )
         subset_ids_seen.add(manifest_subset_id)
+    frozen = None
     if len(subset_ids_seen) == 1:
         from .exclusions import verify_frozen_subset_samples
         bound_subset_id = next(iter(subset_ids_seen))
-        verify_frozen_subset_samples(bound_subset_id, samples.values(), context="score manifest")
+        frozen = verify_frozen_subset_samples(bound_subset_id, samples.values(), context="score manifest")
+        if frozen and manifest.get("eval_pairs") != frozen.eval_pairs:
+            raise InputError("score: counterfactual pair index differs from frozen subset")
+    frozen_channel = None
+    if frozen:
+        from .backends import channel_input_id
+        channels_seen = set()
+        for cid, pred in pred_index.items():
+            base_input = frozen.input_ids[cid]
+            video_input = channel_input_id(base_input, modality="video", num_frames=8)
+            text_input = channel_input_id(base_input, modality="images", num_frames=8, no_image=True)
+            if pred["input_id"] == base_input:
+                channels_seen.add("images")
+            elif pred["input_id"] == video_input:
+                channels_seen.add("video")
+            elif pred["input_id"] == text_input:
+                channels_seen.add("no_image")
+                if pred.get("input_review_id") is not None:
+                    raise InputError(f"{cid}: a no-image control cannot use an eight-frame visibility audit")
+            else:
+                raise InputError(f"{cid}: prediction input differs from audited virtual frames")
+        if len(channels_seen) > 1:
+            raise InputError(f"one scoring batch cannot mix input channels: {sorted(channels_seen)}")
+        pred_channel = next(iter(channels_seen)) if channels_seen else None
+        meta_channel = None
+        meta_run_identity = None
+        if run_meta is not None:
+            meta_channel, meta_run_identity = _validate_frozen_run_meta(run_meta, frozen, run_identity, pred_channel)
+        frozen_channel = meta_channel if meta_channel is not None else pred_channel
+        if run_identity is None and meta_run_identity is not None:
+            run_identity = meta_run_identity
     input_index = {}
-    for review in input_reviews:
-        for key in ("candidate_id", "clip_sha256") + REQUEST_KEYS + ("input_review_id",):
-            require_text(review, key, "input review")
-        key = (request_identity(review), review["input_review_id"])
-        if key in input_index:
-            raise InputError(f"duplicate input review revision {key}")
-        if review.get("review_status") not in ("confirmed", "draft", "returned", "question"):
-            raise InputError("invalid input review_status")
-        pred = pred_index.get(review["candidate_id"])
-        if pred is None or request_identity(pred) != request_identity(review):
-            raise InputError(f"input review is not bound to exact prediction request: {key}")
-        input_index[key] = review
+    frozen_input_by_cid = {}
+    missing_pred_input_index = {}
+    input_reviews_list = list(input_reviews)
+    want_frozen_actual_input = bool(input_reviews_list) or bool(input_reviews_supplied)
+    if frozen is None:
+        for review in input_reviews_list:
+            for key in ("candidate_id", "clip_sha256") + REQUEST_KEYS + ("input_review_id",):
+                require_text(review, key, "input review")
+            key = (request_identity(review), review["input_review_id"])
+            if key in input_index:
+                raise InputError(f"duplicate input review revision {key}")
+            if review.get("review_status") not in ("confirmed", "draft", "returned", "question"):
+                raise InputError("invalid input review_status")
+            pred = pred_index.get(review["candidate_id"])
+            if pred is None or request_identity(pred) != request_identity(review):
+                raise InputError(f"input review is not bound to exact prediction request: {key}")
+            input_index[key] = review
+    elif want_frozen_actual_input:
+        if frozen_channel is None:
+            raise InputError(
+                "frozen virtual actual-input scoring with zero predictions requires validated run_meta to establish input channel"
+            )
+        if not input_reviews_list:
+            raise InputError(
+                "frozen virtual actual-input scoring requires complete visibility audits for all candidates (got empty input_reviews)"
+            )
+        request_only_keys = ("run_id", "model_id", "prompt_id", "request_id", "input_review_id")
+        bound_flags = {any(k in review for k in request_only_keys) for review in input_reviews_list}
+        if len(bound_flags) > 1:
+            raise InputError("cannot mix request-bound and standalone frozen input reviews")
+        is_bound = next(iter(bound_flags))
+        if frozen_channel == "no_image":
+            if is_bound:
+                raise InputError("a no-image control cannot use an eight-frame visibility audit")
+            # Validate standalone frozen visibility audits structurally, but never apply them to no-image runs.
+            seen_cids = set()
+            for review in input_reviews_list:
+                for key in ("candidate_id", "clip_sha256", "input_id"):
+                    require_text(review, key, "input review")
+                cid = review["candidate_id"]
+                if cid not in samples or cid in seen_cids or review["clip_sha256"] != samples[cid]["clip_sha256"]:
+                    raise InputError(f"invalid or duplicate frozen input review: {cid}")
+                if "manifest_sha256" in review and review["manifest_sha256"] != samples[cid]["manifest_sha256"]:
+                    raise InputError(f"{cid}: frozen input review manifest_sha256 mismatch")
+                if review["input_id"] != frozen.input_ids[cid] or review.get("review_status") != "confirmed":
+                    raise InputError(f"{cid}: standalone frozen input review must confirm audited eight frames")
+                if label_digest(review.get("fields")) != frozen.input_fields_sha256[cid]:
+                    raise InputError(f"{cid}: actual-input fields differ from frozen visibility audit")
+                seen_cids.add(cid)
+        elif frozen_channel in ("images", "video"):
+            from .backends import channel_input_id
+            for review in input_reviews_list:
+                if is_bound:
+                    for key in ("candidate_id", "clip_sha256") + REQUEST_KEYS + ("input_review_id",):
+                        require_text(review, key, "input review")
+                    key = (request_identity(review), review["input_review_id"])
+                    if key in input_index:
+                        raise InputError(f"duplicate input review revision {key}")
+                    if review.get("review_status") not in ("confirmed", "draft", "returned", "question"):
+                        raise InputError("invalid input review_status")
+                    cid = review["candidate_id"]
+                    if cid not in samples or review["clip_sha256"] != samples[cid]["clip_sha256"]:
+                        raise InputError(f"input review candidate/digest mismatch: {cid}")
+                    if "manifest_sha256" in review and review["manifest_sha256"] != samples[cid]["manifest_sha256"]:
+                        raise InputError(f"{cid}: input review manifest_sha256 mismatch")
+                    if tuple(review[k] for k in ("run_id", "model_id", "prompt_id")) != run_identity:
+                        raise InputError(f"input review run identity differs from scoring batch: {key}")
+                    expected_input = (frozen.input_ids[cid] if frozen_channel == "images"
+                                      else channel_input_id(frozen.input_ids[cid], modality="video", num_frames=8))
+                    if review["input_id"] != expected_input:
+                        raise InputError(f"{cid}: input review input_id differs from {frozen_channel} channel")
+                    pred = pred_index.get(cid)
+                    if pred is not None:
+                        if request_identity(pred) != request_identity(review):
+                            raise InputError(f"input review is not bound to exact prediction request: {key}")
+                        input_index[key] = review
+                    else:
+                        if cid in missing_pred_input_index:
+                            raise InputError(f"duplicate input review for unprocessed candidate: {cid}")
+                        missing_pred_input_index[cid] = review
+                else:
+                    for key in ("candidate_id", "clip_sha256", "input_id"):
+                        require_text(review, key, "input review")
+                    cid = review["candidate_id"]
+                    if cid not in samples or cid in frozen_input_by_cid or review["clip_sha256"] != samples[cid]["clip_sha256"]:
+                        raise InputError(f"invalid or duplicate frozen input review: {cid}")
+                    if "manifest_sha256" in review and review["manifest_sha256"] != samples[cid]["manifest_sha256"]:
+                        raise InputError(f"{cid}: frozen input review manifest_sha256 mismatch")
+                    if review["input_id"] != frozen.input_ids[cid] or review.get("review_status") != "confirmed":
+                        raise InputError(f"{cid}: standalone frozen input review must confirm audited eight frames")
+                    frozen_input_by_cid[cid] = review
+            if not is_bound:
+                for cid, pred in pred_index.items():
+                    if pred.get("input_review_id") is not None:
+                        raise InputError(f"locked input review not found: {cid}/{pred['input_review_id']}")
     rows = []
     for cid, sample in samples.items():
         rid = sample["review_id"]
@@ -335,6 +496,9 @@ def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None
             for key in IDENTITY:
                 if review[key] != sample[key]:
                     raise InputError(f"locked review identity mismatch: {cid}/{key}")
+        if frozen and (review is None or review.get("review_status") != "confirmed"
+                       or label_digest(review.get("labels")) != frozen.full_labels_sha256[cid]):
+            raise InputError(f"{cid}: full-clip labels differ from frozen review")
         confirmed = review is not None and review["review_status"] == "confirmed"
         truth = human_truth(review.get("labels") if confirmed else None)
         pred = pred_index.get(cid)
@@ -343,12 +507,28 @@ def prepare(manifest, reviews, predictions, input_reviews=(), *, exclusions=None
             "fields": {f: {"status": status, "value": None} for f in FIELDS},
             "strict_format_valid": False, "issues": [], "conflicts": []}
         input_rid = pred.get("input_review_id") if pred else None
-        ir = input_index.get((request_identity(pred), input_rid)) if pred and input_rid is not None else None
-        if input_rid is not None and ir is None:
-            raise InputError(f"locked input review not found: {cid}/{input_rid}")
+        if frozen and frozen_channel in ("images", "video") and input_reviews_list:
+            if frozen_input_by_cid:
+                ir = frozen_input_by_cid.get(cid)
+            elif pred is not None:
+                ir = input_index.get((request_identity(pred), input_rid)) if input_rid is not None else None
+            else:
+                ir = missing_pred_input_index.get(cid)
+            if ir is None:
+                raise InputError(
+                    f"{cid}: frozen virtual actual-input scoring requires complete visibility audits for all candidates"
+                )
+        else:
+            ir = input_index.get((request_identity(pred), input_rid)) if pred and input_rid is not None else None
+            if input_rid is not None and ir is None:
+                raise InputError(f"locked input review not found: {cid}/{input_rid}")
         input_truth, evidence = {}, {}
         input_confirmed = ir is not None and ir["review_status"] == "confirmed"
+        if frozen and frozen_channel in ("images", "video") and input_reviews_list and not input_confirmed:
+            raise InputError(f"{cid}: frozen virtual actual-input scoring requires confirmed visibility audit")
         if input_confirmed:
+            if frozen and label_digest(ir.get("fields")) != frozen.input_fields_sha256[cid]:
+                raise InputError(f"{cid}: actual-input fields differ from frozen visibility audit")
             if not isinstance(ir.get("fields"), dict):
                 raise InputError(f"{cid}: confirmed input review requires fields object")
             for group in MULTIS:
@@ -469,9 +649,59 @@ def aggregate(rows, truth_key):
             "fields": {f: field_metrics(rows, f, truth_key) for f in FIELDS}}
 
 
-def _score_impl(manifest, reviews, predictions, input_reviews=(), *, exclusions=None, enforce_exclusions=True):
+def label_digest(fields):
+    raw = json.dumps(fields, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def validate_pairs(pairs, samples):
+    if not isinstance(pairs, list) or not pairs:
+        raise InputError("eval_pairs must be a nonempty list")
+    seen, comparisons = set(), set()
+    for pair in pairs:
+        if not isinstance(pair, dict):
+            raise InputError("invalid counterfactual pair")
+        for key in ("pair_id", "field", "positive_candidate_id", "negative_candidate_id"):
+            require_text(pair, key, "counterfactual pair")
+        pos, neg = pair["positive_candidate_id"], pair["negative_candidate_id"]
+        comparison = (pair["field"], frozenset((pos, neg)))
+        if (pair["pair_id"] in seen or comparison in comparisons or pos == neg or pair["field"] not in FIELDS
+                or any(samples.get(cid, {}).get("source_type") != "virtual" for cid in (pos, neg))):
+            raise InputError(f"invalid or duplicate counterfactual pair {pair['pair_id']}")
+        if samples[pos].get("source_id") and samples[pos]["source_id"] == samples[neg].get("source_id"):
+            raise InputError("counterfactual pair requires different source videos")
+        seen.add(pair["pair_id"])
+        comparisons.add(comparison)
+
+
+def counterfactual_pairs(pairs, rows):
+    by_id = {r["sample"]["candidate_id"]: r for r in rows}
+    validate_pairs(pairs, {cid: row["sample"] for cid, row in by_id.items()})
+    result = {"total_pairs": len(pairs)}
+    for basis, truth_key in (("full_clip", "truth"), ("actual_input", "input_truth")):
+        correct = eligible = 0
+        for pair in pairs:
+            field = pair["field"]
+            members = [by_id[pair[k]] for k in ("positive_candidate_id", "negative_candidate_id")]
+            truth = [m[truth_key][field] for m in members]
+            if any(cell["status"] != "valid" or cell["value"] == "无法判断" for cell in truth):
+                continue
+            if basis == "actual_input" and any(m["input_evidence"][field] != "sufficient" for m in members):
+                continue
+            values = [cell["value"] for cell in truth]
+            if basis == "full_clip" and (values[0] == values[1] or (field not in SINGLES and values != ["是", "否"])):
+                raise InputError(f"{pair['pair_id']}: confirmed labels disagree with pair direction")
+            eligible += 1
+            correct += all(m["extraction"]["fields"][field] == cell for m, cell in zip(members, truth))
+        result[basis] = ratio(correct, eligible)
+    return result
+
+
+def _score_impl(manifest, reviews, predictions, input_reviews=(), *, exclusions=None, enforce_exclusions=True,
+                run_meta=None, input_reviews_supplied=False):
     rows = prepare(manifest, reviews, predictions, input_reviews,
-                   exclusions=exclusions, enforce_exclusions=enforce_exclusions)
+                   exclusions=exclusions, enforce_exclusions=enforce_exclusions,
+                   run_meta=run_meta, input_reviews_supplied=input_reviews_supplied)
     groups = {}
     for source_type in ("real", "virtual"):
         selected = [r for r in rows if r["sample"]["source_type"] == source_type]
@@ -488,6 +718,8 @@ def _score_impl(manifest, reviews, predictions, input_reviews=(), *, exclusions=
                                                    "actual_input": aggregate(subset, "input_truth")}
                                              for sid in sorted({r["sample"]["source_id"] for r in selected})
                                              for subset in ([r for r in selected if r["sample"]["source_id"] == sid],)}}
+    if "eval_pairs" in manifest:
+        groups["virtual"]["counterfactual_pairs"] = counterfactual_pairs(manifest["eval_pairs"], rows)
     return {"scoring_version": VERSION, "supplementary_formula_status": "user_confirmed_supplementary_statistics", "manifest_version": manifest["manifest_version"],
             "groups": groups, "samples": rows,
             "limits": ["No media opened; human reviews are supplied inputs, not independently verified.",
@@ -498,6 +730,11 @@ def score(manifest, reviews, predictions, input_reviews=()):
     return _score_impl(manifest, reviews, predictions, input_reviews)
 
 
+def score_with_meta(manifest, reviews, predictions, input_reviews=None, *, run_meta=None):
+    return _score_impl(manifest, reviews, predictions, () if input_reviews is None else input_reviews,
+                       run_meta=run_meta, input_reviews_supplied=input_reviews is not None)
+
+
 def display_ratio(metric):
     value = "证据不足／无法计算" if metric["value"] is None else f"{metric['value']:.4f}"
     return f"{metric['numerator']}/{metric['denominator']} = {value}"
@@ -506,6 +743,9 @@ def display_ratio(metric):
 def report(result):
     lines = [f"# 五类标签评分（{VERSION}）", "", "完整片段与实际输入分别计分；真实与虚拟分别报告。无加权总分、阈值或晋级。", "精确率、显式负例误报率、五类全对是用户已确认的补充统计，不设通过阈值或自动晋级。", ""]
     for kind, data in result["groups"].items():
+        if pairs := data.get("counterfactual_pairs"):
+            for basis in ("full_clip", "actual_input"):
+                lines.append(f"虚拟反事实配对全对率（{basis}）：{display_ratio(pairs[basis])}")
         for basis in ("full_clip", "actual_input"):
             group = data[basis]
             lines.extend([f"## {kind} / {basis}", "", f"片段 {group['clips']}；来源 {group['sources']}；请求状态 {json.dumps(group['request_status_counts'], ensure_ascii=False)}；审核状态 {json.dumps(group['review_status_counts'], ensure_ascii=False)}。",
@@ -563,19 +803,43 @@ def main(argv=None):
     parser.add_argument("--reviews", required=True)
     parser.add_argument("--predictions", required=True)
     parser.add_argument("--input-reviews")
+    parser.add_argument("--run-meta", help="Optional infer.py sidecar .meta.json validating run channel (auto-discovered if adjacent)")
     parser.add_argument("--output", required=True, help="New output directory; refuses existing directory")
     parser.add_argument("--exclusions", help="DEC-007 dev-exclusions JSON; defaults to data/splits/dev-exclusions.json")
     parser.add_argument("--allow-excluded", action="store_true", help="Disable DEC-007 exclusion guard (forensic use only)")
     args = parser.parse_args(argv)
     try:
-        from .exclusions import load_dev_exclusions
+        from .exclusions import VIRTUAL_SUBSET, load_dev_exclusions
         exclusions = None if args.allow_excluded else load_dev_exclusions(args.exclusions)
+        manifest_obj = read_json(args.manifest)
+        reviews_rows = read_jsonl(args.reviews)
+        prediction_rows = read_jsonl(args.predictions)
+        input_review_rows = read_jsonl(args.input_reviews)
+        is_frozen_virtual = (
+            (isinstance(manifest_obj, dict) and manifest_obj.get("eval_subset_id") == VIRTUAL_SUBSET)
+            or any(isinstance(row, dict) and row.get("eval_subset_id") == VIRTUAL_SUBSET for row in prediction_rows)
+        )
+        if args.run_meta:
+            run_meta_path = Path(args.run_meta)
+            run_meta = read_json(run_meta_path)
+        elif is_frozen_virtual and Path(f"{args.predictions}.meta.json").is_file():
+            run_meta_path = Path(f"{args.predictions}.meta.json")
+            run_meta = read_json(run_meta_path)
+        else:
+            run_meta_path = None
+            run_meta = None
         paths = {k: Path(v) for k, v in vars(args).items()
-                 if k not in ("output", "exclusions", "allow_excluded") and v is not None}
-        result = _score_impl(read_json(args.manifest), read_jsonl(args.reviews), read_jsonl(args.predictions),
-                             read_jsonl(args.input_reviews), exclusions=exclusions, enforce_exclusions=not args.allow_excluded)
+                 if k not in ("output", "exclusions", "allow_excluded", "run_meta") and v is not None}
+        if run_meta_path is not None:
+            paths["run_meta"] = run_meta_path
+        result = _score_impl(manifest_obj, reviews_rows, prediction_rows, input_review_rows,
+                             exclusions=exclusions, enforce_exclusions=not args.allow_excluded,
+                             run_meta=run_meta, input_reviews_supplied=bool(args.input_reviews))
         result["input_files"] = {k: {"path": str(p), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for k, p in paths.items()}
         output = Path(args.output)
+        if any(r["sample"]["candidate_id"].startswith("veval_") for r in result["samples"]):
+            from .paths import require_virtual_outputs
+            require_virtual_outputs(output)
         output.mkdir(parents=True, exist_ok=False)
         (output / "results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (output / "report.md").write_text(report(result), encoding="utf-8")

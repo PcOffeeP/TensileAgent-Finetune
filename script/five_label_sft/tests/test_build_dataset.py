@@ -1063,3 +1063,16 @@ def test_frame_lineage_emission_legacy_rejection_and_input_collision_guard(tmp_p
             repo_root=root,
             overwrite=True,
         )
+
+
+def test_sft_builder_rejects_virtual_eval_candidate_with_real_source_and_type(tmp_path):
+    fixture = _create_synthetic_repo(tmp_path)
+    path = fixture["manifest_path"]
+    obj = json.loads(path.read_bytes())
+    obj["candidates"][0]["candidate_id"] = "veval_disguised"
+    path.write_text(json.dumps(obj))
+    output = tmp_path / "bundle"
+    with pytest.raises(InputError, match="permanently forbidden"):
+        build_fold_sft_dataset(fold=0, modality="images", num_frames=8, output_dir=output,
+                               repo_root=tmp_path, allow_missing_frames_dry_run=True)
+    assert not output.exists()

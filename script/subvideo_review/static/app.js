@@ -385,7 +385,7 @@
     if (byId("batch-filter")) byId("batch-filter").disabled = busy;
     if (byId("hide-excluded-filter")) byId("hide-excluded-filter").disabled = busy;
     byId("scope-filter").disabled = busy;
-    byId("fold-filter").disabled = busy;
+    byId("fold-filter").disabled = busy || state.data?.domain === "virtual";
     ["save-draft", "confirm-review", "return-review", "question-review"].forEach((id) => { byId(id).disabled = busy || !state.selected; });
     controls.forEach((node) => { node.disabled = busy || !state.selected; });
     byId("review-note").disabled = busy || !state.selected;
@@ -410,7 +410,7 @@
     byId("decision-reason").value = "";
     byId("clip-title").textContent = candidate.candidate_id;
     const folds = Object.entries(candidate.folds || {}).map(([key, value]) => `第${key}折=${({val: "验证", train: "训练", test: "测试"})[value] || value}`).join(" / ") || "未记录";
-    byId("clip-meta").textContent = `来源 ${candidate.source_id} · ${candidate.scope === "test" ? "测试集" : "开发集"} · ${candidate.source_type === "virtual" ? "虚拟来源" : "真实来源"} · 三折：${folds}`;
+    byId("clip-meta").textContent = candidate.scope === "virtual" ? `来源 ${candidate.source_id} · 独立虚拟补充测评集` : `来源 ${candidate.source_id} · ${candidate.scope === "test" ? "测试集" : "开发集"} · ${candidate.source_type === "virtual" ? "虚拟来源" : "真实来源"} · 三折：${folds}`;
     byId("clip-sha-value").textContent = candidate.clip_sha256 || "";
     renderTimeline(candidate);
     byId("view-source").disabled = !candidate.source_preview_available;
@@ -604,6 +604,12 @@
       }
     }));
     state.data = await request("/api/bootstrap");
+    if (state.data.domain === "virtual") {
+      const scope = byId("scope-filter");
+      scope.replaceChildren();
+      addOption(scope, "virtual", "独立虚拟补充测评集");
+      scope.value = "virtual";
+    }
     state.activeScope = byId("scope-filter").value;
     byId("attention-filter").disabled = !state.data.audit_current;
     byId("audit-info").textContent = state.data.audit_message || (state.data.audit_current ? "标签组合检查提示已载入；技术核验不替代人工审核。" : "标签组合检查尚未匹配当前清单；不能据此判断没有待复核问题。");

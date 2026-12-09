@@ -3229,3 +3229,14 @@ test("D7 batch filter option counts stay synchronized with batch summary after c
   assert.match(staleB3Option.textContent, /有效待审 0，DEC-007 排除 1/,
     `仅切换本地筛选（未保存）时不得用旧 bootstrap 覆盖 /api/batches 计数，实际为「${staleB3Option.textContent}」`);
 });
+
+test("virtual review opens its own candidates with no three-fold membership", async () => {
+  const item = candidate("veval_slip_unclamped_01", {
+    scope: "virtual", folds: {}, source_type: "virtual", source_id: "veval_slip",
+  });
+  const {elements} = await createHarness({candidates: [item], bootstrap: {domain: "virtual"}});
+  assert.deepEqual(visibleIds(elements), [item.candidate_id]);
+  assert.equal(elements.get("scope-filter").value, "virtual");
+  assert.equal(elements.get("fold-filter").disabled, true);
+  assert.match(elements.get("clip-meta").textContent, /独立虚拟补充测评集/);
+});

@@ -210,3 +210,32 @@ TP、FN、FP、TN 只由人工明确“是／否”和模型明确“是／否�
 工具不核实媒体字节、实际抽帧是否等于 input_id、人审内容、来源是否独立、训练暴露或模型权重是否真实对应 model_id。运行者需先确保这些身份指向可复查记录；合成通过不能证明真实数据、运行环境或模型效果。当前不评价时间标签，没有旧阈值、加权汇总、晋级和发布接入。
 
 **失效条件：**五类标签定义、输入证据复核规则、身份绑定方式或统计分母改变后，必须更新评分版本、此说明和对应行为测试，再用于新的评分批次。本次“多选叶项人工『无法判断』改为合法可比较类别”的口径变更已将 `VERSION` 升为 `five-label-score/2`；本次模式／位置删除“无”、组合冲突收窄及按断裂状态分层并新增 `layered`，已将 `VERSION` 升为 `five-label-score/3`；下一次同类改动同样须先升版本号再改文档。
+
+### 独立虚拟补充测评集
+
+在仓库根目录运行以下命令。输入包位于 `data/virtual/eval-virtual-v1/`，须通过虚拟交付包契约检查。每个源 ID 使用 `veval_` 前缀。实际冻结需要逐片确认完整视频，并独立审核抽出的八帧。
+
+```bash
+dataset=data/virtual/eval-virtual-v1
+python -m script.subvideo_generation.generate --mode event-anchor --videos-dir "$dataset/videos" --output-dir "$dataset/sub_video"
+python -m script.subvideo_review.server --project-root . --domain virtual serve
+python -m script.subvideo_review.server --project-root . --domain virtual export > "$dataset/subvideo-review/current.jsonl"
+python -m script.five_label_eval.frames --profile virtual-eval-v1 --out-dir "$dataset/eval_inputs" --output "$dataset/eval_inputs/records.jsonl"
+```
+
+在 `eval_inputs/input_reviews.jsonl` 中为每条候选登记一行，复制该条抽帧记录的 `candidate_id`、`manifest_sha256`、`clip_sha256`、`input_id`，填写 `review_status="confirmed"` 和嵌套的 `fields`。各标签项记录 `evidence` 与 `label`，证据不足填写 `insufficient` 和空值或“无法判断”。例如，审核者确认八帧足以判定未夹紧时，可填写 `"未夹紧":{"evidence":"sufficient","label":"是"}`。
+
+交付包根目录的 `eval_pairs.json` 接受配对数组。每一对指定目标字段，以及两侧的源 ID 和切片角色。冻结时按人工整片标签核对两侧取值，并把源和角色解析成切片 ID。例如：
+
+```json
+[{"pair_id":"slip-control","field":"异常情况.未夹紧","positive_source_id":"veval_slip","positive_role":"unclamped","negative_source_id":"veval_control","negative_role":"no_fracture"}]
+```
+
+```bash
+python -m script.five_label_eval.freeze_virtual_subset
+python -m script.five_label_eval.freeze_virtual_subset --verify
+subset_name=eval-virtual-v1
+python -m script.five_label_eval.manifest_convert --source-type virtual --input "$dataset/sub_video/manifest.json" --candidate-ids "data/eval-subsets/${subset_name}.json" --output "$dataset/eval_inputs/scoring.json"
+```
+
+评分使用导出的完整视频审核记录。实际输入评分在冻结虚拟视觉通道（图像或视频）下支持直接传入经冻结摘要核验的完整 `eval_inputs/input_reviews.jsonl`，或传入覆盖全部冻结候选的请求绑定审核；任一侧缺失预测（包括零预测批次，此时须通过 `--run-meta` 或同目录 `.meta.json` 提供经校验的运行通道元数据，无法确认通道则显式报错）仍保留在配对分母中并计为未答对（不可通过删去缺预测侧审核来缩小分母）。无图对照只计完整片段真值，不计实际输入分数。配对全对率以两侧均有可判定人工标签的配对为分母，两侧目标字段都答对才计入分子。超时或缺预测计为未答对。八帧证据不足的配对仅从实际输入分母中剔除。

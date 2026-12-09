@@ -914,6 +914,7 @@ def source_evidence_index(manifest_obj) -> dict:
         index[source["video_id"]] = {"source_video_id": source["video_id"], "found": True,
                                      "status": replay.get("status"), "mapping": replay.get("mapping"),
                                      "proof_type": replay.get("proof_type"),
+                                     "source_sha256": source.get("source_sha256"), "roi_sha256": source.get("roi_sha256"),
                                      "receipt_sha256": replay.get("receipt_sha256"),
                                      "l0_decoded": None, "l1_decoded": None}
     return index
@@ -931,8 +932,14 @@ def add_source_decoded_counts(evidence, profiles, source_ids=None) -> dict:
     for video_id, entry in evidence.items():
         if source_ids is not None and video_id not in source_ids:
             continue
-        entry["l0_decoded"] = decoded_frame_count(Path(profiles["source_videos"]) / f"{video_id}.mp4")
-        entry["l1_decoded"] = decoded_frame_count(Path(profiles["roi_videos"]) / f"{video_id}.mp4")
+        source = Path(profiles["source_videos"]) / f"{video_id}.mp4"
+        roi = Path(profiles["roi_videos"]) / f"{video_id}.mp4"
+        if entry.get("proof_type") == "identical_source_file":
+            if (source != roi or _sha256_file(source) != entry["source_sha256"]
+                    or not entry["source_sha256"] or entry["source_sha256"] != entry["roi_sha256"]):
+                raise InputError(f"{video_id}: identical L0/L1 media identity mismatch")
+        entry["l0_decoded"] = decoded_frame_count(source)
+        entry["l1_decoded"] = entry["l0_decoded"] if source == roi else decoded_frame_count(roi)
     return evidence
 
 
@@ -989,6 +996,13 @@ def main(argv=None) -> int:
         manifest_path = Path(args.manifest) if args.manifest else profiles["sub_video_manifest"]
         manifest_obj = decode_file((raw := manifest_path.read_bytes()).decode("utf-8"), str(manifest_path))
         by_id = _candidates(manifest_obj)
+        if (args.profile == "virtual-eval-v1" or manifest_obj.get("source_type") == "virtual"
+                or any(cid.startswith("veval_") for cid in by_id)):
+            if args.profile != "virtual-eval-v1":
+                raise InputError("virtual eval manifest requires --profile virtual-eval-v1")
+            paths.require_virtual_outputs(args.output, args.out_dir)
+            from .manifest_convert import source_type_rationale
+            source_type_rationale(manifest_obj, "virtual")
         exclusions = None if args.allow_excluded else load_dev_exclusions(args.exclusions)
         manifest_sha256 = hashlib.sha256(raw).hexdigest()
         selected = list(by_id)

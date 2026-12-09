@@ -86,9 +86,18 @@ def main(argv=None):
         exclusions = None if args.allow_excluded else load_dev_exclusions(args.exclusions)
         draft = build_draft(reviews, candidate_ids, args.manifest_version,
                             exclusions=exclusions, enforce_exclusions=not args.allow_excluded)
+        if any(s["candidate_id"].startswith("veval_") for s in draft["samples"]):
+            from .paths import require_virtual_outputs
+            require_virtual_outputs(args.output)
         selection.assert_samples_match_source_manifest(draft["samples"], context="build_manifest")
         if selection.subset_id is not None:
             draft["eval_subset_id"] = selection.subset_id
+            if selection.eval_pairs is not None:
+                from .exclusions import verify_frozen_subset_samples
+                frozen = verify_frozen_subset_samples(selection.subset_id, draft["samples"], context="build_manifest")
+                if frozen != selection:
+                    raise InputError("selection differs from canonical frozen virtual subset")
+                draft["eval_pairs"] = selection.eval_pairs
         draft["input_files"] = {
             "reviews": {"path": args.reviews, "sha256": hashlib.sha256(export_bytes).hexdigest()},
             "candidate_ids": {"path": args.candidate_ids, "sha256": hashlib.sha256(ids_bytes).hexdigest()},

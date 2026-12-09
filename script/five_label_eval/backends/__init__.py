@@ -43,6 +43,15 @@ def validate_modality_and_num_frames(modality: str, num_frames: int) -> tuple[st
     return modality, num_frames
 
 
+def channel_input_id(base_id: str, *, modality: str, num_frames: int, no_image: bool = False) -> str:
+    """Bind the frozen L3 frame identity to the model's actual input channel."""
+    if no_image:
+        return f"no_image:{base_id}"
+    if modality == INPUT_MODALITY_VIDEO:
+        return f"video:{num_frames}f:{base_id}"
+    return base_id
+
+
 def modality_for_no_image(no_image: bool) -> str:
     """Return canonical modality string for Run A (vision_text) vs Run B (text_only)."""
     return MODALITY_TEXT_ONLY if no_image else MODALITY_VISION_TEXT

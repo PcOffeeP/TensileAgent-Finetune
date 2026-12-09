@@ -23,6 +23,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EXCLUSIONS_PATH = REPO_ROOT / "data" / "splits" / "dev-exclusions.json"
 SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 
+VIRTUAL_SUBSET = "eval-virtual-v1"
+VIRTUAL_MANIFEST = f"data/virtual/{VIRTUAL_SUBSET}/sub_video/manifest.json"
+
 V1_REVIEWS_CUTOFF_CREATED_AT = "2026-11-25T08:46:05.068136+00:00"
 # Independent immutable v1 contract pins (shared across freeze/verify and all consuming CLIs).
 V1_PINNED_INPUTS = {
@@ -50,6 +53,13 @@ V1_PINNED_MEMBERS = {
 }
 
 
+def assert_training_ids_allowed(*identifiers):
+    """The independent virtual diagnostic namespace is permanently held out of SFT."""
+    for value in identifiers:
+        if isinstance(value, str) and value.startswith("veval_"):
+            raise InputError(f"virtual eval ID permanently forbidden in training: {value}")
+
+
 def candidate_ids_sha256(cids: list[str]) -> str:
     return hashlib.sha256(json.dumps(cids, separators=(",", ":")).encode("utf-8")).hexdigest()
 
@@ -63,6 +73,11 @@ class CandidateSelection:
     subset_id: str | None = None
     manifest_path: str | None = None
     source_type: str | None = None
+    eval_pairs: list | None = None
+    review_ids: dict | None = None
+    input_ids: dict | None = None
+    full_labels_sha256: dict | None = None
+    input_fields_sha256: dict | None = None
 
     def assert_manifest_sha256(self, actual_manifest_sha256: str, *, context: str = "selection") -> None:
         """Fail closed when a frozen eval subset is applied to a different manifest."""
@@ -395,6 +410,22 @@ def load_candidate_selection(path: Path | str) -> CandidateSelection:
         )
     if not ids or any(not isinstance(cid, str) or not cid.strip() for cid in ids):
         raise InputError(f"{target}: candidate IDs must be a nonempty array of strings")
+    if expected_manifest_sha256 is not None:
+        virtual_ids = [cid.startswith("veval_") for cid in ids]
+        if source_type == "virtual" or any(virtual_ids) or subset_id == VIRTUAL_SUBSET:
+            if (source_type != "virtual" or not all(virtual_ids) or subset_id != VIRTUAL_SUBSET
+                    or manifest_path != VIRTUAL_MANIFEST or len(ids) != len(set(ids))):
+                raise InputError("virtual frozen subset identity or membership mismatch")
+            for key in ("review_ids", "input_ids", "full_labels_sha256", "input_fields_sha256"):
+                values = obj.get(key)
+                if (not isinstance(values, dict) or set(values) != set(ids)
+                        or not all(isinstance(v, str) and v for v in values.values())):
+                    raise InputError(f"virtual frozen subset requires complete {key}")
+            from .score import validate_pairs
+            validate_pairs(obj.get("eval_pairs"), {cid: {"source_type": "virtual"} for cid in ids})
+            return CandidateSelection(ids, expected_manifest_sha256, subset_id, manifest_path, source_type,
+                                      obj["eval_pairs"], obj["review_ids"], obj["input_ids"],
+                                      obj["full_labels_sha256"], obj["input_fields_sha256"])
     if subset_id in V1_PINNED_MEMBERS:
         pin = V1_PINNED_MEMBERS[subset_id]
         if expected_manifest_sha256 != V1_PINNED_INPUTS["manifest_sha256"]:
@@ -422,13 +453,23 @@ def verify_frozen_subset_samples(
     samples: Iterable[dict[str, Any]],
     *,
     context: str = "selection",
-    repo_root: Path = REPO_ROOT,
-) -> None:
+    repo_root: Path | None = None,
+) -> CandidateSelection | None:
     """Single canonical validator for official frozen v1 subsets across build_manifest/infer/score.
 
     Checks exact pinned member set, source-manifest SHA-256, and per-sample
     ``manifest_sha256``, ``clip_sha256``, ``source_id``, and ``source_type``.
     """
+    repo_root = REPO_ROOT if repo_root is None else repo_root
+    if subset_id == VIRTUAL_SUBSET:
+        selection = load_candidate_selection(repo_root / "data/eval-subsets" / (VIRTUAL_SUBSET + ".json"))
+        samples = list(samples)
+        if selection.subset_id != VIRTUAL_SUBSET or sorted(row["candidate_id"] for row in samples) != sorted(selection.candidate_ids):
+            raise InputError(f"{context}: virtual frozen members differ")
+        selection.assert_samples_match_source_manifest(samples, context=context, repo_root=repo_root)
+        if any(row.get("review_id") != selection.review_ids[row["candidate_id"]] for row in samples):
+            raise InputError(f"{context}: virtual frozen review revisions differ")
+        return selection
     if subset_id not in V1_PINNED_MEMBERS:
         return
     sample_list = list(samples)
