@@ -6,7 +6,7 @@ Use the subvideo_generation.generate CLI with --videos-dir, --output-dir and
 """
 from __future__ import annotations
 
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left
 from collections import Counter
 import csv
 import hashlib
@@ -128,7 +128,7 @@ def plan_event_windows(media, row):
     if norm["state"] == "未断裂":
         window("unclamped" if unclamped else "no_fracture", 0, n, pts[n] / 2 - 2)
     elif norm["state"] == "发生断裂":
-        def anchor(frame_val, time_val, *, is_lower: bool):
+        def anchor(frame_val, time_val):
             if frame_val not in NON_NUMERIC:
                 parsed = _parse_strict_int_str(frame_val)
                 if parsed is None:
@@ -138,10 +138,8 @@ def plan_event_windows(media, row):
                 parsed = _parse_finite_float(time_val)
                 if parsed is None:
                     raise VirtualError("fracture needs finite time anchor")
-                if is_lower:
-                    idx = bisect_right(media["timestamps"], parsed + 1e-6) - 1
-                    return (idx, "range") if idx >= 0 else (None, None)
-                return bisect_left(pts, parsed - 1e-6), "range"
+                # docs/label.md §9: range times are source frame index divided by annotated fps.
+                return int(round(parsed * norm["fps"])), "range"
             if norm["point"] not in NON_NUMERIC:
                 parsed = _parse_finite_float(norm["point"])
                 if parsed is None:
@@ -149,8 +147,8 @@ def plan_event_windows(media, row):
                 return bisect_left(pts, parsed - 1e-6), "point"
             return None, None
 
-        lower, lower_source = anchor(norm["before"], norm["low"], is_lower=True)
-        upper, _ = anchor(norm["after"], norm["high"], is_lower=False)
+        lower, lower_source = anchor(norm["before"], norm["low"])
+        upper, _ = anchor(norm["after"], norm["high"])
         if lower is None or upper is None or not 0 <= lower <= upper < n:
             raise VirtualError("fracture needs bounded labels.csv event anchors")
         center = (pts[lower] + pts[upper]) / 2

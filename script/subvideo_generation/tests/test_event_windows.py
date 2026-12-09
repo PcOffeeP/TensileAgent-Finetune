@@ -48,3 +48,14 @@ def test_pre_window_omitted_when_before_falls_back_to_fracture_time_point():
     range_windows = plan_event_windows(media, range_row)
     assert [w["role"] for w in range_windows] == ["pre", "fracture", "post"]
     assert range_windows[0]["start_frame"] == 0 and range_windows[0]["end_frame"] == 30
+
+    # VFR / dropped-frame regression: annotated 10 fps with a dropped timestamp at 1.2s (frame 12 has PTS 1.3s).
+    # Lower range bound 1.2s (= 12 / 10 fps) must recover source frame 12 (PTS 1.3s), keeping fracture centered.
+    vfr_ts = [n / 10 for n in range(12)] + [(n + 1) / 10 for n in range(12, 120)]
+    vfr_media = dict(timestamps=vfr_ts, duration=12.1, total_frames=120, fps=10)
+    vfr_row = {"id": "veval_vfr_drop", "视频总帧数": "120", "视频帧率": "10", "断裂状态": "发生断裂",
+               "断裂帧_前": "无", "断裂帧_后": "13", "断裂时间点": "1.3",
+               "断裂时间范围_下界": "1.2", "断裂时间范围_上界": "无", "异常_未夹紧": "否"}
+    vfr_windows = plan_event_windows(vfr_media, vfr_row)
+    frac = next(w for w in vfr_windows if w["role"] == "fracture")
+    assert frac["start_frame"] < 12 < 13 < frac["end_frame"]
