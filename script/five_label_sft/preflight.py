@@ -29,6 +29,7 @@ from .constants import (
     QWEN3_VL_VIDEO_PROCESSOR_MAX_PIXELS,
     QWEN3_VL_VIDEO_PROCESSOR_MIN_PIXELS,
     REPO_ROOT,
+    SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL,
     SUPPORTED_MODALITIES,
     TARGET_JSON_TOKEN_BUDGET,
     VIDEO_WRAPPER_TOKENS_PER_PAIR,
@@ -339,8 +340,18 @@ def run_preflight_on_samples(
     )
     prompt_tokens = estimate_prompt_and_template_tokens(prompt_text)
 
-    results: list[SamplePreflightResult] = []
+    results: list[dict[str, Any]] = []
     for item in samples:
+        kind = item.get("sample_kind") if isinstance(item, dict) else None
+        if kind == SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL:
+            total = prompt_tokens + TARGET_JSON_TOKEN_BUDGET
+            results.append({
+                **item, "modality": modality, "num_frames": 0, "grid_thw": None, "resized_size": None,
+                "visual_pad_tokens": 0, "visual_wrapper_tokens": 0, "prompt_template_tokens": prompt_tokens,
+                "target_json_tokens": TARGET_JSON_TOKEN_BUDGET, "estimated_total_tokens": total,
+                "cutoff_len": eff_cutoff, "exceeds_cutoff": total > eff_cutoff,
+            })
+            continue
         if isinstance(item, SelectedTrainSample):
             cid, sid, w, h, tf = item.candidate_id, item.source_id, item.width, item.height, item.total_frames
         elif isinstance(item, dict):
@@ -368,20 +379,22 @@ def run_preflight_on_samples(
                 video_min_pixels=eff_vid_min,
                 max_safe_train_frame_pixels=eff_gpu_px,
                 prompt_template_tokens=prompt_tokens,
-            )
+            ).to_dict()
         )
+        if kind:
+            results[-1]["sample_kind"] = kind
 
-    exceeding = [r for r in results if r.exceeds_cutoff]
-    short_clips = [r for r in results if r.short_clip]
-    downscaled = [r for r in results if r.lf_downscale_triggered]
-    lf_resized = [r for r in results if r.lf_preprocess_resized]
-    vllm_mismatches = [r for r in results if r.vllm_grid_mismatch]
-    gpu_guard_exceeding = [r for r in results if r.exceeds_gpu_frame_pixel_guard]
+    exceeding = [r for r in results if r.get("exceeds_cutoff")]
+    short_clips = [r for r in results if r.get("short_clip")]
+    downscaled = [r for r in results if r.get("lf_downscale_triggered")]
+    lf_resized = [r for r in results if r.get("lf_preprocess_resized")]
+    vllm_mismatches = [r for r in results if r.get("vllm_grid_mismatch")]
+    gpu_guard_exceeding = [r for r in results if r.get("exceeds_gpu_frame_pixel_guard")]
 
-    vis_sorted = sorted(r.visual_pad_tokens for r in results)
-    tot_sorted = sorted(r.estimated_total_tokens for r in results)
-    tf_sorted = sorted(r.total_frames for r in results)
-    top_samples = sorted(results, key=lambda r: (r.estimated_total_tokens, r.width * r.height, r.candidate_id), reverse=True)[:10]
+    vis_sorted = sorted(r['visual_pad_tokens'] for r in results)
+    tot_sorted = sorted(r['estimated_total_tokens'] for r in results)
+    tf_sorted = sorted(r['total_frames'] for r in results)
+    top_samples = sorted(results, key=lambda r: (r['estimated_total_tokens'], r.get('raw_frame_pixels', 0), r['candidate_id']), reverse=True)[:10]
 
     report: dict[str, Any] = {
         "schema": PREFLIGHT_REPORT_SCHEMA,
@@ -399,11 +412,11 @@ def run_preflight_on_samples(
         "min_total_frames": tf_sorted[0] if tf_sorted else None,
         "max_total_frames": tf_sorted[-1] if tf_sorted else None,
         "short_clip_count": len(short_clips),
-        "short_clips": [r.to_dict() for r in short_clips],
+        "short_clips": short_clips,
         "exceeds_cutoff_count": len(exceeding),
-        "exceeding_samples": [r.to_dict() for r in exceeding],
+        "exceeding_samples": exceeding,
         "exceeds_gpu_frame_pixel_guard_count": len(gpu_guard_exceeding),
-        "gpu_frame_pixel_guard_samples": [r.to_dict() for r in gpu_guard_exceeding],
+        "gpu_frame_pixel_guard_samples": gpu_guard_exceeding,
         "lf_downscale_triggered_count": len(downscaled),
         "lf_preprocess_resized_count": len(lf_resized),
         "vllm_grid_mismatch_count": len(vllm_mismatches),
@@ -423,16 +436,16 @@ def run_preflight_on_samples(
             "mean": round(sum(tot_sorted) / len(tot_sorted), 2) if tot_sorted else 0.0,
             "max": tot_sorted[-1] if tot_sorted else 0,
         },
-        "top_samples_by_tokens": [r.to_dict() for r in top_samples],
-        "samples": [r.to_dict() for r in results],
+        "top_samples_by_tokens": top_samples,
+        "samples": results,
     }
 
     if fail_on_short_clip and short_clips:
-        preview = ", ".join(f"{r.candidate_id}(total_frames={r.total_frames}<{num_frames})" for r in short_clips[:10])
+        preview = ", ".join(f"{r['candidate_id']}(total_frames={r['total_frames']}<{num_frames})" for r in short_clips[:10])
         raise InputError(f"preflight failed: {len(short_clips)} short clip(s) below num_frames={num_frames}: [{preview}]")
     if fail_on_gpu_pixel_guard and gpu_guard_exceeding:
         preview = ", ".join(
-            f"{r.candidate_id}({r.lf_reg_width}x{r.lf_reg_height}={r.effective_frame_pixels}>{eff_gpu_px})"
+            f"{r['candidate_id']}({r['lf_reg_size'][0]}x{r['lf_reg_size'][1]}={r['effective_frame_pixels']}>{eff_gpu_px})"
             for r in gpu_guard_exceeding[:10]
         )
         raise InputError(
@@ -441,15 +454,15 @@ def run_preflight_on_samples(
         )
     if fail_on_exceed and exceeding:
         preview = ", ".join(
-            f"{r.candidate_id}({r.width}x{r.height}, est={r.estimated_total_tokens}>{eff_cutoff})"
+            f"{r['candidate_id']}({r['width']}x{r['height']}, est={r['estimated_total_tokens']}>{eff_cutoff})"
             for r in exceeding[:10]
         )
         raise InputError(f"preflight failed: {len(exceeding)} sample(s) exceed cutoff_len={eff_cutoff}: [{preview}]")
     if fail_on_lf_downscale and (lf_resized or vllm_mismatches):
         bad = vllm_mismatches if vllm_mismatches else lf_resized
         preview = ", ".join(
-            f"{r.candidate_id}(raw={r.width}x{r.height}->reg={r.lf_reg_width}x{r.lf_reg_height}, "
-            f"lf={list(r.grid_thw)} vs vllm={list(r.vllm_grid_thw)})"
+            f"{r['candidate_id']}(raw={r['width']}x{r['height']}->reg={r['lf_reg_size'][0]}x{r['lf_reg_size'][1]}, "
+            f"lf={list(r['grid_thw'])} vs vllm={list(r['vllm_grid_thw'])})"
             for r in bad[:10]
         )
         raise InputError(

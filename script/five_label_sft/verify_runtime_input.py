@@ -30,6 +30,9 @@ from script.five_label_eval.errors import InputError
 from script.five_label_eval.score import decode_file
 
 from .constants import (
+    SAMPLE_KIND_REAL,
+    SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL,
+    SUPPORTED_SAMPLE_KINDS,
     FRAME_LINEAGE_SCHEMA,
     QWEN3_VL_MERGE_SIZE,
     QWEN3_VL_PATCH_SIZE,
@@ -198,24 +201,9 @@ def _expected_pair_timestamps_from_lineage(sample_lineage: dict[str, Any]) -> li
     return [seen_pairs[idx] for idx in sorted(seen_pairs)]
 
 
-def verify_sample_runtime_outputs(
-    *,
-    sample_lineage: dict[str, Any],
-    preflight_entry: dict[str, Any],
-    modality: str,
-    cutoff_len: int,
-    actual_grid_thw: list[list[int]],
-    actual_input_ids_len: int,
-    actual_pad_token_count: int,
-    actual_timestamps: list[str],
-    l4_frames: list[np.ndarray],
-    patch_size: int = QWEN3_VL_PATCH_SIZE,
-) -> dict[str, Any]:
-    """Compare live LlamaFactory processor outputs against preflight geometry and ``frame_lineage.jsonl``."""
-    cid = validate_safe_path_component(sample_lineage.get("candidate_id"), "candidate_id")
-    sid = validate_safe_path_component(sample_lineage.get("source_id"), "source_id")
-    num_frames = int(sample_lineage["num_frames"])
-
+def _expected_visual_geometry(
+    preflight_entry: dict[str, Any], cid: str, modality: str, num_frames: int,
+) -> tuple[list[list[int]], list[int]]:
     raw_grid = preflight_entry.get("grid_thw")
     if not isinstance(raw_grid, list) or len(raw_grid) != 3 or not all(isinstance(x, int) and not isinstance(x, bool) for x in raw_grid):
         raise InputError(f"{cid}: preflight entry missing valid 3-element integer grid_thw: {raw_grid!r}")
@@ -240,7 +228,101 @@ def verify_sample_runtime_outputs(
         # Qwen2VLImageProcessorFast emits one [1, gh, gw] row per image frame.
         expected_grid_list = [[1, expected_single_grid[1], expected_single_grid[2]] for _ in range(num_frames)]
 
-    expected_pad_tokens = int(preflight_entry["visual_pad_tokens"])
+    return expected_grid_list, [expected_resized_h, expected_resized_w, 3]
+
+
+def _inspect_collated_text_batch(
+    batch: dict[str, Any],
+    *,
+    orig_len: int,
+    expected_supervised_count: int,
+    padding_side: str = "right",
+    ignore_index: int = -100,
+) -> dict[str, Any]:
+    """Verify training collator output on a pure-text batch (dummy image/pad positions masked out)."""
+    ids = _to_numpy_int64(batch["input_ids"]).reshape(-1)
+    attn = _to_numpy_int64(batch["attention_mask"]).reshape(-1)
+    labels = _to_numpy_int64(batch["labels"]).reshape(-1)
+    collated_len = int(ids.shape[0])
+    if attn.shape != ids.shape or labels.shape != ids.shape:
+        raise InputError(
+            f"collated text batch tensor shape mismatch: input_ids={ids.shape}, "
+            f"attention_mask={attn.shape}, labels={labels.shape}"
+        )
+    if padding_side == "left":
+        eff_slice = slice(max(0, collated_len - orig_len), collated_len)
+        dummy_slice = slice(0, max(0, collated_len - orig_len))
+    else:
+        eff_slice = slice(0, min(orig_len, collated_len))
+        dummy_slice = slice(min(orig_len, collated_len), collated_len)
+
+    eff_attn = attn[eff_slice]
+    dummy_attn = attn[dummy_slice]
+    dummy_labels = labels[dummy_slice]
+    effective_attn_all_one = bool(collated_len >= orig_len and eff_attn.shape[0] == orig_len and np.all(eff_attn == 1))
+    unmasked_dummy = int(np.sum(dummy_attn != 0))
+    unignored_dummy_labels = int(np.sum(dummy_labels != ignore_index))
+    active_tokens = int(np.sum(attn != 0))
+    supervised_tokens = int(np.sum(labels != ignore_index))
+    raw_img_grid = batch.get("image_grid_thw")
+    collated_img_grid = (
+        [[int(v) for v in row] for row in _to_numpy_int64(raw_img_grid).reshape(-1, 3).tolist()]
+        if raw_img_grid is not None
+        else []
+    )
+    fully_masked = (
+        collated_len >= orig_len
+        and effective_attn_all_one
+        and unmasked_dummy == 0
+        and unignored_dummy_labels == 0
+        and active_tokens == orig_len
+        and supervised_tokens == expected_supervised_count
+    )
+    return {
+        "effective_text_input_ids_len": int(orig_len),
+        "collated_input_ids_len": collated_len,
+        "dummy_or_pad_token_count": collated_len - int(orig_len),
+        "collated_active_token_count": active_tokens,
+        "effective_attn_all_one": effective_attn_all_one,
+        "unmasked_dummy_token_count": unmasked_dummy,
+        "unignored_dummy_label_count": unignored_dummy_labels,
+        "collated_supervised_token_count": supervised_tokens,
+        "expected_supervised_token_count": int(expected_supervised_count),
+        "collated_image_grid_thw": collated_img_grid,
+        "dummy_tokens_fully_masked": fully_masked,
+    }
+
+
+def verify_sample_runtime_outputs(
+    *,
+    sample_lineage: dict[str, Any],
+    preflight_entry: dict[str, Any],
+    modality: str,
+    cutoff_len: int,
+    actual_grid_thw: list[list[int]],
+    actual_input_ids_len: int,
+    actual_pad_token_count: int,
+    actual_timestamps: list[str],
+    l4_frames: list[np.ndarray],
+    patch_size: int = QWEN3_VL_PATCH_SIZE,
+    collated_text_batch: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compare live LlamaFactory processor outputs against preflight geometry and ``frame_lineage.jsonl``."""
+    cid = validate_safe_path_component(sample_lineage.get("candidate_id"), "candidate_id")
+    sid = validate_safe_path_component(sample_lineage.get("source_id"), "source_id")
+    num_frames = int(sample_lineage["num_frames"])
+
+    kind = sample_lineage.get("sample_kind", SAMPLE_KIND_REAL)
+    if kind not in SUPPORTED_SAMPLE_KINDS:
+        raise InputError(f"{cid}: unknown sample_kind {kind!r}")
+    text_only = kind == SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL
+    if text_only:
+        if num_frames != 0 or sample_lineage.get("frames") != []:
+            raise InputError(f"{cid}: no-image sample requires zero lineage frames")
+        expected_grid_list, expected_shape, expected_pad_tokens = [], None, 0
+    else:
+        expected_grid_list, expected_shape = _expected_visual_geometry(preflight_entry, cid, modality, num_frames)
+        expected_pad_tokens = int(preflight_entry["visual_pad_tokens"])
 
     errors: list[str] = []
     grid_match = actual_grid_thw == expected_grid_list
@@ -276,18 +358,55 @@ def verify_sample_runtime_outputs(
         errors.append(f"reconstructed L4 frame count {len(l4_frames)} != num_frames {num_frames}")
 
     l4_shapes = [list(f.shape) for f in l4_frames]
-    expected_shape = [expected_resized_h, expected_resized_w, 3]
     shape_match = all(s == expected_shape for s in l4_shapes)
     if not shape_match:
         errors.append(
             f"reconstructed L4 frame shape mismatch: expected {expected_shape} "
-            f"(grid*patch_size={expected_single_grid[1]*patch_size}x{expected_single_grid[2]*patch_size}), "
-            f"got {l4_shapes[:2]}"
+            f"(processor patch_size={patch_size}), got {l4_shapes[:2]}"
         )
+
+    if text_only:
+        if not isinstance(collated_text_batch, dict):
+            errors.append("no-image sample missing collated_text_batch verification from training collator")
+        else:
+            c_len = collated_text_batch.get("collated_input_ids_len")
+            if isinstance(c_len, bool) or not isinstance(c_len, int) or c_len < actual_input_ids_len:
+                errors.append(
+                    f"invalid collated_input_ids_len {c_len!r} < effective text len {actual_input_ids_len}"
+                )
+            elif c_len > cutoff_len:
+                within_cutoff = False
+                errors.append(f"collated text batch length {c_len} exceeds cutoff_len {cutoff_len}")
+            if collated_text_batch.get("unmasked_dummy_token_count") != 0:
+                errors.append(
+                    f"collated dummy/pad tokens leaked into attention_mask: "
+                    f"unmasked_dummy_token_count={collated_text_batch.get('unmasked_dummy_token_count')!r}"
+                )
+            if collated_text_batch.get("unignored_dummy_label_count") != 0:
+                errors.append(
+                    f"collated dummy/pad tokens leaked into loss labels: "
+                    f"unignored_dummy_label_count={collated_text_batch.get('unignored_dummy_label_count')!r}"
+                )
+            if collated_text_batch.get("collated_active_token_count") != actual_input_ids_len:
+                errors.append(
+                    f"collated active token count {collated_text_batch.get('collated_active_token_count')!r} "
+                    f"!= effective text len {actual_input_ids_len}"
+                )
+            if (
+                collated_text_batch.get("collated_supervised_token_count")
+                != collated_text_batch.get("expected_supervised_token_count")
+            ):
+                errors.append(
+                    f"collated supervised label count {collated_text_batch.get('collated_supervised_token_count')!r} "
+                    f"!= expected {collated_text_batch.get('expected_supervised_token_count')!r}"
+                )
+            if collated_text_batch.get("dummy_tokens_fully_masked") is not True:
+                errors.append("collated pure-text batch failed dummy_tokens_fully_masked check")
 
     return {
         "candidate_id": cid,
         "source_id": sid,
+        "sample_kind": kind,
         "sample_index": sample_lineage["sample_index"],
         "modality": modality,
         "num_frames": num_frames,
@@ -308,6 +427,7 @@ def verify_sample_runtime_outputs(
         "timestamps_match": timestamps_match,
         "l4_frame_count": len(l4_frames),
         "l4_frame_shape": l4_shapes[0] if l4_shapes else None,
+        **({"collated_text_batch": collated_text_batch} if collated_text_batch is not None else {}),
     }
 
 
@@ -321,7 +441,9 @@ def _build_llamafactory_cpu_runner(cfg: dict[str, Any], *, modality: str) -> Cal
     """Build a pure-CPU LlamaFactory + Qwen3-VL processor runner (lazy imports for Mac offline tests)."""
     os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
+    from llamafactory.data.collator import SFTDataCollatorWith4DAttentionMask
     from llamafactory.data.template import get_template_and_fix_tokenizer
+    from llamafactory.extras.constants import IGNORE_INDEX
     from llamafactory.hparams import DataArguments
     from transformers import AutoProcessor
 
@@ -345,6 +467,14 @@ def _build_llamafactory_cpu_runner(cfg: dict[str, Any], *, modality: str) -> Cal
     )
     template = get_template_and_fix_tokenizer(tokenizer, data_args)
     plugin = template.mm_plugin
+    text_collator = SFTDataCollatorWith4DAttentionMask(
+        template=template,
+        model=None,
+        processor=processor,
+        tokenizer=tokenizer,
+        pad_to_multiple_of=8,
+        label_pad_token_id=IGNORE_INDEX,
+    )
 
     vis_proc = processor.image_processor if modality == "images" else processor.video_processor
     patch_size = int(getattr(vis_proc, "patch_size", QWEN3_VL_PATCH_SIZE))
@@ -366,23 +496,52 @@ def _build_llamafactory_cpu_runner(cfg: dict[str, Any], *, modality: str) -> Cal
         videos = list(dataset_row.get("videos") or [])
 
         processed_messages = plugin.process_messages(raw_messages, images, videos, [], processor)
-        mm_inputs = plugin._get_mm_inputs(images, videos, [], processor)
         encoded_pairs = template.encode_multiturn(tokenizer, processed_messages, None, None)
         if not encoded_pairs:
             raise InputError("template.encode_multiturn returned empty encoded_pairs")
         untruncated_ids: list[int] = []
+        untruncated_labels: list[int] = []
         source_ids_all: list[int] = []
         for src_ids, tgt_ids in encoded_pairs:
             source_ids_all.extend(src_ids)
             untruncated_ids.extend(src_ids)
             untruncated_ids.extend(tgt_ids)
+            untruncated_labels.extend([IGNORE_INDEX] * len(src_ids))
+            untruncated_labels.extend(tgt_ids)
         if getattr(template, "efficient_eos", False):
-            untruncated_ids.append(int(tokenizer.eos_token_id))
+            eos_id = int(tokenizer.eos_token_id)
+            untruncated_ids.append(eos_id)
+            untruncated_labels.append(eos_id)
 
         pad_count = sum(1 for tok in untruncated_ids if tok == pad_token_id)
         decoded_source = tokenizer.decode(source_ids_all, skip_special_tokens=False)
         timestamps = extract_decoded_video_timestamps(decoded_source)
 
+        result = dict(actual_input_ids_len=len(untruncated_ids), actual_pad_token_count=pad_count,
+                      actual_timestamps=timestamps, patch_size=patch_size)
+        if not images and not videos:
+            collated = text_collator(
+                [
+                    {
+                        "input_ids": list(untruncated_ids),
+                        "attention_mask": [1] * len(untruncated_ids),
+                        "labels": list(untruncated_labels),
+                        "images": [],
+                        "videos": [],
+                        "audios": [],
+                    }
+                ]
+            )
+            collated_info = _inspect_collated_text_batch(
+                collated,
+                orig_len=len(untruncated_ids),
+                expected_supervised_count=sum(1 for tok in untruncated_labels if tok != IGNORE_INDEX),
+                padding_side=getattr(tokenizer, "padding_side", "right"),
+                ignore_index=IGNORE_INDEX,
+            )
+            return dict(**result, actual_grid_thw=[], l4_frames=[], collated_text_batch=collated_info)
+
+        mm_inputs = plugin._get_mm_inputs(images, videos, [], processor)
         if modality == "video":
             grid = _to_numpy_int64(mm_inputs["video_grid_thw"])
             pv = mm_inputs["pixel_values_videos"]
@@ -402,11 +561,8 @@ def _build_llamafactory_cpu_runner(cfg: dict[str, Any], *, modality: str) -> Cal
         )
         return {
             "actual_grid_thw": [[int(v) for v in row] for row in grid.reshape(-1, 3).tolist()],
-            "actual_input_ids_len": len(untruncated_ids),
-            "actual_pad_token_count": pad_count,
-            "actual_timestamps": timestamps,
+            **result,
             "l4_frames": l4_frames,
-            "patch_size": patch_size,
         }
 
     return _run_one
@@ -568,7 +724,7 @@ def run_runtime_verification(
     for lineage_row, _ in selected_pairs:
         cid_safe = validate_safe_path_component(lineage_row.get("candidate_id"), "candidate_id")
         validate_safe_path_component(lineage_row.get("source_id"), "source_id")
-        for idx in range(num_frames):
+        for idx in range(lineage_row["num_frames"]):
             planned_outputs.append(l4_root / cid_safe / f"frame_{idx:02d}.png")
 
     all_input_paths: list[Path | str | None] = [
@@ -620,10 +776,12 @@ def run_runtime_verification(
             actual_timestamps=list(live["actual_timestamps"]),
             l4_frames=l4_frames,
             patch_size=int(live.get("patch_size", QWEN3_VL_PATCH_SIZE)),
+            collated_text_batch=live.get("collated_text_batch"),
         )
 
         dumped_files: list[dict[str, Any]] = []
-        for idx, frame_rgb in enumerate(l4_frames):
+        frames_to_dump = [] if ver["sample_kind"] == SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL else l4_frames
+        for idx, frame_rgb in enumerate(frames_to_dump):
             out_png = l4_root / cid / f"frame_{idx:02d}.png"
             png_bytes = _encode_png_bytes(frame_rgb)
             safe_write_bytes(out_png, png_bytes, overwrite=overwrite, label="l4_reconstructed_png")

@@ -74,7 +74,11 @@
   --fail-on-lf-downscale
 ```
 
+Fold 0 v2 可在导出命令末尾追加 `--no-image-refusal-count 40 --visual-refusal-count 24`。前者生成纯文本样本，11 项均答“无法判断”。后者生成六类异常画面，覆盖三个宽度区间，仅“异常情况.视频异常”答“是”。两项数量默认均为 0。`--refusal-seed` 默认 42，用于复现合成帧。同一份 ShareGPT 数据依次收录真实样本、视觉拒答和纯文本拒答。各类数量见 `build_summary.json`。
+
 ### 4.3 生成 LlamaFactory QLoRA YAML 与配套 vLLM 评测命令（仅生成配置，不启动训练）
+
+`<video>` 全分辨率 vLLM 评测应省略 `--max-pixels`。vLLM 0.35.0 将 `videos_kwargs.max_pixels` 解释为所有视频帧的像素总预算，传入单帧上限会触发额外缩放。
 
 ```bash
 .venv/bin/python -m script.five_label_sft.render_config \

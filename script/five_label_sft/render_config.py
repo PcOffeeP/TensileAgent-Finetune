@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 import math
@@ -15,7 +16,7 @@ from typing import Any, Callable
 import yaml
 
 from script.five_label_eval.errors import InputError
-from script.five_label_eval.score import decode_file
+from script.five_label_eval.score import decode_file, extract
 
 from .constants import (
     ADAPTER_PROVENANCE_SCHEMA,
@@ -28,6 +29,10 @@ from .constants import (
     ENV_SFT_LLAMAFACTORY_CLI,
     FRAME_LINEAGE_SCHEMA,
     PURE_SYSTEM_PATH,
+    SAMPLE_KIND_REAL,
+    SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL,
+    SAMPLE_KIND_SYNTHETIC_VISUAL_REFUSAL,
+    SUPPORTED_SAMPLE_KINDS,
     SUPPORTED_FOLDS,
     SUPPORTED_MODALITIES,
     SUPPORTED_NUM_FRAMES,
@@ -49,6 +54,7 @@ from .data_guards import (
     validate_fold,
     validate_safe_output_path,
 )
+from .refusal_samples import VISUAL_REFUSAL_ARCHETYPES
 
 ADAPTER_PROVENANCE_FILENAME = "sft_adapter_provenance.json"
 
@@ -99,57 +105,33 @@ def _assert_clean_train_output_dir(output_dir: Path | str) -> None:
 
 
 def _verify_referenced_frame_pngs(
-    dataset_path: Path,
-    summary: dict[str, Any],
-    *,
-    modality: str,
-) -> tuple[int, list[dict[str, Any]]]:
-    """Re-verify every L3 PNG path referenced in the dataset JSON against ``verified_frame_sha256s``."""
-    raw_map = summary.get("verified_frame_sha256s")
-    if not isinstance(raw_map, dict) or not raw_map:
-        raise InputError(
-            "build_summary.json missing non-empty verified_frame_sha256s; re-export with build_dataset.py"
-        )
-    rows = decode_file(dataset_path.read_text(encoding="utf-8"), str(dataset_path))
-    if not isinstance(rows, list) or not rows:
-        raise InputError(f"{dataset_path}: expected non-empty ShareGPT dataset list")
-
-    seen_paths: set[str] = set()
-    for idx, row in enumerate(rows):
-        if not isinstance(row, dict):
-            raise InputError(f"{dataset_path}[{idx}]: expected object")
-        if modality == "images":
-            frame_list = row.get("images")
-        else:
-            videos = row.get("videos")
-            frame_list = videos[0] if isinstance(videos, list) and len(videos) == 1 else None
-        if not isinstance(frame_list, list) or not frame_list:
-            raise InputError(f"{dataset_path}[{idx}]: missing media frame path list")
-        for fpath_str in frame_list:
-            if not isinstance(fpath_str, str) or not fpath_str.strip():
-                raise InputError(f"{dataset_path}[{idx}]: invalid frame path {fpath_str!r}")
-            expected_sha = raw_map.get(fpath_str)
-            if not isinstance(expected_sha, str) or len(expected_sha) != 64:
-                raise InputError(
-                    f"{dataset_path}[{idx}]: frame path absent from build_summary verified_frame_sha256s: {fpath_str!r}"
-                )
-            if fpath_str in seen_paths:
-                continue
-            seen_paths.add(fpath_str)
-            fp = Path(fpath_str)
-            if not fp.is_absolute():
-                raise InputError(f"{dataset_path}[{idx}]: formal training frame path must be absolute: {fpath_str!r}")
-            if fp.is_symlink() or not fp.is_file():
-                raise InputError(f"verified training frame missing or symlink on disk: {fp}")
-            raw_bytes = fp.read_bytes()
-            if not raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
-                raise InputError(f"verified training frame is not a valid PNG: {fp}")
-            actual_sha = sha256_file(fp)
-            if actual_sha != expected_sha:
-                raise InputError(
-                    f"training frame PNG sha256 mismatch for {fp}: expected {expected_sha}, got {actual_sha}"
-                )
-    return len(seen_paths), rows
+    frame_list: list[str], raw_map: dict[str, str], seen_paths: set[str], cid: str,
+) -> None:
+    """Verify each referenced PNG once, even when training records reuse frames."""
+    for fpath_str in frame_list:
+        if not isinstance(fpath_str, str) or not fpath_str.strip():
+            raise InputError(f"{cid}: invalid frame path {fpath_str!r}")
+        expected_sha = raw_map.get(fpath_str)
+        if not isinstance(expected_sha, str) or len(expected_sha) != 64:
+            raise InputError(
+                f"{cid}: frame path absent from build_summary verified_frame_sha256s: {fpath_str!r}"
+            )
+        if fpath_str in seen_paths:
+            continue
+        seen_paths.add(fpath_str)
+        fp = Path(fpath_str)
+        if not fp.is_absolute():
+            raise InputError(f"{cid}: formal training frame path must be absolute: {fpath_str!r}")
+        if fp.resolve() != fp or not fp.is_file():
+            raise InputError(f"verified training frame missing or symlink on disk: {fp}")
+        raw_bytes = fp.read_bytes()
+        if not raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise InputError(f"verified training frame is not a valid PNG: {fp}")
+        actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+        if actual_sha != expected_sha:
+            raise InputError(
+                f"training frame PNG sha256 mismatch for {fp}: expected {expected_sha}, got {actual_sha}"
+            )
 
 
 def _verify_frame_lineage_jsonl(
@@ -170,7 +152,12 @@ def _verify_frame_lineage_jsonl(
     if not isinstance(expected_cids, list) or len(expected_cids) != len(raw_lines):
         raise InputError(f"{lineage_path}: build_summary exported_candidate_ids count mismatch")
     manifest_sha = (summary.get("inputs") or {}).get("manifest_sha256")
-    verified_shas = summary.get("verified_frame_sha256s") or {}
+    verified_shas = summary.get("verified_frame_sha256s")
+    if not isinstance(verified_shas, dict) or not verified_shas:
+        raise InputError("build_summary.json missing non-empty verified_frame_sha256s")
+    seen_paths: set[str] = set()
+    kinds: Counter[str] = Counter()
+    archetypes: Counter[str] = Counter()
     expected_fps = summary.get("video_fps")
 
     for idx, (line, drow, expected_cid) in enumerate(zip(raw_lines, dataset_rows, expected_cids)):
@@ -184,10 +171,16 @@ def _verify_frame_lineage_jsonl(
             raise InputError(f"{lineage_path}:{idx + 1}: sample_index {lrow.get('sample_index')!r} != {idx}")
         if lrow.get("candidate_id") != expected_cid:
             raise InputError(f"{lineage_path}:{idx + 1}: candidate_id {lrow.get('candidate_id')!r} != {expected_cid!r}")
-        if lrow.get("modality") != modality or lrow.get("num_frames") != num_frames:
+        kind = lrow.get("sample_kind", SAMPLE_KIND_REAL)
+        if kind not in SUPPORTED_SAMPLE_KINDS:
+            raise InputError(f"{expected_cid}: unknown sample_kind {kind!r}")
+        kinds[kind] += 1
+        text_only = kind == SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL
+        expected_k = 0 if text_only else num_frames
+        if lrow.get("modality") != modality or type(lrow.get("num_frames")) is not int or lrow["num_frames"] != expected_k:
             raise InputError(
                 f"{lineage_path}:{idx + 1}: modality/num_frames mismatch "
-                f"({lrow.get('modality')!r}/{lrow.get('num_frames')!r} vs {modality!r}/{num_frames!r})"
+                f"({lrow.get('modality')!r}/{lrow.get('num_frames')!r} vs {modality!r}/{expected_k!r})"
             )
         if manifest_sha and lrow.get("manifest_sha256") != manifest_sha:
             raise InputError(f"{lineage_path}:{idx + 1}: manifest_sha256 mismatch")
@@ -196,7 +189,57 @@ def _verify_frame_lineage_jsonl(
                 f"{lineage_path}:{idx + 1}: video_fps {lrow.get('video_fps')!r} != build_summary {expected_fps!r}"
             )
 
-        expected_frames = drow["images"] if modality == "images" else drow["videos"][0]
+        if not isinstance(drow, dict):
+            raise InputError(f"{expected_cid}: expected ShareGPT record")
+        media = drow.get("images" if modality == "images" else "videos")
+        if kind != SAMPLE_KIND_REAL:
+            messages = drow.get("messages")
+            if (not isinstance(messages, list) or len(messages) != 2 or any(
+                not isinstance(m, dict) or not isinstance(m.get("content"), str) or m.get("role") != role
+                for m, role in zip(messages, ("user", "assistant"))
+            )):
+                raise InputError(f"{expected_cid}: invalid refusal messages")
+            target = extract(messages[1]["content"])
+            if not target["strict_format_valid"] or target["issues"] or target["conflicts"]:
+                raise InputError(f"{expected_cid}: invalid refusal target")
+            for field, cell in target["fields"].items():
+                expected = "是" if not text_only and field == "异常情况.视频异常" else "无法判断"
+                if cell["value"] != expected:
+                    raise InputError(f"{expected_cid}: refusal target mismatch for {field}")
+        if text_only:
+            if media != [] or drow.get("videos" if modality == "images" else "images"):
+                raise InputError(f"{expected_cid}: no-image sample requires empty media")
+            if any(tag in messages[0]["content"] for tag in ("<video>", "<image>")):
+                raise InputError(f"{expected_cid}: no-image prompt contains media placeholder")
+            if lrow.get("frames") != []:
+                raise InputError(f"{expected_cid}: no-image lineage requires empty frames")
+            continue
+        vis_messages = drow.get("messages")
+        if (
+            not isinstance(vis_messages, list)
+            or len(vis_messages) < 2
+            or not isinstance(vis_messages[0], dict)
+            or not isinstance(vis_messages[0].get("content"), str)
+        ):
+            raise InputError(f"{expected_cid}: invalid visual ShareGPT messages")
+        user_content = vis_messages[0]["content"]
+        if modality == "video":
+            if user_content.count("<video>") != 1 or user_content.count("<image>") != 0:
+                raise InputError(f"{expected_cid}: video prompt media placeholder mismatch")
+        else:
+            if user_content.count("<image>") != num_frames or user_content.count("<video>") != 0:
+                raise InputError(f"{expected_cid}: images prompt media placeholder mismatch")
+        if kind == SAMPLE_KIND_SYNTHETIC_VISUAL_REFUSAL:
+            archetype = lrow.get("archetype")
+            if archetype not in VISUAL_REFUSAL_ARCHETYPES:
+                raise InputError(f"{expected_cid}: invalid visual refusal archetype")
+            archetypes[archetype] += 1
+        expected_frames = media
+        if modality == "video":
+            expected_frames = media[0] if isinstance(media, list) and len(media) == 1 else None
+        if not isinstance(expected_frames, list) or len(expected_frames) != num_frames:
+            raise InputError(f"{expected_cid}: expected {num_frames} media frames")
+        _verify_referenced_frame_pngs(expected_frames, verified_shas, seen_paths, expected_cid)
         lframes = lrow.get("frames")
         if not isinstance(lframes, list) or len(lframes) != num_frames:
             raise InputError(f"{lineage_path}:{idx + 1}: expected {num_frames} frames, got {type(lframes).__name__}")
@@ -214,7 +257,21 @@ def _verify_frame_lineage_jsonl(
                 raise InputError(
                     f"{lineage_path}:{idx + 1}: frames[{order}].png_sha256 mismatch against verified_frame_sha256s"
                 )
-    return len(raw_lines)
+    visual, text = kinds[SAMPLE_KIND_SYNTHETIC_VISUAL_REFUSAL], kinds[SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL]
+    if visual or text or "synthetic_samples" in summary:
+        composition = summary.get("synthetic_samples")
+        counts = dict(visual_refusal_count=visual, no_image_refusal_count=text,
+                      total_synthetic_count=visual + text, total_dataset_rows=len(raw_lines))
+        if not isinstance(composition, dict) or any(
+            type(composition.get(key)) is not int or composition[key] != count for key, count in counts.items()
+        ):
+            raise InputError("build_summary synthetic_samples counts mismatch against lineage")
+        if (composition.get("archetype_counts") != dict(archetypes)
+                or any(type(n) is not int for n in composition["archetype_counts"].values())
+                or composition.get("visual_refusal_video_anomaly") != "是"
+                or type(composition.get("refusal_seed")) is not int):
+            raise InputError("invalid build_summary synthetic_samples metadata")
+    return len(seen_paths)
 
 
 def verify_dataset_bundle(
@@ -375,8 +432,10 @@ def verify_dataset_bundle(
             f"cutoff_len ({cutoff_len}) is smaller than dataset max estimated tokens ({est['max']})"
         )
 
-    verified_frame_count, dataset_rows = _verify_referenced_frame_pngs(dataset_path, summary, modality=modality)
-    _verify_frame_lineage_jsonl(
+    dataset_rows = decode_file(dataset_path.read_text(encoding="utf-8"), str(dataset_path))
+    if not isinstance(dataset_rows, list) or not dataset_rows:
+        raise InputError(f"{dataset_path}: expected non-empty ShareGPT dataset list")
+    verified_frame_count = _verify_frame_lineage_jsonl(
         lineage_path,
         dataset_rows,
         summary,
@@ -394,6 +453,7 @@ def verify_dataset_bundle(
         "preflight_report_sha256": actual_preflight_sha,
         "frame_lineage_sha256": actual_lineage_sha,
         "verified_frame_count": verified_frame_count,
+        **({"synthetic_samples": summary["synthetic_samples"]} if "synthetic_samples" in summary else {}),
         "exported_candidate_count": isolation.get("exported_candidate_count"),
         "exported_source_count": isolation.get("exported_source_count"),
     }
@@ -543,6 +603,7 @@ def _seal_adapter_provenance_after_verified_run(
         "dataset_dir": live_bundle["resolved_dataset_dir"],
         "dataset_sha256": live_bundle["dataset_sha256"],
         "frame_lineage_sha256": live_bundle["frame_lineage_sha256"],
+        **({"synthetic_samples": live_bundle["synthetic_samples"]} if "synthetic_samples" in live_bundle else {}),
         "yaml_path": str(yaml_path),
         "yaml_sha256": yaml_sha,
         "commands_json_path": str(cmd_path),
