@@ -6,7 +6,7 @@ Use the subvideo_generation.generate CLI with --videos-dir, --output-dir and
 """
 from __future__ import annotations
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import Counter
 import csv
 import hashlib
@@ -29,6 +29,7 @@ from script.subvideo_generation.pilot import pilot as base
 
 SCHEMA = "tensile-virtual-sub-video/1"
 INPUT_MODE = "videos_dir"
+EVENT_POLICY_VERSION = 2
 ROLE = "window"
 WINDOW_SECONDS = 20
 STEP_SECONDS = 15
@@ -127,7 +128,7 @@ def plan_event_windows(media, row):
     if norm["state"] == "未断裂":
         window("unclamped" if unclamped else "no_fracture", 0, n, pts[n] / 2 - 2)
     elif norm["state"] == "发生断裂":
-        def anchor(frame_val, time_val):
+        def anchor(frame_val, time_val, *, is_lower: bool):
             if frame_val not in NON_NUMERIC:
                 parsed = _parse_strict_int_str(frame_val)
                 if parsed is None:
@@ -137,6 +138,9 @@ def plan_event_windows(media, row):
                 parsed = _parse_finite_float(time_val)
                 if parsed is None:
                     raise VirtualError("fracture needs finite time anchor")
+                if is_lower:
+                    idx = bisect_right(media["timestamps"], parsed + 1e-6) - 1
+                    return (idx, "range") if idx >= 0 else (None, None)
                 return bisect_left(pts, parsed - 1e-6), "range"
             if norm["point"] not in NON_NUMERIC:
                 parsed = _parse_finite_float(norm["point"])
@@ -145,15 +149,13 @@ def plan_event_windows(media, row):
                 return bisect_left(pts, parsed - 1e-6), "point"
             return None, None
 
-        lower, lower_source = anchor(norm["before"], norm["low"])
-        upper, _ = anchor(norm["after"], norm["high"])
+        lower, lower_source = anchor(norm["before"], norm["low"], is_lower=True)
+        upper, _ = anchor(norm["after"], norm["high"], is_lower=False)
         if lower is None or upper is None or not 0 <= lower <= upper < n:
             raise VirtualError("fracture needs bounded labels.csv event anchors")
         center = (pts[lower] + pts[upper]) / 2
-        if lower_source == "frame":
+        if lower_source in ("frame", "range"):
             window("pre", 0, lower + 1, pts[lower] - 4)
-        elif lower_source == "range" and lower > 0:
-            window("pre", 0, lower, pts[lower] - 4)
         fraction = .35 + .30 * int(hashlib.sha256(row["id"].encode()).hexdigest()[:8], 16) / 0xffffffff
         bounds = window("fracture", 0, n, center - 4 * fraction)
         if not bounds or not bounds[0] < lower <= upper < bounds[1] - 1:
@@ -493,7 +495,7 @@ def run(project_root, videos_dir, output_dir, *, plan_only: bool = False, resume
                 raise VirtualError("event-anchor package bytes changed")
         identity = _identity(hashes)
         if rows:
-            identity["inputs"].update(mode="event-anchor", event_policy_version=1, dataset_manifest_sha256=dataset_sha)
+            identity["inputs"].update(mode="event-anchor", event_policy_version=EVENT_POLICY_VERSION, dataset_manifest_sha256=dataset_sha)
         if nonempty:
             if not resume:
                 raise VirtualError("nonempty output exists; choose an empty directory or explicit --resume")

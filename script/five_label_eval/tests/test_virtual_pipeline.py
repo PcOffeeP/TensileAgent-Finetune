@@ -76,6 +76,15 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
     assert any(c["status"] == "cropped" for c in break_entries)
     assert any(c["status"] != "cropped" for c in break_entries)
 
+    # An older event_policy_version checkpoint (e.g. v1) must be refused on --resume so stale window bounds are never reused.
+    stale_manifest = json.loads((batch / "manifest.json").read_bytes())
+    stale_manifest["identity"]["inputs"]["event_policy_version"] = 1
+    saved_mid = (batch / "manifest.json").read_bytes()
+    dump(batch / "manifest.json", stale_manifest)
+    with pytest.raises(virtual.VirtualError, match="input identity differs"):
+        virtual.run(tmp_path, ds / "videos", batch, mode="event-anchor", resume=True)
+    (batch / "manifest.json").write_bytes(saved_mid)
+
     obj = virtual.run(tmp_path, ds / "videos", batch, mode="event-anchor", resume=True)
     assert obj["complete"], obj["sources"]
     assert {c["role"] for c in obj["candidates"]} == {"pre", "fracture", "post", "no_fracture", "unclamped"}

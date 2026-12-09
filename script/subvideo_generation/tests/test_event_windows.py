@@ -42,8 +42,9 @@ def test_pre_window_omitted_when_before_falls_back_to_fracture_time_point():
     windows = plan_event_windows(media, row)
     assert [w["role"] for w in windows] == ["fracture", "post"]
 
-    # When an explicit time lower bound is provided, pre stays strictly before that boundary.
-    range_row = {**row, "断裂时间范围_下界": "3.5", "断裂时间范围_上界": "4.0"}
+    # When an explicit intact lower time bound is provided (last confirmed intact frame per docs/label.md),
+    # pre includes frames at or before 断裂时间范围_下界 and excludes frames after it (e.g. 2.9s -> [0, 30) = 3.0s).
+    range_row = {**row, "断裂帧_后": "无", "断裂时间点": "无", "断裂时间范围_下界": "2.9", "断裂时间范围_上界": "3.5"}
     range_windows = plan_event_windows(media, range_row)
     assert [w["role"] for w in range_windows] == ["pre", "fracture", "post"]
-    assert range_windows[0]["end_frame"] <= 35
+    assert range_windows[0]["start_frame"] == 0 and range_windows[0]["end_frame"] == 30
