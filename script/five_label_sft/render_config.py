@@ -214,6 +214,21 @@ def _verify_frame_lineage_jsonl(
             if lrow.get("frames") != []:
                 raise InputError(f"{expected_cid}: no-image lineage requires empty frames")
             continue
+        vis_messages = drow.get("messages")
+        if (
+            not isinstance(vis_messages, list)
+            or len(vis_messages) < 2
+            or not isinstance(vis_messages[0], dict)
+            or not isinstance(vis_messages[0].get("content"), str)
+        ):
+            raise InputError(f"{expected_cid}: invalid visual ShareGPT messages")
+        user_content = vis_messages[0]["content"]
+        if modality == "video":
+            if user_content.count("<video>") != 1 or user_content.count("<image>") != 0:
+                raise InputError(f"{expected_cid}: video prompt media placeholder mismatch")
+        else:
+            if user_content.count("<image>") != num_frames or user_content.count("<video>") != 0:
+                raise InputError(f"{expected_cid}: images prompt media placeholder mismatch")
         if kind == SAMPLE_KIND_SYNTHETIC_VISUAL_REFUSAL:
             archetype = lrow.get("archetype")
             if archetype not in VISUAL_REFUSAL_ARCHETYPES:
