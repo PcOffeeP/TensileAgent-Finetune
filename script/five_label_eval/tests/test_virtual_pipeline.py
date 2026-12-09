@@ -344,8 +344,11 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
                        "--input-reviews", str(empty_audit_file),
                        "--output", str(rejected_empty_audit)]) == 2
     assert not rejected_empty_audit.exists()
+    # Zero predictions + valid visual run_meta + explicit empty --input-reviews must specifically hit the empty-audit guard.
+    with pytest.raises(score.InputError, match="empty input_reviews"):
+        score.score_with_meta(manifest, reviews, [], [], run_meta=visual_meta)
     assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
-                       "--predictions", str(empty_preds_path),
+                       "--predictions", str(inputs / "real_infer_zero_0.jsonl"),
                        "--input-reviews", str(empty_audit_file),
                        "--output", str(rejected_empty_audit)]) == 2
     assert not rejected_empty_audit.exists()

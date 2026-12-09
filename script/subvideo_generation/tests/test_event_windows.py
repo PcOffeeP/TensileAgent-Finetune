@@ -30,3 +30,20 @@ def test_event_windows_share_whitespace_normalization_with_dataset_check():
     fracture_row = {"id": "veval_break", "视频总帧数": " 120 ", "视频帧率": " 10 ", "断裂状态": " 发生断裂 ",
                     "断裂帧_前": " 59 ", "断裂帧_后": " 60 ", "断裂时间点": " 6 ", "异常_未夹紧": " 否 "}
     assert [w["role"] for w in plan_event_windows(media, fracture_row)] == ["pre", "fracture", "post"]
+
+
+def test_pre_window_omitted_when_before_falls_back_to_fracture_time_point():
+    media = dict(timestamps=[n / 10 for n in range(120)], duration=12, total_frames=120, fps=10)
+    # 断裂时间点 is defined from the after-frame (35): without 断裂帧_前 or 断裂时间范围_下界,
+    # pre must be omitted so fractured frame 35 is never included in an intact control window.
+    row = {"id": "veval_point_fallback", "视频总帧数": "120", "视频帧率": "10", "断裂状态": "发生断裂",
+           "断裂帧_前": "无", "断裂帧_后": "35", "断裂时间点": "3.5",
+           "断裂时间范围_下界": "无", "断裂时间范围_上界": "无", "异常_未夹紧": "否"}
+    windows = plan_event_windows(media, row)
+    assert [w["role"] for w in windows] == ["fracture", "post"]
+
+    # When an explicit time lower bound is provided, pre stays strictly before that boundary.
+    range_row = {**row, "断裂时间范围_下界": "3.5", "断裂时间范围_上界": "4.0"}
+    range_windows = plan_event_windows(media, range_row)
+    assert [w["role"] for w in range_windows] == ["pre", "fracture", "post"]
+    assert range_windows[0]["end_frame"] <= 35

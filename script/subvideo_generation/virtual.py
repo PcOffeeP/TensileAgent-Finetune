@@ -132,21 +132,28 @@ def plan_event_windows(media, row):
                 parsed = _parse_strict_int_str(frame_val)
                 if parsed is None:
                     raise VirtualError("fracture needs integer frame anchor")
-                return parsed
-            for val in (time_val, norm["point"]):
-                if val not in NON_NUMERIC:
-                    parsed = _parse_finite_float(val)
-                    if parsed is None:
-                        raise VirtualError("fracture needs finite time anchor")
-                    return bisect_left(pts, parsed - 1e-6)
-            return None
+                return parsed, "frame"
+            if time_val not in NON_NUMERIC:
+                parsed = _parse_finite_float(time_val)
+                if parsed is None:
+                    raise VirtualError("fracture needs finite time anchor")
+                return bisect_left(pts, parsed - 1e-6), "range"
+            if norm["point"] not in NON_NUMERIC:
+                parsed = _parse_finite_float(norm["point"])
+                if parsed is None:
+                    raise VirtualError("fracture needs finite time anchor")
+                return bisect_left(pts, parsed - 1e-6), "point"
+            return None, None
 
-        lower = anchor(norm["before"], norm["low"])
-        upper = anchor(norm["after"], norm["high"])
+        lower, lower_source = anchor(norm["before"], norm["low"])
+        upper, _ = anchor(norm["after"], norm["high"])
         if lower is None or upper is None or not 0 <= lower <= upper < n:
             raise VirtualError("fracture needs bounded labels.csv event anchors")
         center = (pts[lower] + pts[upper]) / 2
-        window("pre", 0, lower + 1, pts[lower] - 4)
+        if lower_source == "frame":
+            window("pre", 0, lower + 1, pts[lower] - 4)
+        elif lower_source == "range" and lower > 0:
+            window("pre", 0, lower, pts[lower] - 4)
         fraction = .35 + .30 * int(hashlib.sha256(row["id"].encode()).hexdigest()[:8], 16) / 0xffffffff
         bounds = window("fracture", 0, n, center - 4 * fraction)
         if not bounds or not bounds[0] < lower <= upper < bounds[1] - 1:
