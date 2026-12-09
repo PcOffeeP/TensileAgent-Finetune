@@ -101,14 +101,19 @@
 
 ---
 
-## 3. Fold 0 LoRA 训练完成后的标准评测与配对对照执行清单（训练机 `dell-Precision-3660`）
+## 3. Fold 0 LoRA 训练完成后的标准评测与配对对照执行清单（主集群 `ibgua05` / 备用机 `dell-Precision-3660` 通用）
 
-> **前置发现（2026-12-09 实测）**：训练机既有 `evaluations/eval-dev-v1-video16f/records_16f.jsonl` 产出较早（2026-11-27），**缺少 `record_schema: "five-label-input-record/3"` 字段**（已被 `script.frame_correspondence` fail-closed 拒接）。为保证 16 帧评测、`DEC-005` 取证与时序探针全程消费合规的 `five-label-input-record/3`，执行前须先在 CPU 上用 `script.five_label_eval.frames` 为 69 条验证集重新抽帧落盘（69 × 16 = 1,104 张无损 PNG，纯 CPU 约 2～3 分钟）。
+> **双节点适配说明（2026-12-09）**：
+> - **主训练集群（`ssh liuyang@10.64.199.65`，主机名 `ibgua05`，4× NVIDIA A40 46 GB）**：仓库落点 `/home/liuyang/workspace/code/TensileAgent-Finetune`，`frames.py` 使用 `--profile gpu-cluster`，底模路径按实际迁入位置设置（如 `/home/liuyang/workspace/models/Qwen3-VL-8B-Instruct`）；**因节点为 4 卡共享，启动训练与 `vLLM` 前必须用 `nvidia-smi` 查明空闲卡并显式传入 `CUDA_VISIBLE_DEVICES=<空闲卡号>`**。
+> - **备用训练机（`ssh liuyang@100.70.83.68`，主机名 `dell-Precision-3660`，1× RTX 4090 24 GB）**：仓库落点 `/home/liuyang/文档/TensileAgent-Finetune`，`frames.py` 使用 `--profile gpu-train`，底模位于 `/data/models/Qwen3-VL-8B-Instruct`（下方示例默认变量沿用 2026-12-08 已就绪的备用机路径，切至 `ibgua05` 时按上文替换 `REPO_DIR`/`PROFILE`/`MODEL_DIR`/`GPU_ID` 即可）。
+>
+> **前置发现（2026-12-09 实测）**：备用训练机既有 `evaluations/eval-dev-v1-video16f/records_16f.jsonl` 产出较早（2026-11-27），**缺少 `record_schema: "five-label-input-record/3"` 字段**（已被 `script.frame_correspondence` fail-closed 拒接）。为保证 16 帧评测、`DEC-005` 取证与时序探针全程消费合规的 `five-label-input-record/3`，执行前须先在 CPU 上用 `script.five_label_eval.frames` 为 69 条验证集重新抽帧落盘（69 × 16 = 1,104 张无损 PNG，纯 CPU 约 2～3 分钟）。
 
-以下全部命令均在训练机 `~/文档/TensileAgent-Finetune` 执行；变量约定：
+以下变量按所选节点设置后在项目根目录执行（以备用机 `gpu-train` 已备料路径为例；在 `ibgua05` 上将 `EVAL_PROFILE` 改为 `gpu-cluster`、替换 `MODEL_DIR`/`ADAPTER_DIR` 并在 `vLLM` 命令前加 `CUDA_VISIBLE_DEVICES=<空闲卡号>`）：
 
 ```bash
 SFT_PY=/home/liuyang/miniconda3/envs/vlm-sft/bin/python
+EVAL_PROFILE=gpu-train   # 主训练集群 ibgua05 (10.64.199.65) 改为 gpu-cluster
 RUN_TAG=202612XX-qwen3-vl-8b-sft-fold0-video16f-val69
 EVAL_DIR=evaluations/runs/${RUN_TAG}
 VAL69_PREP=evaluations/eval-dev-v1-fold0-val69-video16f
@@ -162,7 +167,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.build_manifest \
   --output "${VAL69_PREP}/manifest-reviewed.json"
 
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.frames \
-  --profile gpu-train \
+  --profile "${EVAL_PROFILE}" \
   --manifest data/sub_video/manifest.json \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
   --clips-per-record 16 \

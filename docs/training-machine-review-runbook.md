@@ -10,7 +10,16 @@
 
 ## 2. 开始之前
 
-满足以下条件后再启动服务：
+### 2.0 计算节点并列清单（2026-12-09 更新）
+
+当前项目并列维护两台远程 GPU 计算节点（历史归档与媒体同步命令仍保留原节点身份，不改写既有实验事实）：
+
+| 角色 | SSH 入口与主机名 | GPU 与资源 | 仓库落点与目录约定 | `eval_paths.json` Profile | 当前状态（2026-12-09 实测） |
+| --- | --- | --- | --- | --- | --- |
+| **主训练集群（后续训练主节点）** | `ssh liuyang@10.64.199.65`（主机名 `ibgua05`，已支持本机 `id_ed25519` 公钥免密） | 4× NVIDIA A40（46,068 MiB/卡，无 Slurm 队列，共享节点须显式设 `CUDA_VISIBLE_DEVICES`）；`/` 剩余 238 GB | Git 仓库 `/home/liuyang/workspace/code/TensileAgent-Finetune`；配套 `~/workspace/{data,models,outputs,cache}` | `gpu-cluster` | 仓库与 `vlm-sft`（Python 3.11.18）已建框架；训练/评测依赖、`ffmpeg`、底模与媒体待迁入 |
+| **备用训练机（原主节点 / 现存媒体与审查服务机）** | `ssh liuyang@100.70.83.68`（主机名 `dell-Precision-3660`） | 1× RTX 4090（24,564 MiB） | `/home/liuyang/文档/TensileAgent-Finetune`；底模 `/data/models/` | `gpu-train` | 现存全量媒体、14 组零样本归档与 886 条 Fold 0 备料均驻留于此；下文 §2–§5 审查与单向同步命令默认指向本机 |
+
+满足以下条件后再在备用训练机（`100.70.83.68`，现存媒体所在节点）启动审查服务：
 
 - SSH 可达训练机：`liuyang@100.70.83.68`。直接用主机名 `dell-Precision-3660` 会以错误用户名登录失败，必须显式写用户名。
 - 训练机项目工作区：`~/文档/TensileAgent-Finetune`（绝对路径 `/home/liuyang/文档/TensileAgent-Finetune`）。该目录不是 git 仓库，不要在上面执行 `git pull`；同步靠逐文件传输 + `sha256` 比对。
