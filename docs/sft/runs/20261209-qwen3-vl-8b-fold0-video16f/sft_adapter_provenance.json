@@ -1,0 +1,20 @@
+{
+  "schema": "five-label-sft-adapter-provenance/1",
+  "fold": 0,
+  "modality": "video",
+  "num_frames": 16,
+  "lora_module_name": "qwen3vl-fold0-video-16f",
+  "dataset_name": "tensile_five_label_fold0_video_16f",
+  "dataset_dir": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/input",
+  "dataset_sha256": "4232f296cecfdd853d1a156a0f76751cd634cd6699dadc1291ac3c871f4c6797",
+  "frame_lineage_sha256": "0ec46eef229c25d5becf70ee6b09da352e80d45bf1dc5353c0cbed5f6f3c595f",
+  "yaml_path": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/qlora_fold0_video16f.yaml",
+  "yaml_sha256": "bf795add4d9118d322e1706eae5517ca88702d6dccde28331158633c1604ae00",
+  "commands_json_path": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/qlora_fold0_video16f.yaml.commands.json",
+  "commands_json_sha256": "bac809bc8322c0eb679860c83105f3c4e45da01ed402ee73db7611c5689149bb",
+  "adapter_dir": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/adapter",
+  "adapter_config_sha256": "20c87d5003d8d169c191ad352917b7c21fd38e0f994e66338f6b0e40d968b590",
+  "adapter_weights_file": "adapter_model.safetensors",
+  "adapter_weights_sha256": "21991deb2e963a989715e5cfb18267cb2c085bff85fc3c19b0fac61098926015",
+  "eval_scope_warning": "DEC-008 §5: Evaluate fold_0 adapter ONLY on eval-dev-v1 ∩ fold_0_val (29 clean val sources). NEVER touch eval-test-v1."
+}
