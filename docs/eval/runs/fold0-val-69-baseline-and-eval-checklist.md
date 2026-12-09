@@ -101,25 +101,45 @@
 
 ---
 
-## 3. Fold 0 LoRA 训练完成后的标准评测与配对对照执行清单（训练机 `dell-Precision-3660`）
+## 3. Fold 0 LoRA 训练完成后的标准评测与配对对照执行清单（主集群 `ibgua05` / 备用机 `dell-Precision-3660` 通用）
 
-> **前置发现（2026-12-09 实测）**：训练机既有 `evaluations/eval-dev-v1-video16f/records_16f.jsonl` 产出较早（2026-11-27），**缺少 `record_schema: "five-label-input-record/3"` 字段**（已被 `script.frame_correspondence` fail-closed 拒接）。为保证 16 帧评测、`DEC-005` 取证与时序探针全程消费合规的 `five-label-input-record/3`，执行前须先在 CPU 上用 `script.five_label_eval.frames` 为 69 条验证集重新抽帧落盘（69 × 16 = 1,104 张无损 PNG，纯 CPU 约 2～3 分钟）。
+> **多节点适配说明（2026-12-09）**：
+> - **当前 Fold 0 训练集群（`ssh liuyang@10.64.199.65`，主机名 `ibgua05`，4× NVIDIA A40 46 GB）**：在 `/home/liuyang/workspace/code/TensileAgent-Finetune` 执行，设置 `EVAL_PROFILE=gpu-cluster`、`MODEL_DIR` 与该节点 `CMD_JSON` 中 `vllm_serve_lora_command` 所引用的底模路径保持一致（如 `/home/liuyang/workspace/models/Qwen3-VL-8B-Instruct`），`CMD_JSON` 与 `ADAPTER_DIR` **必须同源指向该节点同一次受控 `render_config` + 训练产出的 `.commands.json` 与适配器目录，且不可跨路径搬迁复用**（`--verify-serve-commands-json` 会强校验清单、YAML `output_dir` 与血缘记录的绝对路径和哈希一致）；**因节点为 4 卡共享，启动 Step 1 与 Step 4 的 `vLLM` 服务前须先运行 `nvidia-smi -L` 取空闲卡的 GPU UUID（或明确序号）赋给 `GPU_ID`**，避免把 `nvidia-smi` 数字编号与 CUDA 序号混用。因该节点外部磁盘无法开放扩容，Fold 0 训完后计划迁移至已登记的后续节点 `liuyang@10.64.199.70`（待配免密实探路径后再补对应节点配置块）。
+> - **备用训练机（`ssh liuyang@100.70.83.68`，主机名 `dell-Precision-3660`，1× RTX 4090 24 GB）**：在 `/home/liuyang/文档/TensileAgent-Finetune` 执行，使用下方默认的 `EVAL_PROFILE=gpu-train`、`GPU_ID=0`、`MODEL_DIR=/data/models/Qwen3-VL-8B-Instruct` 与该节点配套的 `CMD_JSON` / `ADAPTER_DIR`。
+>
+> **新节点前置迁移要求（2026-12-09）**：`evaluations/eval-dev-v1/reviews.jsonl` 位于 `.gitignore` 忽略目录、不随 Git 克隆；在 `ibgua05` 等新克隆节点跑 Step 0 前，须先从备用机 `liuyang@100.70.83.68:/home/liuyang/文档/TensileAgent-Finetune/evaluations/eval-dev-v1/reviews.jsonl` 单向拷贝至当前仓库的 `evaluations/eval-dev-v1/reviews.jsonl`，并核对其 SHA-256 严格等于零样本基线 `docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/results.json` 中记录的 `1b74705e0a4c36aeb1f911e26d11a5e71eb754c642d3eb3245fe9b18bfffe1d6`（确保 Step 0.2 `build_manifest` 锁出与归档基线完全一致的 69 条 `confirmed` 修订，从而通过 `--require-paired`）。
+>
+> **前置发现（2026-12-09 实测）**：备用训练机既有 `evaluations/eval-dev-v1-video16f/records_16f.jsonl` 产出较早（2026-11-27），**缺少 `record_schema: "five-label-input-record/3"` 字段**（已被 `script.frame_correspondence` fail-closed 拒接）。为保证 16 帧评测、`DEC-005` 取证与时序探针全程消费合规的 `five-label-input-record/3`，执行前须先在 CPU 上用 `script.five_label_eval.frames` 为 69 条验证集重新抽帧落盘（69 × 16 = 1,104 张无损 PNG，纯 CPU 约 2～3 分钟）。
 
-以下全部命令均在训练机 `~/文档/TensileAgent-Finetune` 执行；变量约定：
+以下变量在所选节点的项目根目录设置（默认填写备用机 `gpu-train` 已备料路径；切至主集群 `ibgua05` 时取消对应注释行并成对替换同次训练的 `CMD_JSON`、`MODEL_DIR` 与 `ADAPTER_DIR`）：
 
 ```bash
 SFT_PY=/home/liuyang/miniconda3/envs/vlm-sft/bin/python
+# --- 备用训练机 dell-Precision-3660 (100.70.83.68) ---
+EVAL_PROFILE=gpu-train
+GPU_ID=0
+MODEL_DIR=/data/models/Qwen3-VL-8B-Instruct
+CMD_JSON=evaluations/sft_fold0_full886_20261208/qlora_fold0_video_16f.yaml.commands.json
+ADAPTER_DIR=/home/liuyang/文档/TensileAgent-Finetune/trains/sft-fold0-video16f-full886-20261208/adapter
+# --- 主训练集群 ibgua05 (10.64.199.65，4× A40 共享卡，建议按 nvidia-smi -L 填空闲卡 GPU UUID；CMD_JSON/MODEL_DIR/ADAPTER_DIR 须来自同次训练) ---
+# EVAL_PROFILE=gpu-cluster
+# GPU_ID=GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+# MODEL_DIR=/home/liuyang/workspace/models/Qwen3-VL-8B-Instruct
+# CMD_JSON=/home/liuyang/workspace/code/TensileAgent-Finetune/evaluations/sft_fold0_full886_ibgua05/qlora_fold0_video_16f.yaml.commands.json
+# ADAPTER_DIR=/home/liuyang/workspace/outputs/sft-fold0-video16f-full886/adapter
+
 RUN_TAG=202612XX-qwen3-vl-8b-sft-fold0-video16f-val69
 EVAL_DIR=evaluations/runs/${RUN_TAG}
 VAL69_PREP=evaluations/eval-dev-v1-fold0-val69-video16f
-CMD_JSON=evaluations/sft_fold0_full886_20261208/qlora_fold0_video_16f.yaml.commands.json
-ADAPTER_DIR=/home/liuyang/文档/TensileAgent-Finetune/trains/sft-fold0-video16f-full886-20261208/adapter
 ```
 
-### Step 0 — 生成 69 条候选清单、合规 16 帧输入记录与 69 条零样本配对基线切片（纯 CPU）
+### Step 0 — 核验人审导出并生成 69 条候选清单、合规 16 帧输入记录与 69 条零样本配对基线切片（纯 CPU）
 
 ```bash
 mkdir -p "${VAL69_PREP}" "${EVAL_DIR}"
+
+# 0.0 校验基线人审真值导出就位且逐字节一致（新克隆节点须先从备用机单向同步该文件）
+echo "1b74705e0a4c36aeb1f911e26d11a5e71eb754c642d3eb3245fe9b18bfffe1d6  evaluations/eval-dev-v1/reviews.jsonl" | sha256sum -c -
 
 # 0.1 确定性导出 eval-dev-v1 ∩ fold_0_val 69 条 candidate_ids，并切出零样本 video_16f 69 条基线 results.json
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} - <<'PY'
@@ -162,7 +182,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.build_manifest \
   --output "${VAL69_PREP}/manifest-reviewed.json"
 
 CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.frames \
-  --profile gpu-train \
+  --profile "${EVAL_PROFILE}" \
   --manifest data/sub_video/manifest.json \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
   --clips-per-record 16 \
@@ -179,9 +199,10 @@ ${SFT_PY} -m script.five_label_sft.render_config \
   --verify-serve-commands-json "${CMD_JSON}" \
   --expected-fold 0 \
   --expected-adapter-dir "${ADAPTER_DIR}" && \
+CUDA_VISIBLE_DEVICES="${GPU_ID}" \
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 /home/liuyang/miniconda3/envs/vlm-eval/bin/vllm serve \
-  /data/models/Qwen3-VL-8B-Instruct \
+  "${MODEL_DIR}" \
   --served-model-name Qwen3-VL-8B-Instruct \
   --host 127.0.0.1 --port 18080 \
   --dtype bfloat16 --gpu-memory-utilization 0.88 \
@@ -262,7 +283,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
 
 ### Step 4 — 5 模式时序敏感度探针（防静态捷径必跑项）
 
-> **CLI 边界核实（2026-12-09）**：当前 `script.five_label_eval.temporal_probe run` 通过 HTTP 发送多图 `image_url` 载荷（暂未提供 `--modality video` 参数），因此跑时序探针前须重启一次允许 16 图输入且开启 `--trust-request-mm-kwargs` 的同 LoRA `vLLM` 服务（`--limit-mm-per-prompt '{"image": 16, "video": 0}' --trust-request-mm-kwargs`），并在报告中注明探针采用 16 帧多图载荷通道。下方直接使用 Step 0.2 生成的 69 条 `${VAL69_PREP}/records_16f.jsonl` 与 `${VAL69_PREP}/frames`（避免 210 条 `eval-dev-v1/frames/records.jsonl` 内嵌的 `eval_subset_id: "eval-dev-v1"` 与 69 条子集清单冲突），且 `--probe-seed 42` 仅在 `shuffle` 模式下传入（其余模式传 `--probe-seed` 会报错）：
+> **CLI 边界核实（2026-12-09）**：当前 `script.five_label_eval.temporal_probe run` 通过 HTTP 发送多图 `image_url` 载荷（暂未提供 `--modality video` 参数），因此跑时序探针前须沿用同一 `CUDA_VISIBLE_DEVICES="${GPU_ID}"` 与 `${MODEL_DIR}` 重启一次允许 16 图输入且开启 `--trust-request-mm-kwargs` 的同 LoRA `vLLM` 服务（`--limit-mm-per-prompt '{"image": 16, "video": 0}' --trust-request-mm-kwargs`），并在报告中注明探针采用 16 帧多图载荷通道。下方直接使用 Step 0.2 生成的 69 条 `${VAL69_PREP}/records_16f.jsonl` 与 `${VAL69_PREP}/frames`（避免 210 条 `eval-dev-v1/frames/records.jsonl` 内嵌的 `eval_subset_id: "eval-dev-v1"` 与 69 条子集清单冲突），且 `--probe-seed 42` 仅在 `shuffle` 模式下传入（其余模式传 `--probe-seed` 会报错）：
 
 ```bash
 for MODE in original reverse shuffle repeat_first single_mid; do
