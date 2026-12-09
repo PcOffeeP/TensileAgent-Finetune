@@ -37,7 +37,7 @@
 
 ## sft_fold0_video16f（`qwen3vl-fold0-video-16f` / `20261209-qwen3-vl-8b-sft-fold0-video16f-val69-runa`）
 
-- **运行身份**：`run_id=20261209-qwen3-vl-8b-sft-fold0-video16f-val69-runa` · `model_id=qwen3vl-fold0-video-16f` · `subset=eval-dev-v1-fold0-val69` · `backend=未记录` · `modality=未记录` · `input_modality=未记录` · `num_frames=未记录` · `payload_format=未记录` · `max_pixels=null/未记录`
+- **运行身份**：`run_id=20261209-qwen3-vl-8b-sft-fold0-video16f-val69-runa` · `model_id=qwen3vl-fold0-video-16f` · `subset=eval-dev-v1-fold0-val69` · `backend=http` · `modality=video_text` · `input_modality=video` · `num_frames=16` · `payload_format=vllm_video_url_jpeg_seq_png_bytes` · `max_pixels=1200000`
 - **评分产物**：`/home/liuyang/workspace/code/TensileAgent-Finetune/evaluations/runs/20261209-qwen3-vl-8b-sft-fold0-video16f-val69/runa_score/results.json`
 
 ### 分档总览（含来源数与请求状态三分列）（`real / full_clip`）

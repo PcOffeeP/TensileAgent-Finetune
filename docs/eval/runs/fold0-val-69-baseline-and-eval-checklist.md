@@ -192,7 +192,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.frames \
 
 ### Step 1 — 校验 LoRA 血缘并启动 `vLLM 0.34.0 --enable-lora`（纯系统 `PATH` 红线）
 
-严格沿用 `qlora_fold0_video_16f.yaml.commands.json` 内的 `vllm_serve_lora_command`（先跑 `--verify-serve-commands-json` 守卫防止跨折误挂，再以不含 `vlm-sft/bin/ninja` 的纯净 `PATH` 启动服务）：
+以 `qlora_fold0_video_16f.yaml.commands.json` 内的 `vllm_serve_lora_command` 为基准（先跑 `--verify-serve-commands-json` 守卫防止跨折误挂，再以不含 `vlm-sft/bin/ninja` 的纯净 `PATH` 启动服务），并**显式追加 `--trust-request-mm-kwargs`**（已归档的 `.commands.json` 中尚未包含该选项，而下方 Step 2 Run A 会随请求传入 `--max-pixels 1200000`）：
 
 ```bash
 ${SFT_PY} -m script.five_label_sft.render_config \
