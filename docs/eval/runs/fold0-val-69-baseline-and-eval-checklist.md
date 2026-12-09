@@ -104,12 +104,12 @@
 ## 3. Fold 0 LoRA 训练完成后的标准评测与配对对照执行清单（主集群 `ibgua05` / 备用机 `dell-Precision-3660` 通用）
 
 > **双节点适配说明（2026-12-09）**：
-> - **主训练集群（`ssh liuyang@10.64.199.65`，主机名 `ibgua05`，4× NVIDIA A40 46 GB）**：在 `/home/liuyang/workspace/code/TensileAgent-Finetune` 执行，设置 `EVAL_PROFILE=gpu-cluster`、`MODEL_DIR=/home/liuyang/workspace/models/Qwen3-VL-8B-Instruct`（按实际迁入路径调整）、`ADAPTER_DIR` 指向该节点训练产物，并**先用 `nvidia-smi` 查明空闲卡后设置 `GPU_ID=<空闲卡号>`**（绝不在共享 4 卡节点省略 `CUDA_VISIBLE_DEVICES`）。
-> - **备用训练机（`ssh liuyang@100.70.83.68`，主机名 `dell-Precision-3660`，1× RTX 4090 24 GB）**：在 `/home/liuyang/文档/TensileAgent-Finetune` 执行，使用下方默认的 `EVAL_PROFILE=gpu-train`、`GPU_ID=0` 与 `MODEL_DIR=/data/models/Qwen3-VL-8B-Instruct`。
+> - **主训练集群（`ssh liuyang@10.64.199.65`，主机名 `ibgua05`，4× NVIDIA A40 46 GB）**：在 `/home/liuyang/workspace/code/TensileAgent-Finetune` 执行，设置 `EVAL_PROFILE=gpu-cluster`、`MODEL_DIR=/home/liuyang/workspace/models/Qwen3-VL-8B-Instruct`（按实际迁入路径调整），`CMD_JSON` 与 `ADAPTER_DIR` **必须同源指向该节点同一次受控 `render_config` + 训练产出的 `.commands.json` 与适配器目录**（`--verify-serve-commands-json` 会强校验 YAML `output_dir` 与血缘哈希一致），并**先用 `nvidia-smi` 查明空闲卡后设置 `GPU_ID=<空闲卡号>`**（绝不在共享 4 卡节点省略 `CUDA_VISIBLE_DEVICES`）。
+> - **备用训练机（`ssh liuyang@100.70.83.68`，主机名 `dell-Precision-3660`，1× RTX 4090 24 GB）**：在 `/home/liuyang/文档/TensileAgent-Finetune` 执行，使用下方默认的 `EVAL_PROFILE=gpu-train`、`GPU_ID=0`、`MODEL_DIR=/data/models/Qwen3-VL-8B-Instruct` 与该节点配套的 `CMD_JSON` / `ADAPTER_DIR`。
 >
 > **前置发现（2026-12-09 实测）**：备用训练机既有 `evaluations/eval-dev-v1-video16f/records_16f.jsonl` 产出较早（2026-11-27），**缺少 `record_schema: "five-label-input-record/3"` 字段**（已被 `script.frame_correspondence` fail-closed 拒接）。为保证 16 帧评测、`DEC-005` 取证与时序探针全程消费合规的 `five-label-input-record/3`，执行前须先在 CPU 上用 `script.five_label_eval.frames` 为 69 条验证集重新抽帧落盘（69 × 16 = 1,104 张无损 PNG，纯 CPU 约 2～3 分钟）。
 
-以下变量在所选节点的项目根目录设置（默认填写备用机 `gpu-train` 已备料路径；切至主集群 `ibgua05` 时取消对应注释行即可）：
+以下变量在所选节点的项目根目录设置（默认填写备用机 `gpu-train` 已备料路径；切至主集群 `ibgua05` 时取消对应注释行并成对替换同次训练的 `CMD_JSON` 与 `ADAPTER_DIR`）：
 
 ```bash
 SFT_PY=/home/liuyang/miniconda3/envs/vlm-sft/bin/python
@@ -117,17 +117,18 @@ SFT_PY=/home/liuyang/miniconda3/envs/vlm-sft/bin/python
 EVAL_PROFILE=gpu-train
 GPU_ID=0
 MODEL_DIR=/data/models/Qwen3-VL-8B-Instruct
+CMD_JSON=evaluations/sft_fold0_full886_20261208/qlora_fold0_video_16f.yaml.commands.json
 ADAPTER_DIR=/home/liuyang/文档/TensileAgent-Finetune/trains/sft-fold0-video16f-full886-20261208/adapter
-# --- 主训练集群 ibgua05 (10.64.199.65，4× A40 共享卡，须按 nvidia-smi 改为空闲卡号) ---
+# --- 主训练集群 ibgua05 (10.64.199.65，4× A40 共享卡，须按 nvidia-smi 改为空闲卡号；CMD_JSON 与 ADAPTER_DIR 须来自同次训练) ---
 # EVAL_PROFILE=gpu-cluster
 # GPU_ID=0
 # MODEL_DIR=/home/liuyang/workspace/models/Qwen3-VL-8B-Instruct
+# CMD_JSON=/home/liuyang/workspace/code/TensileAgent-Finetune/evaluations/sft_fold0_full886_ibgua05/qlora_fold0_video_16f.yaml.commands.json
 # ADAPTER_DIR=/home/liuyang/workspace/outputs/sft-fold0-video16f-full886/adapter
 
 RUN_TAG=202612XX-qwen3-vl-8b-sft-fold0-video16f-val69
 EVAL_DIR=evaluations/runs/${RUN_TAG}
 VAL69_PREP=evaluations/eval-dev-v1-fold0-val69-video16f
-CMD_JSON=evaluations/sft_fold0_full886_20261208/qlora_fold0_video_16f.yaml.commands.json
 ```
 
 ### Step 0 — 生成 69 条候选清单、合规 16 帧输入记录与 69 条零样本配对基线切片（纯 CPU）
