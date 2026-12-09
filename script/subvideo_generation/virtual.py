@@ -17,7 +17,13 @@ import tempfile
 from pathlib import Path
 import subprocess
 
-from script.checks.virtual_dataset import NON_NUMERIC, check_dataset
+from script.checks.virtual_dataset import (
+    NON_NUMERIC,
+    _parse_finite_float,
+    _parse_strict_int_str,
+    check_dataset,
+    normalize_event_row,
+)
 from script.subvideo_generation.pilot import aligned, replay
 from script.subvideo_generation.pilot import pilot as base
 
@@ -102,7 +108,9 @@ def plan_event_windows(media, row):
     """Use decoded PTS and zero-based, inclusive CSV anchors; ends are exclusive."""
     pts = media["timestamps"] + [media["duration"]]
     n = media["total_frames"]
-    if n != int(row["视频总帧数"]) or not math.isclose(media["fps"], float(row["视频帧率"]), rel_tol=.001):
+    norm = normalize_event_row(row)
+    if (norm["total_frames"] is None or norm["fps"] is None
+            or n != norm["total_frames"] or not math.isclose(media["fps"], norm["fps"], rel_tol=.001)):
         raise VirtualError("labels.csv and decoded source disagree on frame count or fps")
     windows = []
 
@@ -115,20 +123,26 @@ def plan_event_windows(media, row):
                                 start_seconds=pts[a], end_seconds=pts[b]))
             return a, b
 
-    unclamped = row["异常_未夹紧"] == "是"
-    if row["断裂状态"] == "未断裂":
+    unclamped = norm["unclamped"]
+    if norm["state"] == "未断裂":
         window("unclamped" if unclamped else "no_fracture", 0, n, pts[n] / 2 - 2)
-    elif row["断裂状态"] == "发生断裂":
-        def anchor(frame_key, time_key):
-            if row[frame_key] not in NON_NUMERIC:
-                return int(row[frame_key])
-            for key in (time_key, "断裂时间点"):
-                if row[key] not in NON_NUMERIC:
-                    return bisect_left(pts, float(row[key]) - 1e-6)
+    elif norm["state"] == "发生断裂":
+        def anchor(frame_val, time_val):
+            if frame_val not in NON_NUMERIC:
+                parsed = _parse_strict_int_str(frame_val)
+                if parsed is None:
+                    raise VirtualError("fracture needs integer frame anchor")
+                return parsed
+            for val in (time_val, norm["point"]):
+                if val not in NON_NUMERIC:
+                    parsed = _parse_finite_float(val)
+                    if parsed is None:
+                        raise VirtualError("fracture needs finite time anchor")
+                    return bisect_left(pts, parsed - 1e-6)
             return None
 
-        lower = anchor("断裂帧_前", "断裂时间范围_下界")
-        upper = anchor("断裂帧_后", "断裂时间范围_上界")
+        lower = anchor(norm["before"], norm["low"])
+        upper = anchor(norm["after"], norm["high"])
         if lower is None or upper is None or not 0 <= lower <= upper < n:
             raise VirtualError("fracture needs bounded labels.csv event anchors")
         center = (pts[lower] + pts[upper]) / 2
@@ -362,6 +376,7 @@ def _encode(output: Path, source: dict, entries: list[dict], media: dict, path: 
             candidate.update(status="cropped", output_sha256=result["sha256"],
                              output_frames=result["media"]["total_frames"])
             candidate.pop("reason", None)
+            save()
         except SOURCE_ERRORS as exc:
             candidate.update(status="failed", reason=f"{type(exc).__name__}: {exc}")
     failures = [candidate for candidate in entries if candidate["status"] == "failed"]
@@ -528,7 +543,7 @@ def run(project_root, videos_dir, output_dir, *, plan_only: bool = False, resume
             for path in videos:
                 if path.stem in resumed_ids:
                     continue
-                source = {"video_id": path.stem, "source_path": str(path)}
+                source = {"video_id": path.stem, "source_path": str(path), "status": "planned"}
                 if rows:
                     relative = path.relative_to(root).as_posix()
                     source.update(source_type="virtual", source_path=relative, roi_path=relative,

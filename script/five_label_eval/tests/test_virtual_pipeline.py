@@ -28,9 +28,12 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color={color}:size=48x32:rate=10",
                         "-t", "12", "-c:v", "libx264", str(path)], check=True)
         payloads[sid] = path.read_bytes()
-        rows[sid] = {"视频帧率": "10", "视频总帧数": "120", "视频时长": "12", "断裂状态": "未断裂",
-                     "异常_未夹紧": "是" if sid == "veval_slip" else "否",
-                     "断裂时间点": "无", "断裂帧_前": "无", "断裂帧_后": "无"}
+        rows[sid] = {"视频帧率": "10", "视频总帧数": "120", "视频时长": "12",
+                     "断裂状态": " 未断裂 " if sid == "veval_slip" else "未断裂",
+                     "异常_未夹紧": " 是 " if sid == "veval_slip" else "否",
+                     "断裂时间点": " 无 " if sid == "veval_slip" else "无",
+                     "断裂帧_前": " 无 " if sid == "veval_slip" else "无",
+                     "断裂帧_后": " 无 " if sid == "veval_slip" else "无"}
     rows["veval_break"].update(断裂状态="发生断裂", 断裂时间点="6", 断裂帧_前="59", 断裂帧_后="60")
     ds = _build_synthetic_dataset(virtual_root, dataset_id="eval-virtual-v1", video_payloads=payloads, row_overrides=rows)
     package = ds / "manifest.json"
@@ -55,9 +58,28 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
         with pytest.raises(InterruptedError):
             virtual.run(tmp_path, ds / "videos", batch, mode="event-anchor", plan_only=True)
     assert len(json.loads((batch / "manifest.json").read_bytes())["sources"]) == 1
+
+    # Also verify mid-source interruption (after 1st clip of veval_break is linked & checkpointed).
+    real_event_clip = virtual._event_clip
+
+    def interrupt_before_second_break_clip(path, destination, candidate, media):
+        if candidate["source_video_id"] == "veval_break" and candidate["role"] == "fracture":
+            raise KeyboardInterrupt("synthetic mid-source interruption")
+        return real_event_clip(path, destination, candidate, media)
+
+    with monkeypatch.context() as mid_run:
+        mid_run.setattr(virtual, "_event_clip", interrupt_before_second_break_clip)
+        with pytest.raises(KeyboardInterrupt):
+            virtual.run(tmp_path, ds / "videos", batch, mode="event-anchor", resume=True)
+    mid_manifest = json.loads((batch / "manifest.json").read_bytes())
+    break_entries = [c for c in mid_manifest["candidates"] if c["source_video_id"] == "veval_break"]
+    assert any(c["status"] == "cropped" for c in break_entries)
+    assert any(c["status"] != "cropped" for c in break_entries)
+
     obj = virtual.run(tmp_path, ds / "videos", batch, mode="event-anchor", resume=True)
     assert obj["complete"], obj["sources"]
     assert {c["role"] for c in obj["candidates"]} == {"pre", "fracture", "post", "no_fracture", "unclamped"}
+    assert [c["role"] for c in obj["candidates"] if c["source_video_id"] == "veval_slip"] == ["unclamped"]
     with pytest.raises(ReviewError):
         ReviewApp(tmp_path, manifest=batch / "manifest.json")
     with pytest.raises(ReviewError):
@@ -74,12 +96,16 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
     with app.source_media("veval_slip") as (stream, _, _):
         assert stream.read() == payloads["veval_slip"]
 
-    labels = {key: ("未断裂" if key == "断裂状态" else "无法判断") if isinstance(values, list)
-              else dict.fromkeys(values, "否") for key, values in OPTIONS.items()}
     for cid, c in app.candidates.items():
-        labels["异常情况"]["未夹紧"] = "是" if c["source_id"] == "veval_slip" else "否"
+        clip_labels = {key: ("未断裂" if key == "断裂状态" else "无法判断") if isinstance(values, list)
+                       else dict.fromkeys(values, "否") for key, values in OPTIONS.items()}
+        clip_labels["异常情况"]["未夹紧"] = "是" if c["source_id"] == "veval_slip" else "否"
+        if c["source_id"] == "veval_break" and c["window"]["window_role"] == "fracture":
+            clip_labels["断裂状态"] = "发生断裂"
+            clip_labels["断裂模式"] = "脆性断裂"
+            clip_labels["断裂位置"] = "标距内"
         app.save(dict(candidate_id=cid, manifest_sha256=app.manifest_sha256, clip_sha256=c["clip_sha256"],
-                      expected_review_id=None, review_status="confirmed", labels=labels))
+                      expected_review_id=None, review_status="confirmed", labels=clip_labels))
     reviews = [json.loads(line) for line in app.export().splitlines()]
     inputs = ds / "eval_inputs"
     records_path = inputs / "records.jsonl"
@@ -103,9 +129,14 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
                       "review_status": "confirmed", "fields": fields})
     audit_path = inputs / "input_reviews.jsonl"
     write_rows(audit_path, audit)
-    dump(ds / "eval_pairs.json", [{"pair_id": "slip", "field": "异常情况.未夹紧", "positive_source_id": "veval_slip",
-                                   "positive_role": "unclamped", "negative_source_id": "veval_control",
-                                   "negative_role": "no_fracture"}])
+    dump(ds / "eval_pairs.json", [
+        {"pair_id": "slip", "field": "异常情况.未夹紧", "positive_source_id": "veval_slip",
+         "positive_role": "unclamped", "negative_source_id": "veval_control",
+         "negative_role": "no_fracture"},
+        {"pair_id": "break", "field": "断裂状态", "positive_source_id": "veval_break",
+         "positive_role": "fracture", "negative_source_id": "veval_control",
+         "negative_role": "no_fracture"},
+    ])
     args = ["--project-root", str(tmp_path)]
     assert freeze_virtual_subset.main(args) == 0
     assert freeze_virtual_subset.main(args + ["--verify"]) == 0
@@ -136,6 +167,10 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
         score.score(manifest, reviews, broken)
     no_image = [dict(p, input_id="no_image:" + p["input_id"]) for p in predictions]
     assert score.score(manifest, reviews, no_image)["groups"]["virtual"]["counterfactual_pairs"]["actual_input"]["denominator"] == 0
+    assert score.score(manifest, reviews, no_image, audit)["groups"]["virtual"]["counterfactual_pairs"]["actual_input"]["denominator"] == 0
+    mixed_channel = [no_image[0], *predictions[1:]]
+    with pytest.raises(score.InputError, match="mix input channels"):
+        score.score(manifest, reviews, mixed_channel)
     no_image[0]["input_review_id"] = "inapplicable-audit"
     with pytest.raises(score.InputError, match="no-image control"):
         score.score(manifest, reviews, no_image)
@@ -143,9 +178,11 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
     # Controlled predictions give an independent exact check on both pair denominators.
     for pred in predictions:
         pred.update(raw_output=json.dumps(by_cid[pred["candidate_id"]]["labels"], ensure_ascii=False), status="success")
+    for pred in video_preds:
+        pred.update(raw_output=json.dumps(by_cid[pred["candidate_id"]]["labels"], ensure_ascii=False), status="success")
     scored = score.score(manifest, reviews, predictions)
     pairs = scored["groups"]["virtual"]["counterfactual_pairs"]
-    assert pairs["full_clip"]["value"] == 1
+    assert pairs["full_clip"]["numerator"] == 2 and pairs["full_clip"]["denominator"] == 2
     assert pairs["actual_input"]["denominator"] == 0
     assert "counterfactual_pairs" not in scored["groups"]["real"]
     bound = []
@@ -155,10 +192,37 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
         bound.append({**audit_by_id[pred["candidate_id"]],
                       **{k: pred[k] for k in (*score.REQUEST_KEYS, "input_review_id")}})
     actual = score.score(manifest, reviews, predictions, bound)
-    assert actual["groups"]["virtual"]["counterfactual_pairs"]["actual_input"]["value"] == 1
+    assert actual["groups"]["virtual"]["counterfactual_pairs"]["actual_input"]["numerator"] == 2
+    assert actual["groups"]["virtual"]["counterfactual_pairs"]["actual_input"]["denominator"] == 2
+
+    # Missing one side of a pair must preserve the audited denominator (1/2, never 1/1 or binding failure).
+    missing_slip_preds = [p for p in predictions if not p["candidate_id"].startswith("veval_slip")]
+    missing_bound = score.score(manifest, reviews, missing_slip_preds, bound)["groups"]["virtual"]["counterfactual_pairs"]
+    assert (missing_bound["full_clip"]["numerator"], missing_bound["full_clip"]["denominator"]) == (1, 2)
+    assert (missing_bound["actual_input"]["numerator"], missing_bound["actual_input"]["denominator"]) == (1, 2)
+
+    # Dropping the missing side's audit row cannot shrink the denominator to 1/1.
+    partial_bound = [row for row in bound if not row["candidate_id"].startswith("veval_slip")]
+    with pytest.raises(score.InputError, match="complete visibility audits"):
+        score.score(manifest, reviews, missing_slip_preds, partial_bound)
+
+    # Standalone frozen eight-frame audits work directly on visual channels (images and video) when predictions omit a clip.
+    plain_missing_images = [{**p, "input_review_id": None} for p in missing_slip_preds]
+    missing_standalone = score.score(manifest, reviews, plain_missing_images, audit)["groups"]["virtual"]["counterfactual_pairs"]
+    assert (missing_standalone["actual_input"]["numerator"], missing_standalone["actual_input"]["denominator"]) == (1, 2)
+    missing_video = [p for p in video_preds if not p["candidate_id"].startswith("veval_slip")]
+    missing_video_scored = score.score(manifest, reviews, missing_video, audit)["groups"]["virtual"]["counterfactual_pairs"]
+    assert (missing_video_scored["actual_input"]["numerator"], missing_video_scored["actual_input"]["denominator"]) == (1, 2)
+
+    # Request-bound audits remain forbidden on no-image controls.
+    no_image_clean = [dict(p, input_id="no_image:" + p["input_id"], input_review_id=None) for p in predictions]
+    with pytest.raises(score.InputError, match="no-image control"):
+        score.score(manifest, reviews, no_image_clean, bound)
 
     next(p for p in predictions if p["candidate_id"].startswith("veval_slip"))["status"] = "timeout"
-    assert score.score(manifest, reviews, predictions, bound)["groups"]["virtual"]["counterfactual_pairs"]["full_clip"]["value"] == 0
+    timeout_pairs = score.score(manifest, reviews, predictions, bound)["groups"]["virtual"]["counterfactual_pairs"]
+    assert (timeout_pairs["full_clip"]["numerator"], timeout_pairs["full_clip"]["denominator"]) == (1, 2)
+    assert (timeout_pairs["actual_input"]["numerator"], timeout_pairs["actual_input"]["denominator"]) == (1, 2)
     tampered = json.loads(snapshot)
     tampered["candidate_ids"].append("video_0001")
     dump(selection, tampered)

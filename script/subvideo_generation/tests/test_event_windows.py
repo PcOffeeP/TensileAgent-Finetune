@@ -19,3 +19,14 @@ def test_decoded_windows_keep_event_and_controls_separate():
     assert plan_event_windows(media, row)[0]["role"] == "no_fracture"
     row["异常_未夹紧"] = "是"
     assert plan_event_windows(media, row)[0]["role"] == "unclamped"
+
+
+def test_event_windows_share_whitespace_normalization_with_dataset_check():
+    media = dict(timestamps=[n / 10 for n in range(120)], duration=12, total_frames=120, fps=10)
+    unclamped_row = {"id": "veval_slip", "视频总帧数": " 120 ", "视频帧率": " 10 ", "断裂状态": " 未断裂 ",
+                     "断裂帧_前": " 无 ", "断裂帧_后": " 无 ", "断裂时间点": " 无 ", "异常_未夹紧": " 是 "}
+    assert [w["role"] for w in plan_event_windows(media, unclamped_row)] == ["unclamped"]
+
+    fracture_row = {"id": "veval_break", "视频总帧数": " 120 ", "视频帧率": " 10 ", "断裂状态": " 发生断裂 ",
+                    "断裂帧_前": " 59 ", "断裂帧_后": " 60 ", "断裂时间点": " 6 ", "异常_未夹紧": " 否 "}
+    assert [w["role"] for w in plan_event_windows(media, fracture_row)] == ["pre", "fracture", "post"]
