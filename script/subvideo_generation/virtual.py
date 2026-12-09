@@ -29,7 +29,7 @@ from script.subvideo_generation.pilot import pilot as base
 
 SCHEMA = "tensile-virtual-sub-video/1"
 INPUT_MODE = "videos_dir"
-EVENT_POLICY_VERSION = 2
+EVENT_POLICY_VERSION = 3
 ROLE = "window"
 WINDOW_SECONDS = 20
 STEP_SECONDS = 15
@@ -144,7 +144,8 @@ def plan_event_windows(media, row):
                 parsed = _parse_finite_float(norm["point"])
                 if parsed is None:
                     raise VirtualError("fracture needs finite time anchor")
-                return bisect_left(pts, parsed - 1e-6), "point"
+                # docs/label.md: fracture time point is after-frame index divided by annotated fps.
+                return int(round(parsed * norm["fps"])), "point"
             return None, None
 
         lower, lower_source = anchor(norm["before"], norm["low"])
@@ -340,8 +341,10 @@ def _check_identity(recorded: dict, expected: dict) -> None:
 def _candidate_records(path: Path, source_sha256: str, windows: list[dict]) -> list[dict]:
     entries = []
     for window in windows:
-        name = f"{path.stem}_{window['role']}_{window['sequence']:02d}.mp4"
-        entries.append({"candidate_id": f"{path.stem}_{window['role']}_{window['sequence']:02d}",
+        # Encode role without underscores so (source_id, role, sequence) maps injectively to candidate_id/filename.
+        role_slug = window["role"].replace("_", "-")
+        name = f"{path.stem}_{role_slug}_{window['sequence']:02d}.mp4"
+        entries.append({"candidate_id": f"{path.stem}_{role_slug}_{window['sequence']:02d}",
                         "filename": name, "output_path": "videos/" + name,
                         "source_video_id": path.stem, "role": window["role"],
                         "sequence": window["sequence"],

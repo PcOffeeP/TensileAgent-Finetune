@@ -59,3 +59,18 @@ def test_pre_window_omitted_when_before_falls_back_to_fracture_time_point():
     vfr_windows = plan_event_windows(vfr_media, vfr_row)
     frac = next(w for w in vfr_windows if w["role"] == "fracture")
     assert frac["start_frame"] < 12 < 13 < frac["end_frame"]
+
+    # VFR +1s shift from frame 20 onward: 断裂时间点 fallback (6s -> frame 60) must match explicit 断裂帧_后=60,
+    # and range-only 5.9-6.0s must start post at frame 60 (never frame 50).
+    shifted_ts = [n / 10 for n in range(20)] + [n / 10 + 1.0 for n in range(20, 120)]
+    shifted_media = dict(timestamps=shifted_ts, duration=13.0, total_frames=120, fps=10)
+    point_row = {"id": "veval_vfr_point", "视频总帧数": "120", "视频帧率": "10", "断裂状态": "发生断裂",
+                 "断裂帧_前": "59", "断裂帧_后": "无", "断裂时间点": "6",
+                 "断裂时间范围_下界": "无", "断裂时间范围_上界": "无", "异常_未夹紧": "否"}
+    explicit_row = {**point_row, "断裂帧_后": "60"}
+    assert plan_event_windows(shifted_media, point_row) == plan_event_windows(shifted_media, explicit_row)
+
+    shifted_range_row = {**point_row, "断裂帧_前": "无", "断裂时间点": "无",
+                         "断裂时间范围_下界": "5.9", "断裂时间范围_上界": "6.0"}
+    shifted_range_windows = plan_event_windows(shifted_media, shifted_range_row)
+    assert next(w for w in shifted_range_windows if w["role"] == "post")["start_frame"] == 60

@@ -76,13 +76,14 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
     assert any(c["status"] == "cropped" for c in break_entries)
     assert any(c["status"] != "cropped" for c in break_entries)
 
-    # An older event_policy_version checkpoint (e.g. v1) must be refused on --resume so stale window bounds are never reused.
-    stale_manifest = json.loads((batch / "manifest.json").read_bytes())
-    stale_manifest["identity"]["inputs"]["event_policy_version"] = 1
+    # Older event_policy_version checkpoints (v1/v2) must be refused on --resume so stale window bounds are never reused.
     saved_mid = (batch / "manifest.json").read_bytes()
-    dump(batch / "manifest.json", stale_manifest)
-    with pytest.raises(virtual.VirtualError, match="input identity differs"):
-        virtual.run(tmp_path, ds / "videos", batch, mode="event-anchor", resume=True)
+    for stale_ver in (1, 2):
+        stale_manifest = json.loads(saved_mid)
+        stale_manifest["identity"]["inputs"]["event_policy_version"] = stale_ver
+        dump(batch / "manifest.json", stale_manifest)
+        with pytest.raises(virtual.VirtualError, match="input identity differs"):
+            virtual.run(tmp_path, ds / "videos", batch, mode="event-anchor", resume=True)
     (batch / "manifest.json").write_bytes(saved_mid)
 
     obj = virtual.run(tmp_path, ds / "videos", batch, mode="event-anchor", resume=True)
@@ -492,3 +493,31 @@ def test_actual_input_pairs_keep_sufficient_same_and_reversed_labels_in_denomina
     res = score.counterfactual_pairs(pairs, rows)
     assert (res["full_clip"]["numerator"], res["full_clip"]["denominator"]) == (1, 2)
     assert (res["actual_input"]["numerator"], res["actual_input"]["denominator"]) == (1, 2)
+
+
+def test_event_anchor_candidate_ids_never_collide_between_no_suffix_and_no_fracture(tmp_path):
+    virtual_root = tmp_path / "data/virtual"
+    payloads, rows = {}, {}
+    for sid, color in (("veval_control", "blue"), ("veval_control_no", "yellow")):
+        path = tmp_path / (sid + ".mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color={color}:size=48x32:rate=10",
+                        "-t", "12", "-c:v", "libx264", str(path)], check=True)
+        payloads[sid] = path.read_bytes()
+    rows["veval_control"] = {"视频帧率": "10", "视频总帧数": "120", "视频时长": "12", "断裂状态": "未断裂",
+                             "异常_未夹紧": "否", "断裂时间点": "无", "断裂帧_前": "无", "断裂帧_后": "无"}
+    rows["veval_control_no"] = {"视频帧率": "10", "视频总帧数": "120", "视频时长": "12", "断裂状态": "发生断裂",
+                                "异常_未夹紧": "否", "断裂时间点": "2.0", "断裂帧_前": "19", "断裂帧_后": "20"}
+    ds = _build_synthetic_dataset(virtual_root, dataset_id="eval-virtual-v1", video_payloads=payloads, row_overrides=rows)
+    package = ds / "manifest.json"
+    package_obj = json.loads(package.read_bytes())
+    for item in package_obj["videos"]:
+        item.update(frames=120, fps=10, duration_s=12)
+    dump(package, package_obj)
+
+    obj = virtual.run(tmp_path, ds / "videos", ds / "sub_video", mode="event-anchor")
+    assert obj["complete"] is True
+    cids = [c["candidate_id"] for c in obj["candidates"]]
+    out_paths = [c["output_path"] for c in obj["candidates"]]
+    assert len(cids) == len(set(cids))
+    assert len(out_paths) == len(set(out_paths))
+    assert all(cid.startswith("veval_") for cid in cids)
