@@ -6,7 +6,7 @@ import subprocess
 import pytest
 
 from script.checks.tests.test_virtual_dataset import _build_synthetic_dataset
-from script.five_label_eval import exclusions, frames, freeze_virtual_subset, infer, manifest_convert, paths, score
+from script.five_label_eval import backends, exclusions, frames, freeze_virtual_subset, infer, manifest_convert, paths, score
 from script.five_label_sft import data_guards
 from script.subvideo_generation import virtual
 from script.subvideo_review.server import OPTIONS, ReviewApp, ReviewError
@@ -219,18 +219,86 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
     with pytest.raises(score.InputError, match="no-image control"):
         score.score(manifest, reviews, no_image_clean, bound)
 
-    # Zero-prediction batches must establish channel via validated run_meta (fail closed if missing).
-    visual_meta = {"run_id": "fake-run", "model_id": "fake", "prompt_id": "fake-prompt",
-                   "eval_subset_id": "eval-virtual-v1", "no_image": False,
-                   "modality": "images", "input_modality": "images", "num_frames": 8}
-    video_meta = {**visual_meta, "run_id": "fake-video", "modality": "video", "input_modality": "video"}
-    no_image_meta = {**visual_meta, "no_image": True, "modality": "text_only"}
+    # Generate real infer.run_inference sidecar .meta.json files (modality='vision_text' / 'video_text' / 'text_only')
+    # and verify score.main() accepts them on both non-empty and zero-prediction runs.
+    class _StubBackend:
+        backend_name = "stub"
+
+        def __init__(self, labels_by_cid):
+            self._labels = labels_by_cid
+
+        def run_identity(self):
+            return {"backend": "stub"}
+
+        def infer_one(self, req):
+            return backends.InferenceResult(
+                status="success",
+                raw_output=json.dumps(self._labels[req.candidate_id], ensure_ascii=False),
+                latency_seconds=0.01,
+            )
+
+        def close(self):
+            pass
+
+    labels_by_cid = {cid: row["labels"] for cid, row in by_cid.items()}
+    reviews_path = inputs / "exported_reviews.jsonl"
+    write_rows(reviews_path, reviews)
+    for chan_idx, (chan_modality, chan_no_image, expected_pair_den) in enumerate((
+        ("images", False, 2),
+        ("video", False, 2),
+        ("images", True, 0),
+    )):
+        pred_file = inputs / f"real_infer_{chan_idx}.jsonl"
+        meta_file = inputs / f"real_infer_{chan_idx}.jsonl.meta.json"
+        infer.run_inference(
+            list(records.values()),
+            manifest,
+            backend=_StubBackend(labels_by_cid),
+            run_id=f"real-run-{chan_idx}",
+            prompt_id="fake-prompt",
+            prompt_text="prompt",
+            model_id="stub-model",
+            frames_dir=None if chan_no_image else inputs,
+            timeout_seconds=10.0,
+            decode_config={"temperature": 0.0, "max_tokens": 128, "top_p": None, "seed": None},
+            output_path=pred_file,
+            meta_output_path=meta_file,
+            eval_subset_id="eval-virtual-v1",
+            no_image=chan_no_image,
+            modality=chan_modality,
+            num_frames=8,
+        )
+        # Non-empty predictions + auto-discovered real infer .meta.json + standalone audit
+        out_nonempty = inputs / f"real_score_nonempty_{chan_idx}"
+        assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
+                           "--predictions", str(pred_file), "--input-reviews", str(audit_path),
+                           "--output", str(out_nonempty)]) == 0
+        got_pairs = json.loads((out_nonempty / "results.json").read_bytes())["groups"]["virtual"]["counterfactual_pairs"]
+        assert (got_pairs["actual_input"]["numerator"], got_pairs["actual_input"]["denominator"]) == (
+            expected_pair_den, expected_pair_den
+        )
+        # Zero predictions + same real infer .meta.json + standalone audit
+        zero_pred_file = inputs / f"real_infer_zero_{chan_idx}.jsonl"
+        zero_pred_file.write_text("", encoding="utf-8")
+        (inputs / f"real_infer_zero_{chan_idx}.jsonl.meta.json").write_bytes(meta_file.read_bytes())
+        out_zero = inputs / f"real_score_zero_{chan_idx}"
+        assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
+                           "--predictions", str(zero_pred_file), "--input-reviews", str(audit_path),
+                           "--output", str(out_zero)]) == 0
+        zero_pairs = json.loads((out_zero / "results.json").read_bytes())["groups"]["virtual"]["counterfactual_pairs"]
+        assert (zero_pairs["actual_input"]["numerator"], zero_pairs["actual_input"]["denominator"]) == (0, expected_pair_den)
+
+    # Zero-prediction batches must establish channel via validated run_meta (fail closed if missing or wrong subset).
+    visual_meta = json.loads((inputs / "real_infer_0.jsonl.meta.json").read_bytes())
+    visual_meta_for_bound = {**visual_meta, "run_id": "fake-run", "model_id": "fake", "prompt_id": "fake-prompt"}
+    video_meta = json.loads((inputs / "real_infer_1.jsonl.meta.json").read_bytes())
+    no_image_meta = json.loads((inputs / "real_infer_2.jsonl.meta.json").read_bytes())
     with pytest.raises(score.InputError, match="run_meta"):
-        score.score(manifest, reviews, [], audit)
+        score.score_with_meta(manifest, reviews, [], audit)
     empty_images = score.score_with_meta(manifest, reviews, [], audit, run_meta=visual_meta)["groups"]["virtual"]["counterfactual_pairs"]
     assert (empty_images["full_clip"]["numerator"], empty_images["full_clip"]["denominator"]) == (0, 2)
     assert (empty_images["actual_input"]["numerator"], empty_images["actual_input"]["denominator"]) == (0, 2)
-    empty_bound = score.score_with_meta(manifest, reviews, [], bound, run_meta=visual_meta)["groups"]["virtual"]["counterfactual_pairs"]
+    empty_bound = score.score_with_meta(manifest, reviews, [], bound, run_meta=visual_meta_for_bound)["groups"]["virtual"]["counterfactual_pairs"]
     assert (empty_bound["actual_input"]["numerator"], empty_bound["actual_input"]["denominator"]) == (0, 2)
     empty_video = score.score_with_meta(manifest, reviews, [], audit, run_meta=video_meta)["groups"]["virtual"]["counterfactual_pairs"]
     assert (empty_video["actual_input"]["numerator"], empty_video["actual_input"]["denominator"]) == (0, 2)
@@ -239,10 +307,9 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
     with pytest.raises(score.InputError, match="no-image control"):
         score.score_with_meta(manifest, reviews, [], bound, run_meta=no_image_meta)
     with pytest.raises(score.InputError, match="run_meta channel"):
-        score.score_with_meta(manifest, reviews, predictions, audit, run_meta=no_image_meta)
+        score.score_with_meta(manifest, reviews, predictions, audit, run_meta={**no_image_meta, "run_id": "fake-run", "model_id": "fake", "prompt_id": "fake-prompt"})
 
-    # Verify CLI --run-meta on an empty predictions JSONL preserves the 0/2 actual_input denominator,
-    # and rejects run_meta missing or mismatching eval_subset_id without writing any output directory.
+    # Reject missing or mismatched eval_subset_id on zero-prediction run_meta without writing output dir.
     no_subset_meta = {k: v for k, v in no_image_meta.items() if k != "eval_subset_id"}
     wrong_subset_meta = {**no_image_meta, "eval_subset_id": "eval-dev-v1"}
     with pytest.raises(score.InputError, match="eval_subset_id"):
@@ -252,9 +319,6 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
 
     empty_preds_path = inputs / "empty_preds.jsonl"
     empty_preds_path.write_text("", encoding="utf-8")
-    reviews_path = inputs / "exported_reviews.jsonl"
-    write_rows(reviews_path, reviews)
-
     bad_meta_path = inputs / "unrelated_no_subset.meta.json"
     dump(bad_meta_path, no_subset_meta)
     rejected_out = inputs / "rejected_empty_score_out"
@@ -270,14 +334,26 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
                        "--run-meta", str(wrong_meta_path), "--output", str(rejected_out)]) == 2
     assert not rejected_out.exists()
 
-    meta_path = inputs / "empty_preds.jsonl.meta.json"
-    dump(meta_path, visual_meta)
-    cli_out = inputs / "empty_score_out"
+    # Explicitly passing an empty --input-reviews file must fail closed (both with predictions and with zero predictions),
+    # while omitting --input-reviews (full-clip-only scoring) still succeeds cleanly.
+    empty_audit_file = inputs / "empty_input_reviews.jsonl"
+    empty_audit_file.write_text("   \n", encoding="utf-8")
+    rejected_empty_audit = inputs / "rejected_empty_audit_out"
     assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
-                       "--predictions", str(empty_preds_path), "--input-reviews", str(audit_path),
-                       "--output", str(cli_out)]) == 0
-    cli_pairs = json.loads((cli_out / "results.json").read_bytes())["groups"]["virtual"]["counterfactual_pairs"]
-    assert (cli_pairs["actual_input"]["numerator"], cli_pairs["actual_input"]["denominator"]) == (0, 2)
+                       "--predictions", str(inputs / "real_infer_0.jsonl"),
+                       "--input-reviews", str(empty_audit_file),
+                       "--output", str(rejected_empty_audit)]) == 2
+    assert not rejected_empty_audit.exists()
+    assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
+                       "--predictions", str(empty_preds_path),
+                       "--input-reviews", str(empty_audit_file),
+                       "--output", str(rejected_empty_audit)]) == 2
+    assert not rejected_empty_audit.exists()
+    full_only_out = inputs / "full_only_score_out"
+    assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
+                       "--predictions", str(inputs / "real_infer_0.jsonl"),
+                       "--output", str(full_only_out)]) == 0
+    assert json.loads((full_only_out / "results.json").read_bytes())["groups"]["virtual"]["counterfactual_pairs"]["actual_input"]["denominator"] == 0
 
     next(p for p in predictions if p["candidate_id"].startswith("veval_slip"))["status"] = "timeout"
     timeout_pairs = score.score(manifest, reviews, predictions, bound)["groups"]["virtual"]["counterfactual_pairs"]
@@ -367,3 +443,40 @@ def test_summary_write_failure_preserves_cropped_clip_and_resumes_without_reenco
     assert cropped[0] not in encoded_on_resume
     assert len(encoded_on_resume) == 1
     assert json.loads((out / "summary.json").read_bytes())["complete"] is True
+
+
+def test_actual_input_pairs_keep_sufficient_same_and_reversed_labels_in_denominator():
+    def make_row(cid, sid, full_val, input_val, pred_val):
+        full_labels = {"断裂状态": "未断裂", "断裂模式": "无法判断", "断裂位置": "无法判断",
+                       "异常情况": {"未夹紧": full_val, "视频异常": "否", "爆炸性断裂": "否"},
+                       "断裂现象": {"伸长": "否", "颈缩": "否", "开裂": "否", "界面分离": "否", "断后脱夹": "否"}}
+        truth = score.human_truth(full_labels)
+        input_truth = {f: dict(cell) for f, cell in truth.items()}
+        input_truth["异常情况.未夹紧"] = score.truth_cell("异常情况.未夹紧", input_val)
+        input_evidence = {f: "sufficient" for f in score.FIELDS}
+        pred_labels = {**full_labels, "异常情况": {**full_labels["异常情况"], "未夹紧": pred_val}}
+        return {
+            "sample": {"candidate_id": cid, "source_id": sid, "source_type": "virtual"},
+            "truth": truth,
+            "input_truth": input_truth,
+            "input_evidence": input_evidence,
+            "extraction": score.extract(json.dumps(pred_labels, ensure_ascii=False)),
+        }
+
+    pairs = [
+        {"pair_id": "same_sufficient", "field": "异常情况.未夹紧",
+         "positive_candidate_id": "veval_p1", "negative_candidate_id": "veval_n1"},
+        {"pair_id": "reversed_sufficient", "field": "异常情况.未夹紧",
+         "positive_candidate_id": "veval_p2", "negative_candidate_id": "veval_n2"},
+    ]
+    rows = [
+        # Pair 1: 8f independent audit says both sides are sufficient '否'; model predicts '否'/'否' -> matches 8f truth (1/1).
+        make_row("veval_p1", "veval_s1", "是", "否", "否"),
+        make_row("veval_n1", "veval_s2", "否", "否", "否"),
+        # Pair 2: 8f independent audit reverses to '否'/'是'; model predicts '是'/'否' -> stays in denominator, wrong on 8f (0/1).
+        make_row("veval_p2", "veval_s3", "是", "否", "是"),
+        make_row("veval_n2", "veval_s4", "否", "是", "否"),
+    ]
+    res = score.counterfactual_pairs(pairs, rows)
+    assert (res["full_clip"]["numerator"], res["full_clip"]["denominator"]) == (1, 2)
+    assert (res["actual_input"]["numerator"], res["actual_input"]["denominator"]) == (1, 2)
