@@ -235,7 +235,12 @@ def _validate_frozen_run_meta(run_meta, frozen, run_identity, pred_channel):
     if run_identity is not None and meta_run_identity != run_identity:
         raise InputError("run_meta identity differs from predictions")
     meta_subset = run_meta.get("eval_subset_id")
-    if meta_subset is not None and meta_subset != frozen.subset_id:
+    if pred_channel is None:
+        if not isinstance(meta_subset, str) or meta_subset != frozen.subset_id:
+            raise InputError(
+                f"run_meta for zero-prediction batch requires eval_subset_id={frozen.subset_id!r}, got {meta_subset!r}"
+            )
+    elif meta_subset is not None and meta_subset != frozen.subset_id:
         raise InputError(f"run_meta eval_subset_id {meta_subset!r} != {frozen.subset_id!r}")
     no_image = run_meta.get("no_image")
     if not isinstance(no_image, bool):
@@ -789,17 +794,31 @@ def main(argv=None):
     parser.add_argument("--allow-excluded", action="store_true", help="Disable DEC-007 exclusion guard (forensic use only)")
     args = parser.parse_args(argv)
     try:
-        from .exclusions import load_dev_exclusions
+        from .exclusions import VIRTUAL_SUBSET, load_dev_exclusions
         exclusions = None if args.allow_excluded else load_dev_exclusions(args.exclusions)
-        run_meta_path = Path(args.run_meta) if args.run_meta else Path(f"{args.predictions}.meta.json")
-        has_run_meta = bool(args.run_meta) or run_meta_path.is_file()
-        run_meta = read_json(run_meta_path) if has_run_meta else None
+        manifest_obj = read_json(args.manifest)
+        reviews_rows = read_jsonl(args.reviews)
+        prediction_rows = read_jsonl(args.predictions)
+        input_review_rows = read_jsonl(args.input_reviews)
+        is_frozen_virtual = (
+            (isinstance(manifest_obj, dict) and manifest_obj.get("eval_subset_id") == VIRTUAL_SUBSET)
+            or any(isinstance(row, dict) and row.get("eval_subset_id") == VIRTUAL_SUBSET for row in prediction_rows)
+        )
+        if args.run_meta:
+            run_meta_path = Path(args.run_meta)
+            run_meta = read_json(run_meta_path)
+        elif is_frozen_virtual and Path(f"{args.predictions}.meta.json").is_file():
+            run_meta_path = Path(f"{args.predictions}.meta.json")
+            run_meta = read_json(run_meta_path)
+        else:
+            run_meta_path = None
+            run_meta = None
         paths = {k: Path(v) for k, v in vars(args).items()
                  if k not in ("output", "exclusions", "allow_excluded", "run_meta") and v is not None}
-        if has_run_meta:
+        if run_meta_path is not None:
             paths["run_meta"] = run_meta_path
-        result = _score_impl(read_json(args.manifest), read_jsonl(args.reviews), read_jsonl(args.predictions),
-                             read_jsonl(args.input_reviews), exclusions=exclusions, enforce_exclusions=not args.allow_excluded,
+        result = _score_impl(manifest_obj, reviews_rows, prediction_rows, input_review_rows,
+                             exclusions=exclusions, enforce_exclusions=not args.allow_excluded,
                              run_meta=run_meta)
         result["input_files"] = {k: {"path": str(p), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for k, p in paths.items()}
         output = Path(args.output)

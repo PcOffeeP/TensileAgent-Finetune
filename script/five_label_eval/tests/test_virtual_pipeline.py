@@ -241,13 +241,37 @@ def test_virtual_pipeline(tmp_path, monkeypatch):
     with pytest.raises(score.InputError, match="run_meta channel"):
         score.score_with_meta(manifest, reviews, predictions, audit, run_meta=no_image_meta)
 
-    # Verify CLI --run-meta on an empty predictions JSONL preserves the 0/2 actual_input denominator.
+    # Verify CLI --run-meta on an empty predictions JSONL preserves the 0/2 actual_input denominator,
+    # and rejects run_meta missing or mismatching eval_subset_id without writing any output directory.
+    no_subset_meta = {k: v for k, v in no_image_meta.items() if k != "eval_subset_id"}
+    wrong_subset_meta = {**no_image_meta, "eval_subset_id": "eval-dev-v1"}
+    with pytest.raises(score.InputError, match="eval_subset_id"):
+        score.score_with_meta(manifest, reviews, [], audit, run_meta=no_subset_meta)
+    with pytest.raises(score.InputError, match="eval_subset_id"):
+        score.score_with_meta(manifest, reviews, [], audit, run_meta=wrong_subset_meta)
+
     empty_preds_path = inputs / "empty_preds.jsonl"
     empty_preds_path.write_text("", encoding="utf-8")
-    meta_path = inputs / "empty_preds.jsonl.meta.json"
-    dump(meta_path, visual_meta)
     reviews_path = inputs / "exported_reviews.jsonl"
     write_rows(reviews_path, reviews)
+
+    bad_meta_path = inputs / "unrelated_no_subset.meta.json"
+    dump(bad_meta_path, no_subset_meta)
+    rejected_out = inputs / "rejected_empty_score_out"
+    assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
+                       "--predictions", str(empty_preds_path), "--input-reviews", str(audit_path),
+                       "--run-meta", str(bad_meta_path), "--output", str(rejected_out)]) == 2
+    assert not rejected_out.exists()
+
+    wrong_meta_path = inputs / "wrong_subset.meta.json"
+    dump(wrong_meta_path, wrong_subset_meta)
+    assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
+                       "--predictions", str(empty_preds_path), "--input-reviews", str(audit_path),
+                       "--run-meta", str(wrong_meta_path), "--output", str(rejected_out)]) == 2
+    assert not rejected_out.exists()
+
+    meta_path = inputs / "empty_preds.jsonl.meta.json"
+    dump(meta_path, visual_meta)
     cli_out = inputs / "empty_score_out"
     assert score.main(["--manifest", str(manifest_path), "--reviews", str(reviews_path),
                        "--predictions", str(empty_preds_path), "--input-reviews", str(audit_path),
