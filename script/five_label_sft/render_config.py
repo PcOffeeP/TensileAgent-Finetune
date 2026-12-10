@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import hashlib
 import json
 import math
@@ -18,6 +18,7 @@ import yaml
 from script.five_label_eval.errors import InputError
 from script.five_label_eval.score import decode_file, extract
 
+from .build_dataset import summarize_upsampling
 from .constants import (
     ADAPTER_PROVENANCE_SCHEMA,
     BUILD_SUMMARY_SCHEMA,
@@ -28,8 +29,11 @@ from .constants import (
     DEFAULT_TEMPLATE,
     ENV_SFT_LLAMAFACTORY_CLI,
     FRAME_LINEAGE_SCHEMA,
+    POST_FRACTURE_UPSAMPLE_FIELD,
+    POST_FRACTURE_UPSAMPLE_VALUE,
     PURE_SYSTEM_PATH,
     SAMPLE_KIND_REAL,
+    SAMPLE_KIND_REAL_UPSAMPLE,
     SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL,
     SAMPLE_KIND_SYNTHETIC_VISUAL_REFUSAL,
     SUPPORTED_SAMPLE_KINDS,
@@ -134,6 +138,11 @@ def _verify_referenced_frame_pngs(
             )
 
 
+def _same_json(left: Any, right: Any) -> bool:
+    """Compare JSON values without treating booleans and numeric counts as interchangeable."""
+    return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+
 def _verify_frame_lineage_jsonl(
     lineage_path: Path,
     dataset_rows: list[dict[str, Any]],
@@ -159,6 +168,17 @@ def _verify_frame_lineage_jsonl(
     kinds: Counter[str] = Counter()
     archetypes: Counter[str] = Counter()
     expected_fps = summary.get("video_fps")
+    real_by_cid = {}
+    matched = {}
+    copy_indices: dict[str, set[int]] = defaultdict(set)
+    factor = 1
+    if "upsampling" in summary:
+        composition = summary["upsampling"]
+        if not isinstance(composition, dict):
+            raise InputError("invalid build_summary upsampling metadata")
+        factor = _require_pos_int(composition.get("factor"), "upsampling.factor")
+        if any(not isinstance(cid, str) for cid in expected_cids) or len(set(expected_cids)) != len(expected_cids):
+            raise InputError("invalid or duplicate exported candidate IDs")
 
     for idx, (line, drow, expected_cid) in enumerate(zip(raw_lines, dataset_rows, expected_cids)):
         try:
@@ -192,7 +212,7 @@ def _verify_frame_lineage_jsonl(
         if not isinstance(drow, dict):
             raise InputError(f"{expected_cid}: expected ShareGPT record")
         media = drow.get("images" if modality == "images" else "videos")
-        if kind != SAMPLE_KIND_REAL:
+        if kind in (SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL, SAMPLE_KIND_SYNTHETIC_VISUAL_REFUSAL):
             messages = drow.get("messages")
             if (not isinstance(messages, list) or len(messages) != 2 or any(
                 not isinstance(m, dict) or not isinstance(m.get("content"), str) or m.get("role") != role
@@ -223,6 +243,38 @@ def _verify_frame_lineage_jsonl(
         ):
             raise InputError(f"{expected_cid}: invalid visual ShareGPT messages")
         user_content = vis_messages[0]["content"]
+        if kind == SAMPLE_KIND_REAL and "upsampling" in summary:
+            answer = vis_messages[1]
+            if (
+                not isinstance(answer, dict)
+                or answer.get("role") != "assistant"
+                or not isinstance(answer.get("content"), str)
+            ):
+                raise InputError(f"{expected_cid}: invalid real target message")
+            labels = decode_file(answer["content"], expected_cid)
+            if not isinstance(labels, dict) or POST_FRACTURE_UPSAMPLE_FIELD not in labels:
+                raise InputError(f"{expected_cid}: missing real fracture target")
+            real_by_cid[expected_cid] = (lrow, drow)
+            if labels[POST_FRACTURE_UPSAMPLE_FIELD] == POST_FRACTURE_UPSAMPLE_VALUE:
+                sid = lrow.get("source_id")
+                if not isinstance(sid, str):
+                    raise InputError(f"{expected_cid}: invalid real source_id")
+                matched[expected_cid] = (sid, _require_pos_int(lrow.get("width"), "width"))
+        elif kind == SAMPLE_KIND_REAL_UPSAMPLE:
+            orig = lrow.get("upsample_of_candidate_id")
+            copy_idx = _require_pos_int(lrow.get("upsample_copy_index"), "upsample_copy_index")
+            if (not isinstance(orig, str) or orig not in matched or copy_idx >= factor
+                    or expected_cid != f"{orig}__upsample_{copy_idx:02d}" or copy_idx in copy_indices[orig]):
+                raise InputError(f"{expected_cid}: invalid upsample original or copy index")
+            orig_lrow, orig_drow = real_by_cid[orig]
+            expected_lineage = {
+                **orig_lrow, "sample_index": idx, "candidate_id": expected_cid, "sample_kind": kind,
+                "upsample_of_candidate_id": orig, "upsample_copy_index": copy_idx,
+                "upsample_reason": f"{POST_FRACTURE_UPSAMPLE_FIELD}=={POST_FRACTURE_UPSAMPLE_VALUE}",
+            }
+            if not _same_json(lrow, expected_lineage) or not _same_json(drow, orig_drow):
+                raise InputError(f"{expected_cid}: upsample lineage or ShareGPT record differs from original")
+            copy_indices[orig].add(copy_idx)
         if modality == "video":
             if user_content.count("<video>") != 1 or user_content.count("<image>") != 0:
                 raise InputError(f"{expected_cid}: video prompt media placeholder mismatch")
@@ -257,6 +309,14 @@ def _verify_frame_lineage_jsonl(
                 raise InputError(
                     f"{lineage_path}:{idx + 1}: frames[{order}].png_sha256 mismatch against verified_frame_sha256s"
                 )
+    if "upsampling" in summary:
+        if factor > 1 and (not matched or any(len(copy_indices[cid]) != factor - 1 for cid in matched)):
+            raise InputError("incomplete upsample copies for matched real candidates")
+        expected = summarize_upsampling(
+            list(matched.values()), factor, kinds[SAMPLE_KIND_REAL], kinds[SAMPLE_KIND_REAL_UPSAMPLE], len(raw_lines),
+        )
+        if not _same_json(summary["upsampling"], expected):
+            raise InputError("build_summary upsampling counts or metadata mismatch against lineage")
     visual, text = kinds[SAMPLE_KIND_SYNTHETIC_VISUAL_REFUSAL], kinds[SAMPLE_KIND_SYNTHETIC_NO_IMAGE_REFUSAL]
     if visual or text or "synthetic_samples" in summary:
         composition = summary.get("synthetic_samples")
@@ -454,6 +514,7 @@ def verify_dataset_bundle(
         "frame_lineage_sha256": actual_lineage_sha,
         "verified_frame_count": verified_frame_count,
         **({"synthetic_samples": summary["synthetic_samples"]} if "synthetic_samples" in summary else {}),
+        **({"upsampling": summary["upsampling"]} if "upsampling" in summary else {}),
         "exported_candidate_count": isolation.get("exported_candidate_count"),
         "exported_source_count": isolation.get("exported_source_count"),
     }
@@ -548,6 +609,8 @@ def verify_rendered_launch(
                 f"pre-launch dataset verification failed for {yaml_path}: {key} drifted "
                 f"(pinned={pinned.get(key)!r}, live={live.get(key)!r}); re-render config before training"
             )
+    if not _same_json(pinned.get("upsampling"), live.get("upsampling")):
+        raise InputError("pre-launch dataset verification failed: upsampling metadata drifted")
     return live
 
 
@@ -604,6 +667,7 @@ def _seal_adapter_provenance_after_verified_run(
         "dataset_sha256": live_bundle["dataset_sha256"],
         "frame_lineage_sha256": live_bundle["frame_lineage_sha256"],
         **({"synthetic_samples": live_bundle["synthetic_samples"]} if "synthetic_samples" in live_bundle else {}),
+        **({"upsampling": live_bundle["upsampling"]} if "upsampling" in live_bundle else {}),
         "yaml_path": str(yaml_path),
         "yaml_sha256": yaml_sha,
         "commands_json_path": str(cmd_path),
@@ -757,6 +821,8 @@ def verify_serve_launch(
         "commands_json_sha256": sha256_file(cmd_path),
         "adapter_dir": str(adapter_dir.resolve()),
     }
+    if "upsampling" in pinned and not _same_json(prov.get("upsampling"), pinned["upsampling"]):
+        raise InputError(f"pre-serve adapter provenance mismatch in {prov_path}: upsampling")
     for key, exp_val in expected_checks.items():
         if prov.get(key) != exp_val:
             raise InputError(
