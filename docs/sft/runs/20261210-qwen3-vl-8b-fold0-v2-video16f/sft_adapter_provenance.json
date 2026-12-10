@@ -1,0 +1,36 @@
+{
+  "schema": "five-label-sft-adapter-provenance/1",
+  "fold": 0,
+  "modality": "video",
+  "num_frames": 16,
+  "lora_module_name": "qwen3vl-fold0-video-16f",
+  "dataset_name": "tensile_five_label_fold0_v2_video_16f",
+  "dataset_dir": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-v2-video16f/input",
+  "dataset_sha256": "94414e5beb872cf40a319183e572523861d6f682c6a12f6ee518f211c87bd9ed",
+  "frame_lineage_sha256": "18c2a80430737659fcfb1b44cc8761b8f40912c2bcbb50881f804dd8bec46121",
+  "synthetic_samples": {
+    "no_image_refusal_count": 40,
+    "visual_refusal_count": 24,
+    "total_synthetic_count": 64,
+    "total_dataset_rows": 950,
+    "refusal_seed": 42,
+    "visual_refusal_video_anomaly": "是",
+    "archetype_counts": {
+      "pure_black": 4,
+      "pure_white": 4,
+      "solid_color": 4,
+      "dynamic_noise": 4,
+      "color_bars_corrupt": 4,
+      "black_flash_flicker": 4
+    }
+  },
+  "yaml_path": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-v2-video16f/qlora_fold0_v2_video16f.yaml",
+  "yaml_sha256": "94e0202e0b2e1277ea8898c88a1706073ce2a49996ea9f4ed01b11f7ca46e8c8",
+  "commands_json_path": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-v2-video16f/qlora_fold0_v2_video16f.yaml.commands.json",
+  "commands_json_sha256": "fc7e54adf50786029533afd93c8cecf5921cd5d87a5a77c17c0ecb41ddd88de9",
+  "adapter_dir": "/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-v2-video16f/adapter",
+  "adapter_config_sha256": "cc9db29a3e7e08e603d90e2307489531f9fa1dff0bef9fa531b7b9f6b3c3d1ba",
+  "adapter_weights_file": "adapter_model.safetensors",
+  "adapter_weights_sha256": "a6ffdde6e421431e8f9a1e8fe99bb5b08834ef3799abc31db1d496046f5cc208",
+  "eval_scope_warning": "DEC-008 §5: Evaluate fold_0 adapter ONLY on eval-dev-v1 ∩ fold_0_val (29 clean val sources). NEVER touch eval-test-v1."
+}
