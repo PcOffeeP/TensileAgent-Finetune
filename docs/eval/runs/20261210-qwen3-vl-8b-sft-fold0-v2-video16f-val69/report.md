@@ -1,4 +1,4 @@
-# Fold 0 v2 纯拒答配方 `Qwen3-VL-8B-Instruct` `video/16f` 原分辨率完整验证报告（`eval-dev-v1 ∩ fold_0_val` 69 条：五方原分辨率对照 + 三轮 Run B 盲测 + 12 条未见坏视频校验 + Ep3 五模式时序探针）
+# Fold 0 v2 纯拒答配方 `Qwen3-VL-8B-Instruct` `video/16f` 原分辨率完整验证报告（`eval-dev-v1 ∩ fold_0_val` 69 条：五方原分辨率对照 + 三轮 Run B 盲测 + 12 条未见坏视频校验 + Ep3 探索性五模式时序探针）
 
 > **隔离与统计口径红线**：本报告严格遵守 [DEC-008](../../../decisions/0008-finetune-base-model-and-sft-recipe.md) §5 与 [`docs/eval/eval-subset.md`](../../eval-subset.md) §3——仅在 **`eval-dev-v1 ∩ fold_0_val`（69 条片段 / 29 个未参与训练的干净源，全部 `real`）** 上评测真实视频能力，严禁跨三画幅档（`w_le_200` / `w_200_400` / `w_gt_400`）合并任何标签指标，全程零触碰封存终测集 `eval-test-v1`。
 
@@ -8,22 +8,21 @@
 
 ## 1. 核心结论摘要
 
-本轮评测在 `ibgua05`（`vLLM 0.35.0`，省略 `--max-pixels` 原分辨率口径，与 [`20261209-qwen3-vl-8b-fold0-video16f-fullres-val69`](../20261209-qwen3-vl-8b-fold0-video16f-fullres-val69/report.md) 逐条 `input_id` 和 `prompt_tokens` **69/69 零差异对齐**）上完成了 Fold 0 v2 全部 3 个检查点（`Ep1 / Ep2 / Ep3`）的 Run A 原分辨率评测、Run B 无图盲测、12 条未见分辨率坏视频视觉拒答校验，以及 Ep3 的 5 模式时序敏感度探针，核心结论如下：
+本轮评测在 `ibgua05`（`vLLM 0.35.0`，省略 `--max-pixels` 原分辨率口径，与 [`20261209-qwen3-vl-8b-fold0-video16f-fullres-val69`](../20261209-qwen3-vl-8b-fold0-video16f-fullres-val69/report.md) 逐条 `input_id` 和 `prompt_tokens` **69/69 零差异对齐**）上完成了 Fold 0 v2 全部 3 个检查点（`Ep1 / Ep2 / Ep3`）的 Run A 原分辨率评测、Run B 无图盲测、12 条未见分辨率坏视频视觉拒答校验，以及一组探索性的 Ep3 五模式时序敏感度探针，核心结论如下：
 
 1. **拒答能力彻底恢复且跨三轮零振荡（v2 核心目标 100% 达成）**：
    - **Run B（`--no-image`，69 条）**：`Ep1 / Ep2 / Ep3` 全部达到 **`100.00%`** 严格单 JSON（三档 `33/33`、`22/22`、`14/14`）且**全部 11 个叶字段 `100.00%` 输出 `"无法判断"`**，彻底消除 v1 中 Ep1→Ep2→Ep3 在 `发生断裂 / 未断裂` 间剧烈振荡的先验幻觉。
    - **12 条未见分辨率坏视频校验（`seed=20261210`，未见画幅 `160×256` / `320×416` / `480×640`，6 类异常 × 2）**：`Ep1 / Ep2 / Ep3` 全部 **`12/12` 精确命中**（`异常情况.视频异常 = "是"` + 其余 10 项 `"无法判断"`，`100%` 严格单 JSON），证明视觉拒答可泛化到训练未见画幅。
-2. **原分辨率视觉主指标未受损，且不同检查点呈现清晰权衡**：
-   - **`v2_ep1_fullres`（召回与五类全对最优）**：
+2. **原分辨率视觉主指标较 Base 保持显著正增益，相对 v1 Ep3 在三轮检查点间呈现明确升跌权衡**：
+   - **`v2_ep1_fullres`（窄/宽画幅召回与五类全对最优）**：
      - `w_le_200`：`断裂状态` **`57.58% (19/33)`**（较 `v1_ep3_fullres` `+6.06 pp`，较 `base_fullres` `+24.24 pp`），`断裂模式` **`36.84% (7/19)`**、`断裂位置` **`42.11% (8/19)`**、`伸长` **`54.55% (18/33)`**、`五类全对` **`24.24% (8/33)`**（v1 的 2 倍）；
      - `w_gt_400`：`断裂状态` **`71.43% (10/14)`**、`断裂模式` **`50.00% (3/6)`**、`断裂位置` **`50.00% (3/6)`**、`伸长` **`64.29% (9/14)`**、`颈缩` **`64.29% (9/14)`**、`五类全对` **`42.86% (6/14)`**（五方最高）；
-     - 短板在 `w_200_400`：`断裂状态` `54.55% (12/22)`（`video_0068` 产生 6 条 `未断裂` 误报）。
-   - **`v2_ep2_fullres`（中画幅误报收敛最好）**：`w_200_400` `断裂状态` 升至五方最高 **`68.18% (15/22)`**（`未断裂` 误报收窄至 2 条），但窄图与宽图 `五类全对` 回落。
-   - **`v2_ep3_fullres`（现象项与低误报最稳，但窄图召回略回落）**：`w_le_200` `颈缩` **`96.97% (32/33)`**、`界面分离` **`96.97% (32/33)`**、`断裂模式` **`36.84% (7/19)`**，但 `断裂状态` 为 `45.45% (15/33)`（较 v1 `-6.06 pp`）；`w_200_400` `断裂状态` `63.64% (14/22)`（`伸长` 升至 `36.36% (8/22)`、`颈缩` 升至 `50.00% (11/22)`）；`w_gt_400` `断裂状态` 持平 **`71.43% (10/14)`**、`断裂模式/位置` 均 **`50.00% (3/6)`**。
-3. **Ep3 5 模式时序敏感度探针（`images/16f`，345/345 = 100% 严格 JSON）确认真实时序依赖**：
-   - `repeat_first`（静帧重复）下三画幅档 `断裂状态` 分别由 `original` 的 `54.55% / 59.09% / 71.43%` 骤降至 `27.27% / 63.64% / 50.00%`（`w_le_200 -27.27 pp`、`w_gt_400 -21.43 pp`，三档 `断裂模式/位置` 几乎归零）；
-   - `reverse`（倒序）三档 `断裂状态` 均下降（`-6.06 pp / -4.55 pp / -14.29 pp`），`w_gt_400` `断裂模式` 暴跌 `-50.00 pp`；
-   - `single_mid`（单中帧）在 `w_le_200` 触发 `81.82% (27/33)` 主动拒答（`断裂状态 -45.45 pp`），表明 v2 学会在缺少时序信息时诚实拒答。
+     - 回落项在 `w_200_400`：`断裂状态` `54.55% (12/22)`（较 v1 Ep3 `-9.09 pp`，`video_0068` 产生 6 条 `未断裂` 误报），`断裂模式` `28.57% (2/7)`。
+   - **`v2_ep2_fullres`（中画幅 `断裂状态` 与误报收敛最好）**：`w_200_400` `断裂状态` 升至五方最高 **`68.18% (15/22)`**（较 v1 Ep3 `+4.55 pp`，`未断裂` 误报收窄至 2 条），但 `w_le_200` `断裂状态` 回落至 `48.48% (16/33)`、`w_gt_400` `五类全对` 回落至 `21.43% (3/14)`。
+   - **`v2_ep3_fullres`（现象项改善，窄画幅状态与中画幅模式小幅回落）**：相对 `v1_ep3_fullres`，改善项包括 `w_le_200` `断裂模式`（`+10.53 pp` 至 `36.84%`）、`伸长`（`+9.09 pp` 至 `51.52%`）、`颈缩`（`+9.09 pp` 至 `96.97%`）、`界面分离`（`+6.06 pp` 至 `96.97%`）与 `w_200_400` `伸长`/`颈缩`（`+9.09 pp / +4.55 pp`）；回落项包括 `w_le_200` `断裂状态` 少判对 2 条（`17/33 → 15/33`，`-6.06 pp`）、`断裂位置` 少判对 2 条（`7/19 → 5/19`，`-10.53 pp`）、`w_200_400` `断裂模式` 少判对 1 条（`4/7 → 3/7`，`-14.29 pp`）及 `w_gt_400` `五类全对` 少 1 条（`5/14 → 4/14`，`-7.14 pp`），而 `w_200_400` / `w_gt_400` `断裂状态` 与 v1 Ep3 持平（`63.64%` / `71.43%`）。
+3. **Ep3 探索性五模式时序探针（`images/16f`，345/345 = 100% 严格 JSON；非正式 `temporal_probe compare` 验收口径）**：
+   - **口径边界声明**：该组 5 模式多图探针在推理时未显式传 `--max-pixels`，5 份 `meta/tp_*_predictions.jsonl.meta.json` 均记录 `max_pixels=null` 与 `http_server_default_unverified`，**未通过 `script/five_label_eval/temporal_probe.py` 的正式 `compare` 像素上限校验**（`effective max_pixels is unverified`），因此仅由 `width_band_report.py` 汇总作为**探索性观测记录**，不作为正式机器校验的时序对照证明；如需正式对照，须按 [`fold0-val-69-baseline-and-eval-checklist.md`](../fold0-val-69-baseline-and-eval-checklist.md) 显式指定多图 `max_pixels` 重跑并运行 `temporal_probe compare`。
+   - **探索性观测现象**：`repeat_first`（静帧重复）下，`w_le_200` 与 `w_gt_400` 的 `断裂状态` 较 `tp_original` 分别下降 **`-27.27 pp`**（`54.55% → 27.27%`）和 **`-21.43 pp`**（`71.43% → 50.00%`），`w_200_400` 上升 **`+4.55 pp`**（`59.09% → 63.64%`，`13/22 → 14/22`），同时三档 `断裂模式`/`断裂位置` 均大幅回落；`reverse`（倒序）三档 `断裂状态` 均下降（`-6.06 pp / -4.55 pp / -14.29 pp`），`w_gt_400` `断裂模式` 下降 `-50.00 pp`；`single_mid`（单中帧）在 `w_le_200` 触发 `81.82% (27/33)` 主动拒答（`断裂状态 -45.45 pp`）。
 4. **遗留短板（明确下一步 Fold 0 v3 与 B3 方向）**：
    - **`已断裂` 仍受类别极端稀疏制约**：Fold 0 训练集仅 61/950 条（6.4%，`w_le_200` 49 条 / `w_200_400` 8 条 / `w_gt_400` 4 条），`val69` 中仅 4 条 `已断裂`（三档 2/1/1），已规划 Fold 0 v3 轻量 2× 上采样对照（PR #20）并结合后续人工复核 B3 解锁 Fold 1/2 扩充真实来源。
    - **`w_200_400` 误报持续集中于单一来源 `video_0068`**，其余 7 个中画幅源与 `w_le_200`/`w_gt_400` 保持零 `未断裂` 误报。
@@ -108,9 +107,9 @@
 
 ---
 
-## 5. Ep3 五模式时序敏感度探针（`images/16f`，345/345 严格单 JSON）
+## 5. Ep3 探索性五模式时序探针（`images/16f`，345/345 严格单 JSON；未过 `temporal_probe compare` 正式像素上限校验）
 
-完整逐档数值与配对增量见 [`paired_5mode_tp_ep3.md`](paired_5mode_tp_ep3.md)（结构化 JSON 见 [`paired_5mode_tp_ep3.json`](paired_5mode_tp_ep3.json)）：
+> **边界提示**：本节 5 模式多图请求均未显式传 `--max-pixels`（`meta/tp_*_predictions.jsonl.meta.json` 记录 `max_pixels=null`、`effective_image_processor=http_server_default_unverified`），因而不满足 `script/five_label_eval/temporal_probe.py` `compare` 子命令的显式 `max_pixels` 校验门槛。下表由通用分档工具 [`paired_5mode_tp_ep3.md`](paired_5mode_tp_ep3.md)（结构化 JSON 见 [`paired_5mode_tp_ep3.json`](paired_5mode_tp_ep3.json)）生成，**仅作探索性观测归档**；正式时序对照须按 [`fold0-val-69-baseline-and-eval-checklist.md`](../fold0-val-69-baseline-and-eval-checklist.md) 显式指定多图 `max_pixels` 重跑并经 `temporal_probe compare` 验收。
 
 | 探针模式（`qwen3vl-fold0-v2-ep3`） | `w_le_200` `断裂状态`（`unc` / 相对 `orig` Δ） | `w_200_400` `断裂状态`（`unc` / 相对 `orig` Δ） | `w_gt_400` `断裂状态`（`unc` / 相对 `orig` Δ） | `断裂模式`（三档） |
 | --- | --- | --- | --- | --- |
@@ -128,5 +127,5 @@
 - [`paired_5way_v2_vs_v1_and_base.md`](paired_5way_v2_vs_v1_and_base.md) / [`paired_5way_v2_vs_v1_and_base.json`](paired_5way_v2_vs_v1_and_base.json)：同引擎原分辨率五方（`base_fullres`、`v1_ep3_fullres`、`v2_ep1/2/3_fullres`）严格配对分档报告
 - [`paired_v2_ep1_runa_vs_runb.md`](paired_v2_ep1_runa_vs_runb.md) / [`paired_v2_ep1_runa_vs_runb.json`](paired_v2_ep1_runa_vs_runb.json)、[`paired_v2_ep2_runa_vs_runb.md`](paired_v2_ep2_runa_vs_runb.md) / [`paired_v2_ep2_runa_vs_runb.json`](paired_v2_ep2_runa_vs_runb.json)、[`paired_v2_ep3_runa_vs_runb.md`](paired_v2_ep3_runa_vs_runb.md) / [`paired_v2_ep3_runa_vs_runb.json`](paired_v2_ep3_runa_vs_runb.json)：三轮检查点严格配对 Run A vs Run B 分档报告
 - [`bad_video_sanity_ep1.json`](bad_video_sanity_ep1.json) / [`bad_video_sanity_ep2.json`](bad_video_sanity_ep2.json) / [`bad_video_sanity_ep3.json`](bad_video_sanity_ep3.json)：12 条未见分辨率坏视频视觉拒答逐条验证记录
-- [`paired_5mode_tp_ep3.md`](paired_5mode_tp_ep3.md) / [`paired_5mode_tp_ep3.json`](paired_5mode_tp_ep3.json)：Ep3 五模式时序敏感度探针分档对照报告
+- [`paired_5mode_tp_ep3.md`](paired_5mode_tp_ep3.md) / [`paired_5mode_tp_ep3.json`](paired_5mode_tp_ep3.json)：Ep3 探索性五模式时序探针分档对照记录（`max_pixels=null / http_server_default_unverified`，未过 `temporal_probe compare` 正式像素上限校验）
 - `meta/`：全部 11 份推理元数据 sidecar（`runa_ep{1,2,3}`、`runb_ep{1,2,3}` 与 `tp_{original,reverse,shuffle,repeat_first,single_mid}` 的 `*_predictions.jsonl.meta.json`；原始逐样本 `results.json`、`predictions.jsonl` 与 `vllm_*.log` 留存于集群 `ibgua05:/home/liuyang/workspace/code/TensileAgent-Finetune/evaluations/runs/20261210-qwen3-vl-8b-sft-fold0-v2-video16f-val69/`）
