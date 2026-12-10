@@ -12,7 +12,7 @@ import sys
 from typing import Any
 
 from script.five_label_eval.errors import InputError
-from script.five_label_eval.exclusions import candidate_ids_sha256
+from script.five_label_eval.exclusions import assert_training_ids_allowed, candidate_ids_sha256
 from script.five_label_eval.frames import (
     CLIP_TO_MODEL_INPUT,
     DEFAULT_RESIZE,
@@ -34,7 +34,10 @@ from .constants import (
     BUILD_SUMMARY_SCHEMA,
     DEFAULT_PROMPT_REL,
     DEFAULT_REFUSAL_SEED,
+    POST_FRACTURE_UPSAMPLE_FIELD,
+    POST_FRACTURE_UPSAMPLE_VALUE,
     SAMPLE_KIND_REAL,
+    SAMPLE_KIND_REAL_UPSAMPLE,
     FRAME_LINEAGE_SCHEMA,
     QWEN3_VL_TEMPORAL_PATCH_SIZE,
     REPO_ROOT,
@@ -46,7 +49,7 @@ from .constants import (
 )
 from .data_guards import (
     FoldIsolationContext,
-    RESERVED_DATASET_NAMES,
+    RESERVED_DATASET_NAMES as RESERVED_DATASET_NAMES,
     SelectedTrainSample,
     assert_no_fold_leakage,
     assert_no_input_output_collision,
@@ -626,6 +629,27 @@ def _compute_distributions(samples: list[SelectedTrainSample]) -> dict[str, Any]
     }
 
 
+def summarize_upsampling(matched: list[tuple[str, int]], factor: int, real: int, added: int, total: int) -> dict:
+    """Report unique target (source ID, width) entries separately from repeated training rows."""
+    clips: Counter[str] = Counter()
+    sources: dict[str, set[str]] = defaultdict(set)
+    for sid, width in matched:
+        bucket = size_bucket(width)
+        clips[bucket] += 1
+        sources[bucket].add(sid)
+    return {
+        "target_field": POST_FRACTURE_UPSAMPLE_FIELD, "target_value": POST_FRACTURE_UPSAMPLE_VALUE,
+        "factor": factor, "matched_real_candidate_count": len(matched),
+        "matched_real_source_count": len({sid for sid, _ in matched}),
+        "added_upsample_row_count": added, "effective_target_row_count": len(matched) * factor,
+        "total_real_and_upsampled_rows": real + added, "total_dataset_rows": total,
+        "by_size_bucket": {
+            wb: {"matched_candidates": clips[wb], "matched_sources": len(sources[wb]), "added_rows": clips[wb] * (factor - 1)}
+            for wb in WIDTH_BUCKETS
+        },
+    }
+
+
 def build_fold_sft_dataset(
     *,
     fold: int,
@@ -654,6 +678,7 @@ def build_fold_sft_dataset(
     max_safe_train_frame_pixels: int | None = None,
     no_image_refusal_count: int = 0,
     visual_refusal_count: int = 0,
+    post_fracture_upsample_factor: int = 1,
     refusal_seed: int = DEFAULT_REFUSAL_SEED,
     fail_on_lf_downscale: bool = False,
     overwrite: bool = False,
@@ -664,6 +689,8 @@ def build_fold_sft_dataset(
             raise InputError(f"{name} must be a non-negative integer, got {count!r}")
     if type(refusal_seed) is not int:
         raise InputError(f"refusal_seed must be an integer, got {refusal_seed!r}")
+    if type(post_fracture_upsample_factor) is not int or post_fracture_upsample_factor < 1:
+        raise InputError("post_fracture_upsample_factor must be a positive integer")
     preset = get_channel_preset(modality, num_frames)
     validate_safe_output_path(output_dir, label="output_dir")
     root = Path(repo_root).resolve()
@@ -708,10 +735,36 @@ def build_fold_sft_dataset(
     isolation_checks = assert_no_fold_leakage(ctx, samples, context=f"build_dataset:fold_{fold}")
 
     refusals = plan_refusals(ctx, visual_refusal_count, no_image_refusal_count, num_frames)
+    matched_post_fracture = [s for s in samples if s.labels.get(POST_FRACTURE_UPSAMPLE_FIELD) == POST_FRACTURE_UPSAMPLE_VALUE]
+    upsample_plans = []
+    upsample_preflight_entries = []
+    if post_fracture_upsample_factor > 1:
+        if not matched_post_fracture:
+            raise InputError(f"upsampling requires confirmed training samples labelled {POST_FRACTURE_UPSAMPLE_VALUE}")
+        reserved = set(ctx.manifest_by_id).union(
+            (row["source_id"] for row in ctx.review_candidates.values()),
+            ctx.fold_train_sources, ctx.fold_val_sources, ctx.test_sources, ctx.eval_test_sources,
+            ctx.eval_dev_cids, ctx.eval_test_cids, ctx.exclusions.excluded_candidate_ids,
+            ctx.exclusions.excluded_source_ids, ctx.exclusions.isolated_virtual_ids,
+            (row[key] for row in refusals for key in ("candidate_id", "source_id")),
+        )
+        original_indices = {s.candidate_id: i for i, s in enumerate(samples)}
+        for copy_idx in range(1, post_fracture_upsample_factor):
+            for sample in matched_post_fracture:
+                cid = _validate_safe_component(f"{sample.candidate_id}__upsample_{copy_idx:02d}", "candidate_id")
+                assert_training_ids_allowed(cid, sample.source_id)
+                if cid in reserved:
+                    raise InputError(f"upsample ID overlaps reserved ID: {cid}")
+                reserved.add(cid)
+                upsample_plans.append((cid, original_indices[sample.candidate_id], copy_idx))
+                upsample_preflight_entries.append(dict(
+                    candidate_id=cid, source_id=sample.source_id, sample_kind=SAMPLE_KIND_REAL_UPSAMPLE,
+                    width=sample.width, height=sample.height, total_frames=sample.total_frames,
+                ))
 
     # Offline token/cutoff_len & short-clip preflight (fail-closed).
     preflight_report = run_preflight_on_samples(
-        [*samples, *refusals],
+        [*samples, *upsample_preflight_entries, *refusals],
         modality=modality,
         num_frames=num_frames,
         cutoff_len=cutoff_len if cutoff_len is not None else preset.cutoff_len,
@@ -727,7 +780,8 @@ def build_fold_sft_dataset(
         fail_on_lf_downscale=fail_on_lf_downscale,
     )
     preflight_report["fold"] = fold
-    preflight_report["scope"] = "confirmed_train_with_refusals" if refusals else "confirmed_train"
+    extras = [name for name, rows in (("upsampling", upsample_plans), ("refusals", refusals)) if rows]
+    preflight_report["scope"] = "confirmed_train" + ("_with_" + "_and_".join(extras) if extras else "")
     preflight_bytes = (json.dumps(preflight_report, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
 
     manifest_records: dict[str, dict[str, Any]] | None = None
@@ -833,6 +887,15 @@ def build_fold_sft_dataset(
                 frame_paths=frame_paths,
             )
         )
+
+    for cid, original_index, copy_idx in upsample_plans:
+        original = lineage_rows[original_index]
+        lineage_rows.append({
+            **original, "sample_index": len(dataset_rows), "candidate_id": cid, "sample_kind": SAMPLE_KIND_REAL_UPSAMPLE,
+            "upsample_of_candidate_id": original["candidate_id"], "upsample_copy_index": copy_idx,
+            "upsample_reason": f"{POST_FRACTURE_UPSAMPLE_FIELD}=={POST_FRACTURE_UPSAMPLE_VALUE}",
+        })
+        dataset_rows.append(dataset_rows[original_index])
 
     dataset_file_name = f"{ds_name}.json"
     synthetic_dir = out_dir / "synthetic_frames"
@@ -1008,6 +1071,10 @@ def build_fold_sft_dataset(
         },
         "exported_source_ids": sorted({s.source_id for s in samples}),
         "exported_candidate_ids": exported_ids,
+        "upsampling": summarize_upsampling(
+            [(s.source_id, s.width) for s in matched_post_fracture], post_fracture_upsample_factor,
+            len(samples), len(upsample_plans), len(dataset_rows),
+        ),
         "synthetic_samples": {
             "no_image_refusal_count": no_image_refusal_count, "visual_refusal_count": visual_refusal_count,
             "total_synthetic_count": len(refusals), "total_dataset_rows": len(dataset_rows),
@@ -1040,6 +1107,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", required=True, help="Directory to write dataset JSON, dataset_info.json, and summaries")
     parser.add_argument("--no-image-refusal-count", type=int, default=0)
     parser.add_argument("--visual-refusal-count", type=int, default=0)
+    parser.add_argument("--post-fracture-upsample-factor", type=int, default=1)
     parser.add_argument("--refusal-seed", type=int, default=DEFAULT_REFUSAL_SEED)
     parser.add_argument("--dataset-name", help="LlamaFactory dataset key (default: tensile_five_label_fold{k}_{modality}_{K}f)")
     parser.add_argument("--frames-manifest", help="Optional records*.jsonl from script/five_label_eval/frames.py")
@@ -1076,6 +1144,7 @@ def main(argv: list[str] | None = None) -> int:
             dataset_name=args.dataset_name,
             no_image_refusal_count=args.no_image_refusal_count,
             visual_refusal_count=args.visual_refusal_count,
+            post_fracture_upsample_factor=args.post_fracture_upsample_factor,
             refusal_seed=args.refusal_seed,
             frames_manifest=Path(args.frames_manifest) if args.frames_manifest else None,
             frames_dir=Path(args.frames_dir) if args.frames_dir else None,

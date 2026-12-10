@@ -30,6 +30,7 @@ from script.five_label_eval.score import decode_file
 
 from .constants import (
     SAMPLE_KIND_REAL,
+    SAMPLE_KIND_REAL_UPSAMPLE,
     CORRESPONDENCE_AUDIT_SCHEMA,
     DEFAULT_NCC_THRESHOLD,
     DEFAULT_ROI_MANIFEST_REL,
@@ -581,6 +582,8 @@ def build_contact_sheets_and_audit(
         if missing:
             raise InputError(f"requested --candidate-ids absent from {lin_path}: {missing}")
         selected = [by_cid[c] for c in wanted]
+        if any(r.get("sample_kind") == SAMPLE_KIND_REAL_UPSAMPLE for r in selected):
+            raise InputError("upsampled copies share L0/L1/L2/L3 frames with their originals; select original real candidate IDs")
         if any(r.get("sample_kind", SAMPLE_KIND_REAL) != SAMPLE_KIND_REAL for r in selected):
             raise InputError("synthetic refusal samples have no L0/L1/L2 source videos; select real candidate IDs")
     if not real_rows:
