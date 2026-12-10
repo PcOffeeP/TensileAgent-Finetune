@@ -1,0 +1,64 @@
+{
+  "schema": "five-label-sft-adapter-provenance/1",
+  "fold": 0,
+  "modality": "video",
+  "num_frames": 16,
+  "lora_module_name": "qwen3vl-fold0-video-16f",
+  "dataset_name": "tensile_five_label_fold0_v3_video_16f",
+  "dataset_dir": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/input",
+  "dataset_sha256": "ef52e91ba47d839253d4b06dc38f14415448d9d2a0b1ab1355cedb87f6d7342f",
+  "frame_lineage_sha256": "efa81064ff41daac1e0d62decccca3170332c580d2ed422d913292ef8f0984e2",
+  "synthetic_samples": {
+    "no_image_refusal_count": 40,
+    "visual_refusal_count": 24,
+    "total_synthetic_count": 64,
+    "total_dataset_rows": 1011,
+    "refusal_seed": 42,
+    "visual_refusal_video_anomaly": "是",
+    "archetype_counts": {
+      "pure_black": 4,
+      "pure_white": 4,
+      "solid_color": 4,
+      "dynamic_noise": 4,
+      "color_bars_corrupt": 4,
+      "black_flash_flicker": 4
+    }
+  },
+  "upsampling": {
+    "target_field": "断裂状态",
+    "target_value": "已断裂",
+    "factor": 2,
+    "matched_real_candidate_count": 61,
+    "matched_real_source_count": 27,
+    "added_upsample_row_count": 61,
+    "effective_target_row_count": 122,
+    "total_real_and_upsampled_rows": 947,
+    "total_dataset_rows": 1011,
+    "by_size_bucket": {
+      "w_le_200": {
+        "matched_candidates": 49,
+        "matched_sources": 21,
+        "added_rows": 49
+      },
+      "w_200_400": {
+        "matched_candidates": 8,
+        "matched_sources": 4,
+        "added_rows": 8
+      },
+      "w_gt_400": {
+        "matched_candidates": 4,
+        "matched_sources": 2,
+        "added_rows": 4
+      }
+    }
+  },
+  "yaml_path": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/qlora_fold0_v3_video16f.yaml",
+  "yaml_sha256": "3003e818fd24e893768f01aca57257d9f77c83aacdafcfebd206993800b75f3b",
+  "commands_json_path": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/qlora_fold0_v3_video16f.yaml.commands.json",
+  "commands_json_sha256": "69285ae4bc45f3858d2d49ae418655e463b7b60e3fb5edeb5bdf130d8a57e7c8",
+  "adapter_dir": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/adapter",
+  "adapter_config_sha256": "68be1ca612d640be4ab34bd0e1d356a79fdb122f368cb6bebd84a6b6d44ebff5",
+  "adapter_weights_file": "adapter_model.safetensors",
+  "adapter_weights_sha256": "98882a659cdc973b823cca1de27dc0645af397341b39447e540a9a3b0335fac0",
+  "eval_scope_warning": "DEC-008 §5: Evaluate fold_0 adapter ONLY on eval-dev-v1 ∩ fold_0_val (29 clean val sources). NEVER touch eval-test-v1."
+}

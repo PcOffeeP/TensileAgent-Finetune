@@ -1,0 +1,1301 @@
+{
+  "run_id": "v3_ep3_fullres",
+  "model_id": "v3_ep3",
+  "prompt_id": "prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf",
+  "run_status": "completed",
+  "no_image": false,
+  "modality": "video_text",
+  "input_modality": "video",
+  "num_frames": 16,
+  "payload_format": "vllm_video_url_jpeg_seq_png_bytes",
+  "decode_config": {
+    "temperature": 0.0,
+    "max_tokens": 512,
+    "top_p": null,
+    "seed": null
+  },
+  "sampling_policy": {
+    "sampling_rule": "evenly_spaced_inclusive",
+    "target_frame_count": 16,
+    "short_clip_policy": "fail_closed",
+    "resize": null
+  },
+  "backend_identity": {
+    "backend": "http",
+    "model_id": "v3_ep3",
+    "api_model_name": "v3_ep3",
+    "base_url": "http://127.0.0.1:18080/v1",
+    "completions_url": "http://127.0.0.1:18080/v1/chat/completions",
+    "api_key_env": null,
+    "no_image": false,
+    "modality": "video_text",
+    "input_modality": "video",
+    "num_frames": 16,
+    "payload_format": "vllm_video_url_jpeg_seq_png_bytes",
+    "max_pixels": null,
+    "sampling_policy": {
+      "sampling_rule": "evenly_spaced_inclusive",
+      "target_frame_count": 16,
+      "short_clip_policy": "fail_closed",
+      "resize": null
+    },
+    "timeout_seconds": 600.0,
+    "decode_config": {
+      "temperature": 0.0,
+      "max_tokens": 512,
+      "top_p": null,
+      "seed": null
+    },
+    "output_unwrapping": "none"
+  },
+  "total_requests": 69,
+  "status_counts": {
+    "success": 69,
+    "request_failed": 0,
+    "timeout": 0
+  },
+  "requests": [
+    {
+      "candidate_id": "video_0001_fracture_02",
+      "request_id": "v3_ep3_fullres/video_0001_fracture_02",
+      "input_id": "video:16f:input@sha256:99d23e365761f2f70a5bab91041f22c55ad0625a4aa8c6866d6c5c1fce125b4b",
+      "status": "success",
+      "latency_seconds": 3.3616971857845783,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1277,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:99d23e365761f2f70a5bab91041f22c55ad0625a4aa8c6866d6c5c1fce125b4b"
+    },
+    {
+      "candidate_id": "video_0004_fracture_02",
+      "request_id": "v3_ep3_fullres/video_0004_fracture_02",
+      "input_id": "video:16f:input@sha256:6c658b9cf6125e01c2e32e46345255d345d843d092e38e4147c8e9fb65752a29",
+      "status": "success",
+      "latency_seconds": 3.244827464222908,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 965,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:6c658b9cf6125e01c2e32e46345255d345d843d092e38e4147c8e9fb65752a29"
+    },
+    {
+      "candidate_id": "video_0004_pre_05",
+      "request_id": "v3_ep3_fullres/video_0004_pre_05",
+      "input_id": "video:16f:input@sha256:68b41fe8a29a089b51f51351045f9b6dadbf6c51eb297f347f9c2f1b00f1dc00",
+      "status": "success",
+      "latency_seconds": 3.1882412880659103,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 963,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:68b41fe8a29a089b51f51351045f9b6dadbf6c51eb297f347f9c2f1b00f1dc00"
+    },
+    {
+      "candidate_id": "video_0007_fracture_01",
+      "request_id": "v3_ep3_fullres/video_0007_fracture_01",
+      "input_id": "video:16f:input@sha256:3b06e81ba5c6e0c9ee064ce7c950c5717d45557243f695d5e93913dbd1805ba7",
+      "status": "success",
+      "latency_seconds": 3.4997938349843025,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1718,
+          "total_tokens": 1812,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:3b06e81ba5c6e0c9ee064ce7c950c5717d45557243f695d5e93913dbd1805ba7"
+    },
+    {
+      "candidate_id": "video_0007_pre_10",
+      "request_id": "v3_ep3_fullres/video_0007_pre_10",
+      "input_id": "video:16f:input@sha256:1d687d75e6dc67a530acea6f1bfc00e8f85a120b80cadca1b4ce73084f60f611",
+      "status": "success",
+      "latency_seconds": 3.4675164446234703,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1718,
+          "total_tokens": 1812,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:1d687d75e6dc67a530acea6f1bfc00e8f85a120b80cadca1b4ce73084f60f611"
+    },
+    {
+      "candidate_id": "video_0009_pre_04",
+      "request_id": "v3_ep3_fullres/video_0009_pre_04",
+      "input_id": "video:16f:input@sha256:85c7b2ed7fe243b3a36456b995419e7d4b1a2dcf410f209015070a384ce0fcef",
+      "status": "success",
+      "latency_seconds": 3.1952242329716682,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:85c7b2ed7fe243b3a36456b995419e7d4b1a2dcf410f209015070a384ce0fcef"
+    },
+    {
+      "candidate_id": "video_0009_pre_08",
+      "request_id": "v3_ep3_fullres/video_0009_pre_08",
+      "input_id": "video:16f:input@sha256:7fd41e2eaa43dd0184cce36051697928d17d0dc3a452558513e5abb61d4a0fec",
+      "status": "success",
+      "latency_seconds": 3.2011080235242844,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7fd41e2eaa43dd0184cce36051697928d17d0dc3a452558513e5abb61d4a0fec"
+    },
+    {
+      "candidate_id": "video_0011_fracture_02",
+      "request_id": "v3_ep3_fullres/video_0011_fracture_02",
+      "input_id": "video:16f:input@sha256:98edf80bf31a31362183b4a0c272e59f5d6bd2748209c7b40811490ab7da0d04",
+      "status": "success",
+      "latency_seconds": 3.1864826194941998,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 838,
+          "total_tokens": 932,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:98edf80bf31a31362183b4a0c272e59f5d6bd2748209c7b40811490ab7da0d04"
+    },
+    {
+      "candidate_id": "video_0011_pre_05",
+      "request_id": "v3_ep3_fullres/video_0011_pre_05",
+      "input_id": "video:16f:input@sha256:45c53cf62d148ddd1d686c5766c1de73c76e172c894e4a4d6fc7e6aa33dc0ea4",
+      "status": "success",
+      "latency_seconds": 3.1822130009531975,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 838,
+          "total_tokens": 932,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:45c53cf62d148ddd1d686c5766c1de73c76e172c894e4a4d6fc7e6aa33dc0ea4"
+    },
+    {
+      "candidate_id": "video_0012_fracture_01",
+      "request_id": "v3_ep3_fullres/video_0012_fracture_01",
+      "input_id": "video:16f:input@sha256:311e778b4d460967549d2e96123dd272a00a62f3c2c51093ee878db9335ccbbe",
+      "status": "success",
+      "latency_seconds": 4.195407547056675,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3806,
+          "total_tokens": 3900,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:311e778b4d460967549d2e96123dd272a00a62f3c2c51093ee878db9335ccbbe"
+    },
+    {
+      "candidate_id": "video_0012_pre_05",
+      "request_id": "v3_ep3_fullres/video_0012_pre_05",
+      "input_id": "video:16f:input@sha256:d61e2efeecb64e78a0a1c8bb3e38b65e39c6294dcd3f52644108c063f73165fc",
+      "status": "success",
+      "latency_seconds": 4.174196686595678,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3806,
+          "total_tokens": 3899,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:d61e2efeecb64e78a0a1c8bb3e38b65e39c6294dcd3f52644108c063f73165fc"
+    },
+    {
+      "candidate_id": "video_0014_fracture_01",
+      "request_id": "v3_ep3_fullres/video_0014_fracture_01",
+      "input_id": "video:16f:input@sha256:94ed0a42295e217b73b3a3ecb1453ea809fe69c48e65a8007a1a047a95d0182e",
+      "status": "success",
+      "latency_seconds": 3.8234802670776844,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2694,
+          "total_tokens": 2789,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:94ed0a42295e217b73b3a3ecb1453ea809fe69c48e65a8007a1a047a95d0182e"
+    },
+    {
+      "candidate_id": "video_0014_pre_02",
+      "request_id": "v3_ep3_fullres/video_0014_pre_02",
+      "input_id": "video:16f:input@sha256:2eb6b5ce58a0759839817eeb9e612eec41d35bb8b1098c2ffaff42afa0d24f4d",
+      "status": "success",
+      "latency_seconds": 3.767480216920376,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2694,
+          "total_tokens": 2787,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:2eb6b5ce58a0759839817eeb9e612eec41d35bb8b1098c2ffaff42afa0d24f4d"
+    },
+    {
+      "candidate_id": "video_0014_pre_06",
+      "request_id": "v3_ep3_fullres/video_0014_pre_06",
+      "input_id": "video:16f:input@sha256:c04f5b3953dd3e98c2507a34b386c601945b5c10bb33f7dd0a5e7e42d7e36b51",
+      "status": "success",
+      "latency_seconds": 3.7691235169768333,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2694,
+          "total_tokens": 2787,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:c04f5b3953dd3e98c2507a34b386c601945b5c10bb33f7dd0a5e7e42d7e36b51"
+    },
+    {
+      "candidate_id": "video_0015_coverage_01",
+      "request_id": "v3_ep3_fullres/video_0015_coverage_01",
+      "input_id": "video:16f:input@sha256:25c65e7cc2078ee13d603e0d547b637d5ea33873da1387a8fb10709546566603",
+      "status": "success",
+      "latency_seconds": 4.9597607888281345,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 6198,
+          "total_tokens": 6292,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:25c65e7cc2078ee13d603e0d547b637d5ea33873da1387a8fb10709546566603"
+    },
+    {
+      "candidate_id": "video_0016_fracture_01",
+      "request_id": "v3_ep3_fullres/video_0016_fracture_01",
+      "input_id": "video:16f:input@sha256:287cb4533c89886c512561ed484efa31647a3de7d4b7b6553d0af6b36f009cb6",
+      "status": "success",
+      "latency_seconds": 3.3597379699349403,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1382,
+          "total_tokens": 1476,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:287cb4533c89886c512561ed484efa31647a3de7d4b7b6553d0af6b36f009cb6"
+    },
+    {
+      "candidate_id": "video_0017_fracture_01",
+      "request_id": "v3_ep3_fullres/video_0017_fracture_01",
+      "input_id": "video:16f:input@sha256:31738b36d9647fdbd79bd1a754a5908b2b3d7d3b6a7baa31f6d52fd4bda88973",
+      "status": "success",
+      "latency_seconds": 3.2476247288286686,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1053,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:31738b36d9647fdbd79bd1a754a5908b2b3d7d3b6a7baa31f6d52fd4bda88973"
+    },
+    {
+      "candidate_id": "video_0017_fracture_04",
+      "request_id": "v3_ep3_fullres/video_0017_fracture_04",
+      "input_id": "video:16f:input@sha256:d7de13d76beb639a4bb77242cab3bacd030b3ff68dccb8307e23e8edf4870fef",
+      "status": "success",
+      "latency_seconds": 3.263712774962187,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1053,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:d7de13d76beb639a4bb77242cab3bacd030b3ff68dccb8307e23e8edf4870fef"
+    },
+    {
+      "candidate_id": "video_0017_pre_09",
+      "request_id": "v3_ep3_fullres/video_0017_pre_09",
+      "input_id": "video:16f:input@sha256:6890b4ab52edfde37b01070b9f39a2314f24646b2d4c69ff9b5c71f554c3d4c4",
+      "status": "success",
+      "latency_seconds": 3.210568718612194,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1051,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:6890b4ab52edfde37b01070b9f39a2314f24646b2d4c69ff9b5c71f554c3d4c4"
+    },
+    {
+      "candidate_id": "video_0020_fracture_02",
+      "request_id": "v3_ep3_fullres/video_0020_fracture_02",
+      "input_id": "video:16f:input@sha256:7c535806dc7f6efdc5c82780791d4242934fc1b70ee7179fc7cba42906843398",
+      "status": "success",
+      "latency_seconds": 3.2979082837700844,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7c535806dc7f6efdc5c82780791d4242934fc1b70ee7179fc7cba42906843398"
+    },
+    {
+      "candidate_id": "video_0020_fracture_10",
+      "request_id": "v3_ep3_fullres/video_0020_fracture_10",
+      "input_id": "video:16f:input@sha256:ff8f20f8bbbdcac3c390e96bc6c805535419e742727b9d48c6b8e3f1e2afa807",
+      "status": "success",
+      "latency_seconds": 3.276429273188114,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:ff8f20f8bbbdcac3c390e96bc6c805535419e742727b9d48c6b8e3f1e2afa807"
+    },
+    {
+      "candidate_id": "video_0022_post_03",
+      "request_id": "v3_ep3_fullres/video_0022_post_03",
+      "input_id": "video:16f:input@sha256:9ffa59c8593ba323de895ddceff20c95533142612019362633260b1835976da6",
+      "status": "success",
+      "latency_seconds": 3.3605515100061893,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1382,
+          "total_tokens": 1475,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:9ffa59c8593ba323de895ddceff20c95533142612019362633260b1835976da6"
+    },
+    {
+      "candidate_id": "video_0022_pre_08",
+      "request_id": "v3_ep3_fullres/video_0022_pre_08",
+      "input_id": "video:16f:input@sha256:dd25dab01e6af4b72e9a9e21a368fd595c4600b65e67c20cf5b4dba24e409002",
+      "status": "success",
+      "latency_seconds": 3.3625981844961643,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1382,
+          "total_tokens": 1475,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:dd25dab01e6af4b72e9a9e21a368fd595c4600b65e67c20cf5b4dba24e409002"
+    },
+    {
+      "candidate_id": "video_0026_fracture_01",
+      "request_id": "v3_ep3_fullres/video_0026_fracture_01",
+      "input_id": "video:16f:input@sha256:b37b21a6c93e2ca661910a5d134143129438a9e551656f634f7d7336e2a328d8",
+      "status": "success",
+      "latency_seconds": 3.2216674499213696,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:b37b21a6c93e2ca661910a5d134143129438a9e551656f634f7d7336e2a328d8"
+    },
+    {
+      "candidate_id": "video_0026_fracture_02",
+      "request_id": "v3_ep3_fullres/video_0026_fracture_02",
+      "input_id": "video:16f:input@sha256:704437cea23563d7e71b9e741f9be4887873f3c8a65650492b675ba2ca50639b",
+      "status": "success",
+      "latency_seconds": 3.250058736652136,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:704437cea23563d7e71b9e741f9be4887873f3c8a65650492b675ba2ca50639b"
+    },
+    {
+      "candidate_id": "video_0026_fracture_03",
+      "request_id": "v3_ep3_fullres/video_0026_fracture_03",
+      "input_id": "video:16f:input@sha256:c30e54ca2d07691670657a93670733922fb974e8a545302d4aa8db885dff6ad4",
+      "status": "success",
+      "latency_seconds": 3.2527978122234344,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:c30e54ca2d07691670657a93670733922fb974e8a545302d4aa8db885dff6ad4"
+    },
+    {
+      "candidate_id": "video_0026_pre_01",
+      "request_id": "v3_ep3_fullres/video_0026_pre_01",
+      "input_id": "video:16f:input@sha256:fd34df6b8812f2aa6e5cc678a2766531b8a03e260e9df2b3a45de6596258d950",
+      "status": "success",
+      "latency_seconds": 3.249540153890848,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:fd34df6b8812f2aa6e5cc678a2766531b8a03e260e9df2b3a45de6596258d950"
+    },
+    {
+      "candidate_id": "video_0026_pre_02",
+      "request_id": "v3_ep3_fullres/video_0026_pre_02",
+      "input_id": "video:16f:input@sha256:f454330a4fa8a187fdd7534a94baa980befe3d1a5d62333841f1c935c6d7bcde",
+      "status": "success",
+      "latency_seconds": 3.2536165043711662,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:f454330a4fa8a187fdd7534a94baa980befe3d1a5d62333841f1c935c6d7bcde"
+    },
+    {
+      "candidate_id": "video_0026_pre_03",
+      "request_id": "v3_ep3_fullres/video_0026_pre_03",
+      "input_id": "video:16f:input@sha256:d2b7206515a699d5147f5b7cc37e2dc17669e66b74bbc0cb4c55910bcb4f36c9",
+      "status": "success",
+      "latency_seconds": 3.2616504579782486,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:d2b7206515a699d5147f5b7cc37e2dc17669e66b74bbc0cb4c55910bcb4f36c9"
+    },
+    {
+      "candidate_id": "video_0029_fracture_07",
+      "request_id": "v3_ep3_fullres/video_0029_fracture_07",
+      "input_id": "video:16f:input@sha256:0852b32fe358c870da9d06ef729197ec6868af01417015ffbfd140a9dca5f927",
+      "status": "success",
+      "latency_seconds": 3.180274158716202,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 963,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:0852b32fe358c870da9d06ef729197ec6868af01417015ffbfd140a9dca5f927"
+    },
+    {
+      "candidate_id": "video_0029_fracture_09",
+      "request_id": "v3_ep3_fullres/video_0029_fracture_09",
+      "input_id": "video:16f:input@sha256:9286cf4eb06198be0f5b4b45db71275b306c7449f3ae4a1e2210a87510cd52ee",
+      "status": "success",
+      "latency_seconds": 3.1898709759116173,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 963,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:9286cf4eb06198be0f5b4b45db71275b306c7449f3ae4a1e2210a87510cd52ee"
+    },
+    {
+      "candidate_id": "video_0030_fracture_10",
+      "request_id": "v3_ep3_fullres/video_0030_fracture_10",
+      "input_id": "video:16f:input@sha256:2b3aceb24ee31a1f7cfcf193492bd814257add351dced0d013727f350117ca61",
+      "status": "success",
+      "latency_seconds": 3.2461906783282757,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 965,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:2b3aceb24ee31a1f7cfcf193492bd814257add351dced0d013727f350117ca61"
+    },
+    {
+      "candidate_id": "video_0030_pre_02",
+      "request_id": "v3_ep3_fullres/video_0030_pre_02",
+      "input_id": "video:16f:input@sha256:2bc8576d17923497451f521925135f2d8a335cd6c2655f5adde3b9928210cec1",
+      "status": "success",
+      "latency_seconds": 3.187456201761961,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 870,
+          "total_tokens": 963,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:2bc8576d17923497451f521925135f2d8a335cd6c2655f5adde3b9928210cec1"
+    },
+    {
+      "candidate_id": "video_0033_fracture_06",
+      "request_id": "v3_ep3_fullres/video_0033_fracture_06",
+      "input_id": "video:16f:input@sha256:a8cbba7c9a7871586d71cc8d336ae68416b3e5f02ba128f3db04fbe8b73c47b2",
+      "status": "success",
+      "latency_seconds": 3.344969391822815,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1382,
+          "total_tokens": 1475,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:a8cbba7c9a7871586d71cc8d336ae68416b3e5f02ba128f3db04fbe8b73c47b2"
+    },
+    {
+      "candidate_id": "video_0033_pre_07",
+      "request_id": "v3_ep3_fullres/video_0033_pre_07",
+      "input_id": "video:16f:input@sha256:66fd6fcea3b5ea7e430d7e9bc026975dd8b6716af424fb23ea12e3f5db026334",
+      "status": "success",
+      "latency_seconds": 3.3852116130292416,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1382,
+          "total_tokens": 1476,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:66fd6fcea3b5ea7e430d7e9bc026975dd8b6716af424fb23ea12e3f5db026334"
+    },
+    {
+      "candidate_id": "video_0034_coverage_01",
+      "request_id": "v3_ep3_fullres/video_0034_coverage_01",
+      "input_id": "video:16f:input@sha256:d5904f17f3d33358e179b234387aacddc861e7eba41fe36a8d6aa976721ae0de",
+      "status": "success",
+      "latency_seconds": 3.202125459909439,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:d5904f17f3d33358e179b234387aacddc861e7eba41fe36a8d6aa976721ae0de"
+    },
+    {
+      "candidate_id": "video_0042_coverage_03",
+      "request_id": "v3_ep3_fullres/video_0042_coverage_03",
+      "input_id": "video:16f:input@sha256:63a3414637dd983a4477abbed0dc0adcdab5bb83cd5f9d86b0c148f656f9a709",
+      "status": "success",
+      "latency_seconds": 3.251973081380129,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1052,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:63a3414637dd983a4477abbed0dc0adcdab5bb83cd5f9d86b0c148f656f9a709"
+    },
+    {
+      "candidate_id": "video_0046_pre_02",
+      "request_id": "v3_ep3_fullres/video_0046_pre_02",
+      "input_id": "video:16f:input@sha256:6e9452a19cb51d4943f5de2eb4bbb54483621991886b24d5b4cbb7a55d68f5cd",
+      "status": "success",
+      "latency_seconds": 3.999246623367071,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3078,
+          "total_tokens": 3172,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:6e9452a19cb51d4943f5de2eb4bbb54483621991886b24d5b4cbb7a55d68f5cd"
+    },
+    {
+      "candidate_id": "video_0046_pre_04",
+      "request_id": "v3_ep3_fullres/video_0046_pre_04",
+      "input_id": "video:16f:input@sha256:c3f9db5a0596a282f21693e8888393252b760062f9179a38be5377085744cf7e",
+      "status": "success",
+      "latency_seconds": 3.9363265223801136,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 3078,
+          "total_tokens": 3172,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:c3f9db5a0596a282f21693e8888393252b760062f9179a38be5377085744cf7e"
+    },
+    {
+      "candidate_id": "video_0051_pre_04",
+      "request_id": "v3_ep3_fullres/video_0051_pre_04",
+      "input_id": "video:16f:input@sha256:9ca9033d4d44527fa7264fef280a182052fe8ba91257454945cd9446c4fa2e3a",
+      "status": "success",
+      "latency_seconds": 4.265610966831446,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 4134,
+          "total_tokens": 4227,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:9ca9033d4d44527fa7264fef280a182052fe8ba91257454945cd9446c4fa2e3a"
+    },
+    {
+      "candidate_id": "video_0059_fracture_02",
+      "request_id": "v3_ep3_fullres/video_0059_fracture_02",
+      "input_id": "video:16f:input@sha256:7b72e0f5973db7b56b4922f312c88739514609015f1eb284a6730ec9d4b7f02e",
+      "status": "success",
+      "latency_seconds": 3.219762358814478,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1012,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7b72e0f5973db7b56b4922f312c88739514609015f1eb284a6730ec9d4b7f02e"
+    },
+    {
+      "candidate_id": "video_0059_fracture_05",
+      "request_id": "v3_ep3_fullres/video_0059_fracture_05",
+      "input_id": "video:16f:input@sha256:6f6d37a032128670a48f37c4185337ded096270295979ecdfc08ef1cdc633b6a",
+      "status": "success",
+      "latency_seconds": 3.219612196087837,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1012,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:6f6d37a032128670a48f37c4185337ded096270295979ecdfc08ef1cdc633b6a"
+    },
+    {
+      "candidate_id": "video_0059_post_01",
+      "request_id": "v3_ep3_fullres/video_0059_post_01",
+      "input_id": "video:16f:input@sha256:2e14f920e3cc5d6c118165a1670e2a5dc0fa3969dec8615fb84b46828b83d549",
+      "status": "success",
+      "latency_seconds": 3.2121665216982365,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 918,
+          "total_tokens": 1011,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:2e14f920e3cc5d6c118165a1670e2a5dc0fa3969dec8615fb84b46828b83d549"
+    },
+    {
+      "candidate_id": "video_0065_fracture_02",
+      "request_id": "v3_ep3_fullres/video_0065_fracture_02",
+      "input_id": "video:16f:input@sha256:658598ba5655a468c4fd548c743907bcdfde7e3cd6c70bef45c5b3fcedd1f54e",
+      "status": "success",
+      "latency_seconds": 4.582913506776094,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 4998,
+          "total_tokens": 5093,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:658598ba5655a468c4fd548c743907bcdfde7e3cd6c70bef45c5b3fcedd1f54e"
+    },
+    {
+      "candidate_id": "video_0068_pre_01",
+      "request_id": "v3_ep3_fullres/video_0068_pre_01",
+      "input_id": "video:16f:input@sha256:09e1da2fb8af6dad811161aadd56badd3869e8d4bbc503b6655fc7ed1ef0baa2",
+      "status": "success",
+      "latency_seconds": 3.7869846671819687,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2312,
+          "completion_tokens": 98
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:09e1da2fb8af6dad811161aadd56badd3869e8d4bbc503b6655fc7ed1ef0baa2"
+    },
+    {
+      "candidate_id": "video_0068_pre_02",
+      "request_id": "v3_ep3_fullres/video_0068_pre_02",
+      "input_id": "video:16f:input@sha256:9d908c531fe5d4d29e2c682164bcf4b1797a6e0eb396b5b62a3f7d1d7def43b2",
+      "status": "success",
+      "latency_seconds": 3.780025143176317,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2312,
+          "completion_tokens": 98
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:9d908c531fe5d4d29e2c682164bcf4b1797a6e0eb396b5b62a3f7d1d7def43b2"
+    },
+    {
+      "candidate_id": "video_0068_pre_03",
+      "request_id": "v3_ep3_fullres/video_0068_pre_03",
+      "input_id": "video:16f:input@sha256:a7cbd921a04b2912490b3c3a97ac3f8d6162924c44d6090229a4a1739f06f5cc",
+      "status": "success",
+      "latency_seconds": 3.686058308929205,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2309,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:a7cbd921a04b2912490b3c3a97ac3f8d6162924c44d6090229a4a1739f06f5cc"
+    },
+    {
+      "candidate_id": "video_0068_pre_04",
+      "request_id": "v3_ep3_fullres/video_0068_pre_04",
+      "input_id": "video:16f:input@sha256:1ed231ca708f6acf9758a63b9c2f4f1bc56e6009e7d41a452d596e1d520aafb4",
+      "status": "success",
+      "latency_seconds": 3.679964814335108,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2308,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:1ed231ca708f6acf9758a63b9c2f4f1bc56e6009e7d41a452d596e1d520aafb4"
+    },
+    {
+      "candidate_id": "video_0068_pre_05",
+      "request_id": "v3_ep3_fullres/video_0068_pre_05",
+      "input_id": "video:16f:input@sha256:b6ee6d1c77e862d6a72692fde27a393b75aa5848b2aa2fe09aa96335719f5959",
+      "status": "success",
+      "latency_seconds": 3.6950358487665653,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2308,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:b6ee6d1c77e862d6a72692fde27a393b75aa5848b2aa2fe09aa96335719f5959"
+    },
+    {
+      "candidate_id": "video_0068_pre_06",
+      "request_id": "v3_ep3_fullres/video_0068_pre_06",
+      "input_id": "video:16f:input@sha256:2ddc5603c2ccb3378841a11496800a21fa60de922af1c1b467bed1ef77d08c27",
+      "status": "success",
+      "latency_seconds": 3.68015556037426,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2308,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:2ddc5603c2ccb3378841a11496800a21fa60de922af1c1b467bed1ef77d08c27"
+    },
+    {
+      "candidate_id": "video_0068_pre_07",
+      "request_id": "v3_ep3_fullres/video_0068_pre_07",
+      "input_id": "video:16f:input@sha256:36c1c4ea8dd974906f26e4f5734f6d8c7a0aac17c4ff4819fc463b98a450fd54",
+      "status": "success",
+      "latency_seconds": 3.6836218759417534,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2308,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:36c1c4ea8dd974906f26e4f5734f6d8c7a0aac17c4ff4819fc463b98a450fd54"
+    },
+    {
+      "candidate_id": "video_0068_pre_08",
+      "request_id": "v3_ep3_fullres/video_0068_pre_08",
+      "input_id": "video:16f:input@sha256:d90a95605218f365d02f2e1459e356904306083f72613a2c9e09016ba1d3a35b",
+      "status": "success",
+      "latency_seconds": 3.6779219433665276,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2308,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:d90a95605218f365d02f2e1459e356904306083f72613a2c9e09016ba1d3a35b"
+    },
+    {
+      "candidate_id": "video_0068_pre_09",
+      "request_id": "v3_ep3_fullres/video_0068_pre_09",
+      "input_id": "video:16f:input@sha256:39754456ff11c1b4d1fd38087e0926a234bdd6ee0af52e95309301a6b5ff8cd6",
+      "status": "success",
+      "latency_seconds": 3.660361632704735,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2307,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:39754456ff11c1b4d1fd38087e0926a234bdd6ee0af52e95309301a6b5ff8cd6"
+    },
+    {
+      "candidate_id": "video_0068_pre_10",
+      "request_id": "v3_ep3_fullres/video_0068_pre_10",
+      "input_id": "video:16f:input@sha256:5c4c941e503281f4eed899ebb20caf1e509eb99d5692b14bb5e64bf237073cf4",
+      "status": "success",
+      "latency_seconds": 3.649866983294487,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2214,
+          "total_tokens": 2307,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:5c4c941e503281f4eed899ebb20caf1e509eb99d5692b14bb5e64bf237073cf4"
+    },
+    {
+      "candidate_id": "video_0075_fracture_02",
+      "request_id": "v3_ep3_fullres/video_0075_fracture_02",
+      "input_id": "video:16f:input@sha256:73996ff5836be9af7478d9677077f8dcd3853e5d894fe7e518520662f3babbb5",
+      "status": "success",
+      "latency_seconds": 3.3461832590401173,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1056,
+          "completion_tokens": 98
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:73996ff5836be9af7478d9677077f8dcd3853e5d894fe7e518520662f3babbb5"
+    },
+    {
+      "candidate_id": "video_0075_post_01",
+      "request_id": "v3_ep3_fullres/video_0075_post_01",
+      "input_id": "video:16f:input@sha256:fed2d31574a47b05464c56559b6b961f0c9dcffc78f722cd35f95179d9c470cc",
+      "status": "success",
+      "latency_seconds": 3.232074350118637,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1052,
+          "completion_tokens": 94
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:fed2d31574a47b05464c56559b6b961f0c9dcffc78f722cd35f95179d9c470cc"
+    },
+    {
+      "candidate_id": "video_0083_fracture_01",
+      "request_id": "v3_ep3_fullres/video_0083_fracture_01",
+      "input_id": "video:16f:input@sha256:7c301738dfe4155e76fe06f18e46867c4e5b2ab566dbc1e5c46ccffea768df70",
+      "status": "success",
+      "latency_seconds": 3.273598089814186,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7c301738dfe4155e76fe06f18e46867c4e5b2ab566dbc1e5c46ccffea768df70"
+    },
+    {
+      "candidate_id": "video_0083_fracture_06",
+      "request_id": "v3_ep3_fullres/video_0083_fracture_06",
+      "input_id": "video:16f:input@sha256:908fb4c6fc572972b413657bb3ca5970c27121fc40d6e80996bfc9c7a93eaabb",
+      "status": "success",
+      "latency_seconds": 3.2682585790753365,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:908fb4c6fc572972b413657bb3ca5970c27121fc40d6e80996bfc9c7a93eaabb"
+    },
+    {
+      "candidate_id": "video_0083_fracture_07",
+      "request_id": "v3_ep3_fullres/video_0083_fracture_07",
+      "input_id": "video:16f:input@sha256:216adc83e336c97ef69a1a28d051a7286e9dd4f6bd208e6aacd2776ef0590c7c",
+      "status": "success",
+      "latency_seconds": 3.2376876957714558,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:216adc83e336c97ef69a1a28d051a7286e9dd4f6bd208e6aacd2776ef0590c7c"
+    },
+    {
+      "candidate_id": "video_0096_coverage_01",
+      "request_id": "v3_ep3_fullres/video_0096_coverage_01",
+      "input_id": "video:16f:input@sha256:d6a20dac6c4bd0bc0453b41a3bf101a6f139c4a5c14624e83dbdfd7ad4f399b3",
+      "status": "success",
+      "latency_seconds": 3.3330501280725002,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:d6a20dac6c4bd0bc0453b41a3bf101a6f139c4a5c14624e83dbdfd7ad4f399b3"
+    },
+    {
+      "candidate_id": "video_0096_coverage_07",
+      "request_id": "v3_ep3_fullres/video_0096_coverage_07",
+      "input_id": "video:16f:input@sha256:e729940516e6fdc9f4306788f1591ac5b031847069f2f824d3c39105fe709e72",
+      "status": "success",
+      "latency_seconds": 3.302130602300167,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1182,
+          "total_tokens": 1275,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:e729940516e6fdc9f4306788f1591ac5b031847069f2f824d3c39105fe709e72"
+    },
+    {
+      "candidate_id": "video_0099_fracture_01",
+      "request_id": "v3_ep3_fullres/video_0099_fracture_01",
+      "input_id": "video:16f:input@sha256:37a8998a0f591ca496a3ea954ba7c97aef7bfff6cd87bae49deaa39495592fde",
+      "status": "success",
+      "latency_seconds": 3.849574748426676,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2446,
+          "total_tokens": 2539,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:37a8998a0f591ca496a3ea954ba7c97aef7bfff6cd87bae49deaa39495592fde"
+    },
+    {
+      "candidate_id": "video_0099_fracture_02",
+      "request_id": "v3_ep3_fullres/video_0099_fracture_02",
+      "input_id": "video:16f:input@sha256:a4fe1fdabeadda7daa3cb6cafc4e9df3fbca1471a13bc1694eda74f08aae128e",
+      "status": "success",
+      "latency_seconds": 3.7792699337005615,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2446,
+          "total_tokens": 2539,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:a4fe1fdabeadda7daa3cb6cafc4e9df3fbca1471a13bc1694eda74f08aae128e"
+    },
+    {
+      "candidate_id": "video_0099_post_02",
+      "request_id": "v3_ep3_fullres/video_0099_post_02",
+      "input_id": "video:16f:input@sha256:fae3ee92c3c570aef532893709584cad20eef2b5f0d2155cb91d84b59d1b9b93",
+      "status": "success",
+      "latency_seconds": 3.8457188457250595,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2446,
+          "total_tokens": 2541,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:fae3ee92c3c570aef532893709584cad20eef2b5f0d2155cb91d84b59d1b9b93"
+    },
+    {
+      "candidate_id": "video_0099_pre_08",
+      "request_id": "v3_ep3_fullres/video_0099_pre_08",
+      "input_id": "video:16f:input@sha256:09d3437486b9a0d2163e17ec9fe92b8cbfb37746326ebff2aa1e697caf18e872",
+      "status": "success",
+      "latency_seconds": 3.7717520259320736,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 2446,
+          "total_tokens": 2539,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:09d3437486b9a0d2163e17ec9fe92b8cbfb37746326ebff2aa1e697caf18e872"
+    },
+    {
+      "candidate_id": "video_0102_fracture_06",
+      "request_id": "v3_ep3_fullres/video_0102_fracture_06",
+      "input_id": "video:16f:input@sha256:a91704d8fd1a1ed8a88d1ffa7177b93e439fe11b4cd16f682cce77e10e449d6b",
+      "status": "success",
+      "latency_seconds": 3.1963218189775944,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1051,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:a91704d8fd1a1ed8a88d1ffa7177b93e439fe11b4cd16f682cce77e10e449d6b"
+    },
+    {
+      "candidate_id": "video_0102_post_02",
+      "request_id": "v3_ep3_fullres/video_0102_post_02",
+      "input_id": "video:16f:input@sha256:862e07aaf78bbbc13c0bda9af95f22714f46371587e82a440b87c367b5e10a04",
+      "status": "success",
+      "latency_seconds": 3.204035099595785,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1051,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:862e07aaf78bbbc13c0bda9af95f22714f46371587e82a440b87c367b5e10a04"
+    },
+    {
+      "candidate_id": "video_0102_pre_09",
+      "request_id": "v3_ep3_fullres/video_0102_pre_09",
+      "input_id": "video:16f:input@sha256:7911ceb5ffb240d55782f3061b26408378725d4ab2be248b86777c112d30e7e0",
+      "status": "success",
+      "latency_seconds": 3.2738570868968964,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 958,
+          "total_tokens": 1053,
+          "completion_tokens": 95
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:7911ceb5ffb240d55782f3061b26408378725d4ab2be248b86777c112d30e7e0"
+    },
+    {
+      "candidate_id": "video_0107_coverage_04",
+      "request_id": "v3_ep3_fullres/video_0107_coverage_04",
+      "input_id": "video:16f:input@sha256:1e091dfb84e38ccc7613ac54a9139707132be6358d3bd14acf163b23955563f7",
+      "status": "success",
+      "latency_seconds": 3.2600241005420685,
+      "error_detail": null,
+      "reasoning_content": null,
+      "extra_meta": {
+        "usage": {
+          "prompt_tokens": 1062,
+          "total_tokens": 1155,
+          "completion_tokens": 93
+        },
+        "finish_reason": "stop"
+      },
+      "paired_record_input_id": "input@sha256:1e091dfb84e38ccc7613ac54a9139707132be6358d3bd14acf163b23955563f7"
+    }
+  ]
+}

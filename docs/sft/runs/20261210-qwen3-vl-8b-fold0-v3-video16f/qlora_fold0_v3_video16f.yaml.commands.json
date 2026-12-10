@@ -1,0 +1,75 @@
+{
+  "schema": "five-label-sft-config-manifest/1",
+  "fold": 0,
+  "modality": "video",
+  "num_frames": 16,
+  "lora_module_name": "qwen3vl-fold0-video-16f",
+  "runtime_binaries": {
+    "sft_python_bin": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/vlm-sft/bin/python",
+    "llamafactory_cli": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/vlm-sft/bin/llamafactory-cli",
+    "vllm_bin": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/vlm-eval/bin/vllm"
+  },
+  "path_isolation_warning": "DEC-008 §2: vLLM in vlm-eval MUST run with pure system PATH (excluding vlm-sft/bin/ninja) to prevent FlashInfer JIT nvcc --compress-mode=size crashes.",
+  "eval_scope_warning": "DEC-008 §5: Evaluate fold_0 adapter ONLY on eval-dev-v1 ∩ fold_0_val (29 clean val sources). NEVER touch eval-test-v1.",
+  "train_command_manual_only": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/vlm-sft/bin/python -m script.five_label_sft.render_config --run-verified-train /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/qlora_fold0_v3_video16f.yaml.commands.json --verify-yaml /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/qlora_fold0_v3_video16f.yaml",
+  "vllm_serve_lora_command": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/vlm-sft/bin/python -m script.five_label_sft.render_config --verify-serve-commands-json /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/qlora_fold0_v3_video16f.yaml.commands.json --expected-fold 0 --expected-adapter-dir /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/adapter && \\\n  PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \\\n  /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/vlm-eval/bin/vllm \\\n  serve \\\n  /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/models/Qwen3-VL-8B-Instruct \\\n  --served-model-name \\\n  Qwen3-VL-8B-Instruct \\\n  --host \\\n  127.0.0.1 \\\n  --port \\\n  18080 \\\n  --dtype \\\n  bfloat16 \\\n  --gpu-memory-utilization \\\n  0.88 \\\n  --max-model-len \\\n  12288 \\\n  --max-num-seqs \\\n  1 \\\n  --enable-lora \\\n  --max-lora-rank \\\n  16 \\\n  --lora-modules \\\n  qwen3vl-fold0-video-16f=/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/adapter \\\n  --limit-mm-per-prompt \\\n  '{\"video\": 1, \"image\": 0}' \\\n  --media-io-kwargs \\\n  '{\"video\": {\"num_frames\": -1, \"fps\": 2.0}}' \\\n  --mm-processor-kwargs \\\n  '{\"videos_kwargs\": {\"do_sample_frames\": false, \"cap_pixels_per_frame\": false}}'",
+  "yaml_path": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/qlora_fold0_v3_video16f.yaml",
+  "dataset_bundle_verification": {
+    "verified": true,
+    "resolved_dataset_dir": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/sft-fold0-v3-video16f/input",
+    "dataset_file": "tensile_five_label_fold0_v3_video_16f.json",
+    "build_summary_sha256": "5a3e0ddc874a496e3de115c91e73b33b8bc36770a22603a311429c67f46dd615",
+    "dataset_sha256": "ef52e91ba47d839253d4b06dc38f14415448d9d2a0b1ab1355cedb87f6d7342f",
+    "dataset_info_sha256": "6f37297e061d52b6830c418a192a5affd4b77d7a39fbb58b7beadc57411f9326",
+    "preflight_report_sha256": "24da5f7c0641e1aae9fd8930e738ccda1ebc949c9c8d09c10d7c6c8bd05eb479",
+    "frame_lineage_sha256": "efa81064ff41daac1e0d62decccca3170332c580d2ed422d913292ef8f0984e2",
+    "verified_frame_count": 14560,
+    "synthetic_samples": {
+      "no_image_refusal_count": 40,
+      "visual_refusal_count": 24,
+      "total_synthetic_count": 64,
+      "total_dataset_rows": 1011,
+      "refusal_seed": 42,
+      "visual_refusal_video_anomaly": "是",
+      "archetype_counts": {
+        "pure_black": 4,
+        "pure_white": 4,
+        "solid_color": 4,
+        "dynamic_noise": 4,
+        "color_bars_corrupt": 4,
+        "black_flash_flicker": 4
+      }
+    },
+    "upsampling": {
+      "target_field": "断裂状态",
+      "target_value": "已断裂",
+      "factor": 2,
+      "matched_real_candidate_count": 61,
+      "matched_real_source_count": 27,
+      "added_upsample_row_count": 61,
+      "effective_target_row_count": 122,
+      "total_real_and_upsampled_rows": 947,
+      "total_dataset_rows": 1011,
+      "by_size_bucket": {
+        "w_le_200": {
+          "matched_candidates": 49,
+          "matched_sources": 21,
+          "added_rows": 49
+        },
+        "w_200_400": {
+          "matched_candidates": 8,
+          "matched_sources": 4,
+          "added_rows": 8
+        },
+        "w_gt_400": {
+          "matched_candidates": 4,
+          "matched_sources": 2,
+          "added_rows": 4
+        }
+      }
+    },
+    "exported_candidate_count": 886,
+    "exported_source_count": 58
+  },
+  "yaml_sha256": "3003e818fd24e893768f01aca57257d9f77c83aacdafcfebd206993800b75f3b"
+}
