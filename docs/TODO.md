@@ -4,7 +4,7 @@
 
 ## 项目现状总览（2026-12-09 实测）
 
-- **源级输入**：110 个真实源视频（89 开发三折 + 21 固定 test；2026-11-25 [去重审计](research/source-video-dedup-audit.md)与 [DEC-007](decisions/0007-dev-test-dedup-exclusion.md) 按选项 A 在 `data/splits/dev-exclusions.json` 中强制排除与 test 近重复的 `video_0006`/`video_0079`，原 `data/splits/three-fold/*.json` 逐字节不动，有效开发源 **87**、每折 `58/29`，虚拟视频隔离由 12 升至 **15**），当前源标注表 [data/annotation-table-full.csv](../data/annotation-table-full.csv)（SHA-256 `c928bea3…c1ec354c`）与 ROI 清单 [data/roi/manifest.json](../data/roi/manifest.json)（110/110 `success`，2026-11-20 重扫）已就位。
+- **源级输入**：110 个真实源视频（89 开发三折 + 21 固定 test；2026-11-25 [去重审计](research/source-video-dedup-audit.md)与 [DEC-007](decisions/0007-dev-test-dedup-exclusion.md) 按选项 A 在 `data/splits/dev-exclusions.json` 中强制排除与 test 近重复的 `video_0006`/`video_0079`，原 `data/splits/three-fold/*.json` 逐字节不动，有效开发源 **87**、每折 `58/29`，虚拟视频隔离由 12 升至 **15**），当前源标注表 [data/annotation-table-full.csv](../data/annotation-table-full.csv)（SHA-256 `b4c687ba…9a57d93e`，2026-12-11 十源十三处勘误结项）与 ROI 清单 [data/roi/manifest.json](../data/roi/manifest.json)（110/110 `success`，2026-11-20 重扫）已就位。
 - **候选子视频批次**：第 2 批（`basic` 档）已于 2026-11-20 在训练机生成并回传，共 **1,633 条**候选（开发集 1,319、固定 test 314；扣除选项 A 排除的 `video_0006` 19 条与 `video_0079` 1 条后有效开发候选 1,299 条），三份清单（`manifest.json`、`summary.json`、`audit.json`）已入库，本机媒体逐条 SHA-256 核对 `1,633/1,633` 一致。
 - **人工审核进度**（以 [reviews.json](../data/subvideo-review/reviews.json) 实测为准，SHA-256 `8c93a827…20ad5869`，最新时间戳 `2026-12-08T06:50:14.938016+00:00`）：本批次身份有效确认 **1,393 / 1,633**（B0 校准批 `32/32`、B1 固定 test 批 `314/314`、B2 三折 val 抽样批 `180/180`、清单外试审 `1` 条 = `video_0050_coverage_02`、B3 累计 **866** 条：第 1+2 波 `fold_0_train` `_coverage_` 26 + `_post_` 59 = 85，第 3 波全开发集 `_fracture_` 400 [`fold_0_train` 280 + 其余开发折 120] + 提前审 `_pre_` 15 [`fold_0_train` 14 + 其余开发折 1]，第 4 波 `fold_0_train` 剩余 `_pre_` **366** 条全部清零），未审核 **240** 条（B3 有效干净待审 **223** 条 [全部位于 `fold_0_val`：`pre` 164 + `post` 31 + `coverage` 28]、DEC-007 排除源待审 **17** 条），草稿／疑问／退回均为 0。**B0、B1、B2 已全部审完，全开发集 72 个干净源的 471/471 条 `_fracture_` 与 `fold_0_train` 干净池全部 58 源 / 886/886 条（`pre` 446 + `fracture` 323 + `post` 73 + `coverage` 37 + `no_fracture` 4 + `unclamped` 3）已 100% 清零**，下一步执行防漂移盲审抽检、推进 Fold 0 满编 SFT 并视需补完 `fold_0_val` 余下 223 条（供 Fold 1/2 训练）。
 - **评测与微调前准备进展（2026-11-26 ~ 2026-12-07）**：
@@ -22,7 +22,7 @@
 | [5. EVAL-SUBSET](#5-eval-subset--从新批次候选子视频构建测评候选子集) | 构建测评候选子集 | 已冻结（2026-11-25） | 已按方案 A 冻结 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json)（210 条 / 87 源，严格排除 `DEC-007` 近重复源）与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json)（314 条 / 21 源，封存终测），并在 `script/five_label_eval/` 落地 `DEC-007` 代码防漏网守卫；登记见 [eval-subset.md](eval/eval-subset.md) §6.1 |
 | [6. SUBVIDEO-HUMAN-REVIEW](#6-subvideo-human-review--人工审核新批次候选片段) | 人工审核新批次候选片段 | 进行中 | **当前主线**：B0（32/32）、B1（314/314）、B2（180/180）已完成，B3 累计确认 **866** 条（全开发集 `_fracture_` 471/471 与 **`fold_0_train` 干净全量 886/886 均已 100% 清零**），累计有效确认 **1,393/1,633**；下一步执行防漂移盲审抽检并推进剩余 `fold_0_val`（有效干净待审 223 / 总未审 240） |
 | [7. MAPPING-NODE-RENAME](#7-mapping-node-rename--重命名映射节点消除-source_to_media-的方向误读) | 重命名映射节点 | 已解决（2026-11-24） | 已改用 `clip_to_model_input`／`clip_to_roi`／`roi_to_original`（`five-label-input-record/3`，显式拒绝旧 v2），见 `DF-052` |
-| [8. SOURCE-RELABEL](#8-source-relabel--源标注待改清单与集中修正) | 源标注待改清单与集中修正 | 方案已定案／攒批中 | 已登记 10 源 13 字段（7 test + 3 开发集）；2026-12-08 定案先攒批、不阻塞 Fold 0 微调，后续原地改源表且「四不动」 |
+| [8. SOURCE-RELABEL](#8-source-relabel--源标注待改清单与集中修正) | 源标注待改清单与集中修正 | 已解决（2026-12-11） | 10 源 13 处（7 test + 3 开发集）已获逐项拍板并按「四不动」原地修订完成，新 SHA-256 `b4c687ba…9a57d93e`，见 [变更单](changes/2026-12-11-source-relabel-annotation-table-full.md) |
 | [1. LABEL-ANNOTATION](#1-label-annotation--确认标签基准并进行人工标注) | 确认标签基准并进行人工标注 | 已解决（2026-11-07） | 110 条源标注与材料类型补全已完成；后续修正由 `§8` 跟踪 |
 
 ---
@@ -404,7 +404,7 @@
 
 ## 1. LABEL-ANNOTATION — 确认标签基准并进行人工标注
 
-**状态：** 已解决（2026-11-07）；本轮 110 条源视频标注、结果整理与材料类型补全已完成（后续术语统一于 2026-11-14 完成，6 处重标注于 2026-11-19 完成，当前 CSV SHA-256 为 `c928bea3…c1ec354c`；新发现的源表待改项由 [§8 SOURCE-RELABEL](#8-source-relabel--源标注待改清单与集中修正) 跟踪）。
+**状态：** 已解决（2026-11-07）；本轮 110 条源视频标注、结果整理与材料类型补全已完成（后续术语统一于 2026-11-14 完成，6 处重标注于 2026-11-19 完成，当前 CSV SHA-256 为 `b4c687ba…9a57d93e`（2026-12-11 十源十三处勘误结项，见 [§8 SOURCE-RELABEL](#8-source-relabel--源标注待改清单与集中修正)））。
 
 ### 完成结果
 
