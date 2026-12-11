@@ -1,6 +1,6 @@
 """Select original frame indices without decoding, padding or looking ahead."""
 
-from math import floor, isfinite
+from math import floor, isfinite, ulp
 from struct import pack, unpack
 
 _WINDOW_EPS = 1e-9
@@ -95,7 +95,7 @@ class StreamingFrameBuffer:
         if not self._frames:
             return []
         end_ts = self._frames[-1][0]
-        tol = _WINDOW_EPS * max(1.0, abs(end_ts))
+        tol = max(_WINDOW_EPS, 8.0 * ulp(max(abs(end_ts), abs(recent_window_sec), 1.0)))
         start = self._first_at_or_after(max(0.0, end_ts - recent_window_sec - tol))
         indices = _select(len(self._frames) - 1, start, total_k, recent_k)
         return [self._frames[i] for i in indices]

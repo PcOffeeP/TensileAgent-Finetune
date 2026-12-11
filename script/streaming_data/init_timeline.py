@@ -106,6 +106,8 @@ def build_timeline(data=DATA):
         raise ValueError("source IDs in annotations and manifest must agree")
     assignments = _assignments(data, ids)
     review_app = ReviewApp(data.parent)
+    if not review_app.records_path.is_file():
+        raise FileNotFoundError(f"missing review store: {review_app.records_path}")
     reviews = latest_confirmed(review_app.read_store(), candidates=review_app.candidates)
     by_source = defaultdict(list)
     for clip in manifest["candidates"]:

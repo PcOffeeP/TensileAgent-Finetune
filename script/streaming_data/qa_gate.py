@@ -14,13 +14,14 @@ def classify_sample_bin(sample, timeline_entry, boundary_margin_sec=1.5, model_c
     if split not in ("train", "val"):
         raise ValueError(f"{split!r} is outside training and validation review")
     assignments = entry.get("fold_assignment")
-    if assignments:
-        fold = sample.get("fold")
-        if not fold or fold not in assignments:
-            raise ValueError("sample must specify a valid fold present in fold_assignment")
-        expected_role = assignments[fold]
-        if expected_role != split:
-            raise ValueError(f"sample split {split!r} inconsistent with {fold} role {expected_role!r}")
+    if not isinstance(assignments, dict) or not assignments:
+        raise ValueError("timeline entry must specify non-empty fold_assignment")
+    fold = sample.get("fold")
+    if not fold or fold not in assignments:
+        raise ValueError("sample must specify a valid fold present in fold_assignment")
+    expected_role = assignments[fold]
+    if expected_role != split:
+        raise ValueError(f"sample split {split!r} inconsistent with {fold} role {expected_role!r}")
     if split == "val":
         return "val_all_review"
     if not isfinite(boundary_margin_sec) or boundary_margin_sec < 0:

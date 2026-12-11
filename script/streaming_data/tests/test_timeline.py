@@ -92,3 +92,18 @@ def test_cli_requires_explicit_non_data_destination():
         main([])
     with pytest.raises(SystemExit):
         main(["--output", str(DATA / "sub_video/manifest.json")])
+
+
+def test_build_timeline_fails_when_review_store_missing(monkeypatch, tmp_path):
+    from script.streaming_data.init_timeline import build_timeline
+    from script.subvideo_review.server import ReviewApp
+
+    orig_init = ReviewApp.__init__
+
+    def patched_init(self, root):
+        orig_init(self, root)
+        self.records_path = tmp_path / "missing_reviews.json"
+
+    monkeypatch.setattr(ReviewApp, "__init__", patched_init)
+    with pytest.raises(FileNotFoundError, match="missing review store"):
+        build_timeline(DATA)

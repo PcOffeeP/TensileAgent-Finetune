@@ -20,20 +20,23 @@ def test_impossible_audit_counts():
 
 
 def test_review_routing():
-    entry = dict(t_frac_pre=10, t_frac_post=10.1, video_anomaly_spans=[(2.5, 3.5)])
+    entry = dict(
+        fold_assignment={"fold_0": "train", "fold_1": "val", "fold_2": "train"},
+        t_frac_pre=10, t_frac_post=10.1, video_anomaly_spans=[(2.5, 3.5)],
+    )
     def route(end, **more):
-        return classify_sample_bin(dict(split="train", t_end=end, **more), entry)
+        return classify_sample_bin(dict(fold="fold_0", split="train", t_end=end, **more), entry)
     for end in (1, 3, 5, 8.5, 10.1):
         assert route(end) == "train_yellow_bin"
     assert route(15) == "train_green_bin"
     assert route(15, frame_timestamps=[0, 3, 15]) == "train_yellow_bin"
-    assert classify_sample_bin(dict(split="train", t_end=15), entry, model_conflict=True) == "train_yellow_bin"
+    assert classify_sample_bin(dict(fold="fold_0", split="train", t_end=15), entry, model_conflict=True) == "train_yellow_bin"
     entry["audit_flags"] = ["pending_source_relabel"]
     assert route(15) == "train_yellow_bin"
-    assert classify_sample_bin(dict(split="val", t_end=15), entry) == "val_all_review"
+    assert classify_sample_bin(dict(fold="fold_1", split="val", t_end=15), entry) == "val_all_review"
     for split in ("excluded", "test"):
         with pytest.raises(ValueError):
-            classify_sample_bin(dict(split=split, t_end=15), entry)
+            classify_sample_bin(dict(fold="fold_0", split=split, t_end=15), entry)
 
 
 def test_fold_specific_split_validation_and_pending_delamination_routing():
@@ -41,6 +44,20 @@ def test_fold_specific_split_validation_and_pending_delamination_routing():
         fold_assignment={"fold_0": "val", "fold_1": "train", "fold_2": "train"},
         t_frac_pre=10, t_frac_post=10.1, is_composite=False,
     )
+    # Missing or empty fold_assignment must be rejected (cannot bypass sealed test isolation).
+    for bad_entry in (
+        dict(t_frac_pre=10, t_frac_post=10.1),
+        dict(fold_assignment={}, t_frac_pre=10, t_frac_post=10.1),
+    ):
+        with pytest.raises(ValueError, match="fold_assignment"):
+            classify_sample_bin(dict(fold="fold_0", split="train", t_end=15), bad_entry)
+    # Fixed test source claiming train must be rejected.
+    test_entry = dict(
+        fold_assignment={"fold_0": "test", "fold_1": "test", "fold_2": "test"},
+        t_frac_pre=10, t_frac_post=10.1,
+    )
+    with pytest.raises(ValueError, match="inconsistent"):
+        classify_sample_bin(dict(fold="fold_0", split="train", t_end=15), test_entry)
     with pytest.raises(ValueError):
         classify_sample_bin(dict(split="train", t_end=15), entry)
     with pytest.raises(ValueError):

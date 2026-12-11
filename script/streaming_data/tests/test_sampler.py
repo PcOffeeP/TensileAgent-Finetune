@@ -57,6 +57,7 @@ def test_invalid_sampler_inputs(args):
 
 def test_custom_windows_across_gaps_and_float_boundaries():
     from bisect import bisect_left
+    from math import ulp
     from random import Random
 
     rng = Random(31)
@@ -67,7 +68,7 @@ def test_custom_windows_across_gaps_and_float_boundaries():
     for t in times:
         for boundary in (t, max(0.0, t - 1e-5), t + 1e-5, t + 0.5):
             window = max(0, times[-1] - boundary)
-            tol = 1e-9 * max(1.0, abs(times[-1]))
+            tol = max(1e-9, 8.0 * ulp(max(abs(times[-1]), abs(window), 1.0)))
             start = bisect_left(times, max(0.0, times[-1] - window - tol))
             if 12 <= start <= len(times) - 4:
                 assert buf.sample(recent_window_sec=window)[-4][1] == start
@@ -77,9 +78,14 @@ def test_custom_windows_across_gaps_and_float_boundaries():
 
 @pytest.mark.parametrize("fps", [24.0, 29.97, 30.0, 60.0])
 def test_cfr_offline_and_online_sampler_match_every_prefix(fps):
-    buf = StreamingFrameBuffer()
-    for end in range(150):
-        buf.push(end / fps, end)
-        online_indices = [idx for _, idx in buf.sample(16, 4, 2.0)]
+    rel_buf = StreamingFrameBuffer()
+    unix_buf = StreamingFrameBuffer()
+    epoch_origin = 1760000000.0
+    for end in range(250):
+        rel_buf.push(end / fps, end)
+        unix_buf.push(epoch_origin + end / fps, end)
+        rel_indices = [idx for _, idx in rel_buf.sample(16, 4, 2.0)]
+        unix_indices = [idx for _, idx in unix_buf.sample(16, 4, 2.0)]
         offline_indices = sample(end, fps, 16, 4, 2.0)
-        assert online_indices == offline_indices
+        assert rel_indices == offline_indices
+        assert unix_indices == offline_indices
