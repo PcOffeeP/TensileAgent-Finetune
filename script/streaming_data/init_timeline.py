@@ -156,10 +156,11 @@ def build_timeline(data=DATA):
         if (pre is None or post is None) and row["断裂状态"] != "未断裂":
             flags.add("missing_exact_fracture_frame")
         source_anomaly_unknown = row["异常_视频异常"] == "无法判断"
+        source_anomaly_unlocalized = row["异常_视频异常"] == "是" and not anomalies
         if source_anomaly_unknown or unknown_anomalies:
             flags.add("video_anomaly_unknown")
-        if row["异常_视频异常"] == "是" and not anomalies:
-            # No localized evidence: queue review instead of inventing a full-clip interval.
+        if source_anomaly_unlocalized:
+            # No localized evidence: mask negative supervision and queue yellow-bin review.
             flags.add("pending_source_relabel")
         elif row["异常_视频异常"] == "否" and anomalies:
             # Whole-source anomaly was adjudicated "否", but historical clips flagged local spans.
@@ -188,6 +189,7 @@ def build_timeline(data=DATA):
             video_anomaly_spans=merge_spans(anomalies),
             video_anomaly_unknown_spans=merge_spans(unknown_anomalies),
             source_video_anomaly_unknown=source_anomaly_unknown,
+            source_video_anomaly_unlocalized=source_anomaly_unlocalized,
             unreviewed_jump_spans=merge_spans(jumps),
         ))
         jump_count += len(jumps)
