@@ -42,13 +42,14 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
     anomaly = any(hits[-4:]) or 2 * sum(hits) >= len(times)
     unknown_spans = entry.get("video_anomaly_unknown_spans", ())
     unknown_hits = [any(start <= t < stop for start, stop in unknown_spans) for t in times]
-    anomaly_uncertain = (
+    possible_hits = [h or u for h, u in zip(hits, unknown_hits)]
+    anomaly_possible = (
         bool(entry.get("source_video_anomaly_unknown"))
-        or any(unknown_hits[-4:])
-        or 2 * sum(unknown_hits) >= len(times)
+        or any(possible_hits[-4:])
+        or 2 * sum(possible_hits) >= len(times)
     )
     anomaly_bit = int(anomaly)
-    anomaly_mask = 1 if anomaly or not anomaly_uncertain else 0
+    anomaly_mask = 1 if anomaly or not anomaly_possible else 0
     state = _state(entry, t_end, spans)
     necking = entry.get("t_necking_start")
     warning = state == "未断裂" and necking is not None and t_end >= necking

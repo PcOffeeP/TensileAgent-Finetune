@@ -66,6 +66,9 @@ def test_fold_specific_split_validation_and_pending_delamination_routing():
     assert classify_sample_bin(dict(fold="fold_1", split="train", t_end=15), entry) == "train_green_bin"
     comp_pending = dict(entry, is_composite=True, has_delamination=True, delamination_start_sec=None)
     assert classify_sample_bin(dict(fold="fold_1", split="train", t_end=15), comp_pending) == "train_yellow_bin"
+    # Direct source_video_anomaly_unknown=True must route to yellow bin even with empty audit_flags/spans.
+    src_unk = dict(entry, source_video_anomaly_unknown=True)
+    assert classify_sample_bin(dict(fold="fold_1", split="train", t_end=15), src_unk) == "train_yellow_bin"
 
 
 def test_contact_sheet_visually_preserves_row_order_and_aspect_ratio(tmp_path):

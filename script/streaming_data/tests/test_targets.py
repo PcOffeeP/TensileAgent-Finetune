@@ -54,6 +54,18 @@ def test_unknown_anomaly_masks_supervision_unless_confirmed_positive():
     assert clean["head_aux"][0] == 0 and clean["aux_mask"][0] == 1
     confirmed = derive_streaming_target(dict(entry, video_anomaly_spans=[(3, 5)]), 4, [0, 1, 3, 4])
     assert confirmed["head_aux"][0] == 1 and confirmed["aux_mask"][0] == 1
+    # 7 confirmed + 1 unknown out of 16 frames can reach >=50% -> mask negative supervision.
+    mixed = derive_streaming_target(
+        dict(ENTRY, video_anomaly_spans=[(0, 7)], video_anomaly_unknown_spans=[(7, 8)]),
+        15, list(range(16)),
+    )
+    assert mixed["head_aux"][0] == 0 and mixed["aux_mask"][0] == 0
+    # Overlapping confirmed and unknown spans on the same 7 frames count each frame only once (7/16 < 50%).
+    overlap = derive_streaming_target(
+        dict(ENTRY, video_anomaly_spans=[(0, 7)], video_anomaly_unknown_spans=[(0, 7)]),
+        15, list(range(16)),
+    )
+    assert overlap["head_aux"][0] == 0 and overlap["aux_mask"][0] == 1
 
 
 def test_anomaly_depends_on_actual_sampled_frames():
