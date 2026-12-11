@@ -1,9 +1,9 @@
 """Train on one sampled prefix per JSONL row, then calibrate on the selected fold.
 
 Rows carry source_id, material_type, frames (image paths relative to JSONL),
-optional frame_timestamps in seconds, and targets from derive_streaming_target.
-Integer state/mode/site/aux targets are also accepted. Include authoritative_mode,
-t_frac_post and t_end for validation warning metrics. Run with python -m script.jev_cls.train.
+required t_end and frame_timestamps in seconds, and targets from derive_streaming_target.
+Integer state/mode/site/aux targets are also accepted. Include authoritative_mode
+and t_frac_post for validation warning metrics. Run with python -m script.jev_cls.train.
 """
 import argparse
 import json
@@ -81,16 +81,20 @@ def load_rows(path, fold, split):
                     or len(mask) != 2 or len(targets["aux"]) != 2
                     or not all(v in (0, 1) for v in [*mask, *targets["aux"]]) or (not composite and mask[1])):
                 raise ValueError(f"{path}:{i}: invalid material or auxiliary supervision")
+            if not row.get("frames"):
+                raise ValueError(f"{path}:{i}: frames must be a non-empty list")
             timestamps = row.get("frame_timestamps")
             t_end = row.get("t_end")
-            if timestamps is not None:
-                ts_arr = np.asarray(timestamps, dtype=float)
-                if (ts_arr.shape != (len(row["frames"]),) or not np.isfinite(ts_arr).all()
-                        or ts_arr[0] < 0 or np.any(np.diff(ts_arr) <= 0)):
-                    raise ValueError(f"{path}:{i}: invalid frame_timestamps")
-                if t_end is not None:
-                    if not math.isfinite(t_end) or t_end < 0 or float(ts_arr[-1]) > float(t_end):
-                        raise ValueError(f"{path}:{i}: frame timestamp {float(ts_arr[-1])} exceeds t_end {t_end}")
+            if timestamps is None:
+                raise ValueError(f"{path}:{i}: missing required frame_timestamps")
+            if t_end is None or isinstance(t_end, bool):
+                raise ValueError(f"{path}:{i}: missing required t_end")
+            ts_arr = np.asarray(timestamps, dtype=float)
+            if (ts_arr.shape != (len(row["frames"]),) or not np.isfinite(ts_arr).all()
+                    or ts_arr[0] < 0 or np.any(np.diff(ts_arr) <= 0)):
+                raise ValueError(f"{path}:{i}: invalid frame_timestamps")
+            if not math.isfinite(t_end) or t_end < 0 or float(ts_arr[-1]) > float(t_end):
+                raise ValueError(f"{path}:{i}: frame timestamp {float(ts_arr[-1])} exceeds t_end {t_end}")
             out_row = dict(row, targets=dict(targets, aux_mask=mask), is_composite=composite,
                            frames=[Path(path).parent / f for f in row["frames"]])
             if "is_pre_fracture_warning" not in out_row and "is_pre_fracture_warning" in t:
@@ -118,7 +122,7 @@ def forward_row(model, processor, row, device):
     for path in row["frames"]:
         with Image.open(path) as image:
             frames.append(image.convert("RGB"))
-    return model(**encode_video(processor, frames, device, row.get("frame_timestamps"), t_end=row.get("t_end")))
+    return model(**encode_video(processor, frames, device, row["frame_timestamps"], t_end=row["t_end"]))
 
 
 def validate(model, processor, rows, device):

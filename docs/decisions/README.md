@@ -40,10 +40,10 @@
 
 | 待决范围 | 需要作出的决定 | 当前材料 |
 | --- | --- | --- |
-| ROI、子视频与片段标签 | 旧处理是否适合本轮；窗口、采样、时间转换与缺失处理；源标签怎样转成片段建议并复核。 | [当前子视频生成逻辑](../subvideo-current-logic.md)；[facts.yaml](../facts.yaml) DF-045。 |
-| 审查、发布与新契约 | 队列、人工决定、组合校验、自动准入、发布身份、字段和编码如何衔接。 | [模型评价设计第 8 节](../design-test.md#8-训练与测评衔接fi-阶段)；[子视频审核与评价衔接](../subvideo-review-workflow.md)。 |
-| 评价与晋级 | 首轮基座名单已锁定（见 DEC-006）；五类分母补充项、样本充分性、正式阈值、性能条件与晋级接口仍待确认。 | [TODO 的 EVAL-DESIGN 与 EVAL-VERSIONING](../TODO.md)；[评价设计稿](../design-test.md)；[DEC-006](0006-eval-frame-sampling-and-model-lineup.md)。 |
-| 训练与推理输入 | 单请求固定 8 帧（`evenly_spaced_inclusive`、短片 `fail_closed`）、L3 PNG `resize: null`、首轮 3+1 基座名单及 MiniCPM 官方风格首轮参数（后续对照优化项另记）已按 DEC-006 锁定；首轮 SFT 主基座（`Qwen3-VL-8B-Instruct`）、`vlm-sft` 环境、RTX 4090 黄金 8 帧全分辨率对齐 4-bit QLoRA 配方与三折隔离红线已按 DEC-008 锁定；训练数据构造与超参细节仍待确认。 | [DEC-003](0003-five-label-eval-scope.md)；[DEC-006](0006-eval-frame-sampling-and-model-lineup.md)；[DEC-008](0008-finetune-base-model-and-sft-recipe.md)；[facts.yaml](../facts.yaml) DF-044、DF-053。 |
+| Phase 1 源时间轴与 ZPD 冻结 | 完成 Fold 0 验证集（29 有效源）4×4 拼图全审、黄筐异常区间定位（含 `video_0034/0036/0054`）、复材界面分离起点与颈缩起始时刻 `t_necking_start` 标注，以及绿筐 `59-0 / 118-1` 验收抽检。 | [DEC-009](0009-streaming-4head-jev-route-b.md)；[TODO §9](../TODO.md#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线)；[`script/streaming_data/`](../../script/streaming_data/README.md)。 |
+| Phase 2 训练校准与指标门槛 | 在 `cub20` 跑通纯真实 Fold 0 Route B 首轮训练与温度校准后，基于真实分布确定四头校准阈值与是否扩至 Fold 1/2；`eval-test-v1` 终测时机另行授权。 | [DEC-009](0009-streaming-4head-jev-route-b.md)；[`script/jev_cls/`](../../script/jev_cls/README.md)。 |
+| Phase 3 多场景虚拟集与 Agent 接入 | 6 轴隔离新虚拟集与同步载荷-位移曲线的生成方案（激活 `未夹紧`/`爆炸性断裂` 禁用槽位），以及 `TensileAgent` 接入 `tensile-jev-4head/1` 时的短前缀预热（`< 2` 帧）与视—力打滑联动阈值。 | [DEC-009](0009-streaming-4head-jev-route-b.md)；[`script/jev_cls/schema.py`](../../script/jev_cls/schema.py)。 |
+| 旧离线五类链路（已封存对照） | 旧子视频 223 条续审、旧 Fold 1/2 离线 QLoRA 与旧 `v5` 离线草案均已按 `DEC-009` 封存或取消，不再另作决定；历史产物保留作 Ch3 对照组。 | [DEC-008](0008-finetune-base-model-and-sft-recipe.md)；[旧评测结果总入口](../eval/runs/README.md)。 |
 
 **历史要求及本轮衔接：** DF-015 记录的 post 候选要求是事件之后、保护间隔之外仍有至少 2 秒源素材，不足则不生成；不能把旧代码的最小候选时长当作满足该要求。[当前子视频生成逻辑](../subvideo-current-logic.md)继续保留这项要求；此前候选批次在人工审核和发布前已按用户要求删除，历史生成不表示当前产物可用。
 

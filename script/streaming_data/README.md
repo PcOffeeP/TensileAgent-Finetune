@@ -1,0 +1,27 @@
+# `script/streaming_data`：在线因果 12+4 流式采样、110 源时间轴导出与 ZPD 三尺度质检
+
+**失效条件：** 当 [DEC-009](../../docs/decisions/0009-streaming-4head-jev-route-b.md) 变更采样窗口预算（默认 `12` 历史 + `4` 近 `2.0 s` = `16` 帧）、四头词表（`script/jev_cls/schema.py`）、`data/annotation-table-full.csv` 列结构、`data/splits/three-fold/*.json` / `dev-exclusions.json` 或 `ReviewApp` 身份核验规则时，本模块与本说明须同步更新。
+
+---
+
+## 1. 模块定位与文件分工
+
+本模块是 [DEC-009](../../docs/decisions/0009-streaming-4head-jev-route-b.md) 确立的新主线数据层，替代旧离线逐片人工审核续审，负责从源级标注与历史确认切片构建严格防泄漏的在线流式样本与质检队列：
+
+| 文件 | 核心职责 |
+| :--- | :--- |
+| `sampler.py` | 离线 `sample_streaming_frame_indices()` 与在线 `StreamingFrameBuffer`（12 帧历史均匀 + 4 帧最近 2 秒，严格因果不看未来，基于 `ulp` 窗口容差保证相对秒与 Unix 秒选中一致帧号） |
+| `timeline.py` | `SourceTimeline` 数据结构与半开区间 `[start, stop)` 合并工具 `merge_spans()` |
+| `init_timeline.py` | 读取勘误后 `data/annotation-table-full.csv`、`data/sub_video/manifest.json`、三折划分与 `DEC-007` 排除清单，经 `ReviewApp.matches` 身份核验导出 110 源时间轴草案（含 `video_0024` 等断裂范围上下界、223 条 `fold_0_val` 跳审区间、异常未知/未定位标记与审计标记；拒绝写入 `data/` 受保护目录） |
+| `derive_labels.py` | 确定性四头标签派生 `derive_streaming_target()`（含颈缩前兆预警 `is_pre_fracture_warning`、复材界面分离掩码、未知/未定位视频异常屏蔽 `aux_mask[0]=0`）及与 `script/jev_cls/schema.py` 对齐的阶段门控 `apply_inference_gate()` |
+| `qa_gate.py` | ZPD 三尺度分筐 `classify_sample_bin()`（强制校验非空 `fold_assignment` 与当前折一致，拒绝固定 test 源进入训练/验证；黄筐路由所有审计/待判/未定位异常/边界样本）、绿筐 `59-0 / 118-1` 验收判定 `evaluate_green_bin_audit()` 与 4×4 拼图渲染 `render_4x4_contact_sheet()` |
+
+## 2. 常用命令
+
+```bash
+# 导出 110 源时间轴草案到仓外路径（禁止输出到 data/ 目录内）
+.venv/bin/python -m script.streaming_data.init_timeline --output /tmp/source-timeline-draft-110.json
+
+# 运行本模块全部单元测试
+.venv/bin/python -m pytest -q script/streaming_data/tests
+```

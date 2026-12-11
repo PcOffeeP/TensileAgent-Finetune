@@ -1220,6 +1220,27 @@ facts:
     supersedes: null
     affects: [data, eval, code]
 
+  - id: DF-056
+    state: active
+    topic: 在线因果流式 12+4 与 Route B 四头 Jev 线性分类主线（DEC-009）及旧离线 SFT 封存边界
+    claim: >
+      2026-12-11 用户确认 DEC-009，项目训练与推理主线切换为在线因果 12+4 流式采样（script/streaming_data/）与去 lm_head 的 Route B 四头 Jev 线性分类 + 全 bf16 LoRA（script/jev_cls/，契约 tensile-jev-4head/1）；去除伸长/颈缩/开裂/断后脱夹分类头但保留颈缩前兆预警，三画幅退出主叙事退为内部延迟与误差诊断，未夹紧与爆炸性断裂在 v1 显式禁用待 Phase 3 新多场景虚拟集激活。正式流式训练/验证 JSONL 在 script/jev_cls/train.py 中强制要求携带 t_end 与 frame_timestamps 并校验末帧不超过 t_end，避免静默回退 24 fps；未知或未定位视频异常在 script/streaming_data/derive_labels.py 中强制屏蔽负例监督（aux_mask[0]=0）并入黄筐。既有离线五类 11 字段生成式 SFT（script/five_label_sft/）及 Fold 0 v1–v3 归档记录完整保留作 Ch3 对照组，正式取消旧 Fold 1/2 离线训练与剩余 223 条 fold_0_val 逐片续审；主力训练机 cub20（CUDA_VISIBLE_DEVICES=0）已登记于 config/eval_paths.json。
+    evidence:
+      - ref: docs/decisions/0009-streaming-4head-jev-route-b.md:1
+        expect: '# DEC-009：转向在线因果流式（12+4）与 Route B 四头 Jev 线性分类主线'
+      - ref: script/jev_cls/schema.py:13
+        expect: 'SCHEMA_VERSION = "tensile-jev-4head/1"'
+      - ref: script/jev_cls/train.py:88
+        expect: 'missing required frame_timestamps'
+      - ref: script/streaming_data/init_timeline.py:159
+        expect: 'source_anomaly_unlocalized = row["异常_视频异常"] == "是" and not anomalies'
+      - ref: config/eval_paths.json:38
+        expect: '"cub20": {'
+    established: 2026-12-11
+    established_by: 2026-12-11 组会路线收敛定案（DEC-009）、PR #23-#26 合入及全仓只读口径交叉核验
+    supersedes: null
+    affects: [data, code, eval, contract, ops]
+
 misreadings:
   - wrong: 父子窗口状态不同 = 数据矛盾
     correct: 旧候选链路中，子窗口按事件时刻重新裁剪，可以落在不同事件阶段，父子窗口状态不同并不自动构成矛盾。本轮人工标注仍需按各自片段的可见证据判断，不能仅凭父子关系自动验真。

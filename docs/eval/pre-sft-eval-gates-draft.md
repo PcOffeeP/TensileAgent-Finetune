@@ -1,6 +1,8 @@
-# 微调前评价口径与工程硬门槛草案（Part A）
+# 微调前评价口径与工程硬门槛草案（Part A · 已随旧离线路线归档）
 
-**状态：草案（待用户确认，2026-12-09）。** 本文仅起草**微调前即可锁定**的评价结构边界与工程硬门槛（Part A），不替用户预填任何模型能力数值通过线（Part B 延后至 Fold 0 首次微调在 `eval-dev-v1 ∩ fold_0_val` 上跑出真实分布后定案），且不占正式决策编号（待用户确认后再决定是否升格为正式 `DEC-*` 或并入 `EVAL-DESIGN` 定稿）。
+> **历史归档声明（2026-12-11，[DEC-009](../decisions/0009-streaming-4head-jev-route-b.md)）：** 本文为旧离线五类 11 字段生成式 QLoRA 路线（三画幅分档 + 计划续审 `fold_0_val` 223 条）起草的门槛草案，现已随旧离线路线封存归档，**不再作为新主线待确认门禁**。新主线四头流式指标与校准规则见 [DEC-009](../decisions/0009-streaming-4head-jev-route-b.md) 与 [`script/jev_cls/eval_metrics.py`](../../script/jev_cls/eval_metrics.py)。
+
+**状态：历史草案（已封存，原起草于 2026-12-09）。** 本文仅起草**微调前即可锁定**的评价结构边界与工程硬门槛（Part A），不替用户预填任何模型能力数值通过线（Part B 延后至 Fold 0 首次微调在 `eval-dev-v1 ∩ fold_0_val` 上跑出真实分布后定案），且不占正式决策编号（待用户确认后再决定是否升格为正式 `DEC-*` 或并入 `EVAL-DESIGN` 定稿）。
 
 **失效条件：** 当 `data/subvideo-review/reviews.json` 发生大规模标签修订、`eval-dev-v1` / `eval-test-v1` 冻结子集换版、评分器版本脱离 `five-label-score/3`、或 `DEC-003`/`DEC-007`/`DEC-008` 既有决策被修订时，本文所列分布统计与门槛提案须重新核对。
 

@@ -1,0 +1,31 @@
+# `script/jev_cls`：Route B 四头 Jev 线性分类模型、全 `bf16` LoRA 训练校准与实时推理服务
+
+**失效条件：** 当 [DEC-009](../../docs/decisions/0009-streaming-4head-jev-route-b.md) 变更 `tensile-jev-4head/1` 契约版本、四头词表/禁用槽位、`Qwen3-VL-8B-Instruct` 主干、训练数据强制字段（`frame_timestamps` / `t_end`）或 `cub20` 推理/训练环境栈（`vlm-sft`）时，本模块与本说明须同步更新。
+
+---
+
+## 1. 模块定位与文件分工
+
+本模块是 [DEC-009](../../docs/decisions/0009-streaming-4head-jev-route-b.md) 确立的新主线模型与服务层（旧离线生成式 QLoRA 见 [`script/five_label_sft/README.md`](../five_label_sft/README.md)，已封存为 Ch3 对照组）：
+
+| 文件 | 核心职责 |
+| :--- | :--- |
+| `schema.py` | 公开契约 `tensile-jev-4head/1`（`HEAD_SPECS`、`DISABLED_SLOTS`、`schema_sha256()`）及推理门控 `decode_and_gate_predictions()`（非复材 `界面分离` 输出 `不适用`；四阶段 `unfractured / pre_fracture_warning / fracture_event / uncertain` 与 `script/streaming_data/derive_labels.py` 逐项一致） |
+| `runtime.py` | 训练、服务与探针共享的 `encode_video()`，向 `Qwen3VLProcessor` 显式传入微秒级真实 `video_metadata`（单帧走图像输入，多帧走视频输入并校验 `frame_timestamps[-1] <= t_end`） |
+| `model.py` | `Qwen3VLJevClassifier`：摘除生成式 `lm_head`，挂载 4 个并行分类线性头并做中文标签语义先验初始化；支持全 `bf16` LoRA 与可选解冻视觉/merger 层，显式拒绝 `float16` 下解冻 `visual/merger` 防止无 GradScaler 产生 NaN |
+| `train.py` | 严格三折防泄漏数据加载 `load_rows()`（复用 `DEC-007` 排除守卫、强校验 `candidate_id` 与 `manifest.json` 来源一致、**强制要求每行携带 `t_end` 与 `frame_timestamps`** 防静默退回 24 fps）、掩码多头损失训练与验证集温度校准 CLI |
+| `eval_metrics.py` | 四头离线/在线指标聚合（断裂检测、颈缩预警提前量、屏蔽行跳过、温度缩放 `fit_temperature()`） |
+| `serve_fastapi.py` | 实时流式推理 HTTP 服务（`GET /v1/tensile/contract` 暴露 `tensile-jev-4head/1` 身份与 `schema_sha256`，`POST /v1/tensile/predict` 输出校准概率与阶段门控结果；Phase 3 接入 `TensileAgent` 前须明确 `< 2` 帧预热与强制时间戳校验） |
+| `probe_cub20.py` | `cub20` GPU 0 轻量实机探针（去 `lm_head`、语义初始化、单次前向计时与不含优化器状态的前向+反向显存峰值自检） |
+
+## 2. 常用命令
+
+```bash
+# 本机 Mac 运行非 PyTorch 契约/防泄漏/指标单测
+.venv/bin/python -m pytest -q script/jev_cls/tests
+
+# 训练机 cub20（严禁碰 GPU 2/3，务必加 CUDA_VISIBLE_DEVICES=0）运行全量 PyTorch 测试与探针
+CUDA_VISIBLE_DEVICES=0 ~/workspace/miniconda3/envs/vlm-sft/bin/python -m pytest -q script/jev_cls/tests
+CUDA_VISIBLE_DEVICES=0 ~/workspace/miniconda3/envs/vlm-sft/bin/python -m script.jev_cls.probe_cub20 \
+  --model-path /home/liuyang/workspace/models/Qwen3-VL-8B-Instruct
+```
