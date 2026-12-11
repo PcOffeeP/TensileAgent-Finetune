@@ -96,6 +96,23 @@ def test_inference_gate_and_label_order():
     out = apply_inference_gate(dict(pred, state="发生断裂"), True)
     assert out["stage"] == "fracture_event"
     assert out["delamination"] == 1
+    out_unc = apply_inference_gate(dict(pred, state="无法判断"), True)
+    assert out_unc["stage"] == "uncertain"
+
+
+def test_stage_enum_matches_jev_schema():
+    from script.jev_cls.schema import decode_and_gate_predictions
+
+    cases = [
+        ("未断裂", "无法判断", "无法判断", [1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 1], "unfractured"),
+        ("未断裂", "韧性断裂", "标距内", [1, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], "pre_fracture_warning"),
+        ("发生断裂", "脆性断裂", "夹持根部", [0, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0], "fracture_event"),
+        ("无法判断", "无法判断", "无法判断", [0, 0, 1], [0, 0, 0, 1], [0, 0, 0, 1], "uncertain"),
+    ]
+    for state, mode, site, p_s, p_m, p_si, expected in cases:
+        s_out = apply_inference_gate(dict(state=state, mode=mode, site=site, delamination=0), False)
+        j_out = decode_and_gate_predictions(dict(state=p_s, mode=p_m, site=p_si, aux=[0.1, 0.1]), False)
+        assert s_out["stage"] == j_out["stage"] == expected
 
 
 def test_future_anomaly_cannot_erase_an_observed_intact_frame():

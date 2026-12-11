@@ -60,6 +60,15 @@ def test_cli_export_current_repo_and_causal_target(tmp_path):
         assert "delamination_start_pending" in comp["audit_flags"]
         tgt = derive_streaming_target(comp, comp["duration_sec"], [0, comp["duration_sec"]])
         assert tgt["aux_mask"] == [1, 0]
+    # Adjudicated source mode (video_0043 -> 半脆半韧断裂) stays authoritative despite old clip labels.
+    v43 = src["video_0043"]
+    assert v43["authoritative_mode"] == "半脆半韧断裂"
+    assert "clip_source_disagreement" in v43["audit_flags"]
+    v43_post = derive_streaming_target(v43, v43["t_frac_post"], [0.0, v43["t_frac_post"]])
+    assert v43_post["head_state"] == "发生断裂"
+    assert v43_post["head_mode"] == "半脆半韧断裂"
+    # Whole-source video_anomaly=否 with historical abnormal clips is flagged for review.
+    assert "video_anomaly_source_clip_disagreement" in src["video_0025"]["audit_flags"]
 
 
 def test_revisions_respect_latest_status_and_candidate_identity():

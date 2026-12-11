@@ -85,13 +85,12 @@ def _range_bound_pts(seconds_str, label_fps_str, media):
 
 
 def _authority(source_value, observed, vocabulary, conflict_flag, flags):
-    # The source annotation supplies the draft. A disagreement needs a human decision.
+    # Adjudicated source annotation stays authoritative; historical clip disagreement flags review.
     concrete = observed.intersection(vocabulary[:-1])
     if len(concrete) > 1:
         flags.add(conflict_flag)
     if concrete - {source_value}:
-        flags.add("pending_source_relabel")
-        return None
+        flags.add("clip_source_disagreement")
     return source_value if source_value in vocabulary[:-1] else None
 
 
@@ -156,6 +155,9 @@ def build_timeline(data=DATA):
         if row["异常_视频异常"] == "是" and not anomalies:
             # No localized evidence: queue review instead of inventing a full-clip interval.
             flags.add("pending_source_relabel")
+        elif row["异常_视频异常"] == "否" and anomalies:
+            # Whole-source anomaly was adjudicated "否", but historical clips flagged local spans.
+            flags.add("video_anomaly_source_clip_disagreement")
         is_composite = row["材料类型"] == "复材"
         csv_delam = row.get("现象_界面分离", "")
         if csv_delam == "是" or "是" in delam_observed:

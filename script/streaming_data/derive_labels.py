@@ -84,7 +84,7 @@ def apply_inference_gate(pred, is_composite):
     elif state == "未断裂" and (mode != UNKNOWN or site != UNKNOWN):
         out["stage"] = "pre_fracture_warning"
     else:
-        out["stage"] = "unfractured" if state == "未断裂" else "unknown"
+        out["stage"] = "unfractured" if state == "未断裂" else "uncertain"
     for slot in DISABLED_SLOTS:
         out[slot] = {"status": "disabled_insufficient_sources", "value": None}
     return out
