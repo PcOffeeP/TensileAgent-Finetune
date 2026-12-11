@@ -36,6 +36,18 @@
       "output_dir": "/home/liuyang/workspace/code/TensileAgent-Finetune/evaluations/eval-dev-v1/frames",
       "score_output_dir": "/home/liuyang/workspace/code/TensileAgent-Finetune/evaluations/eval-dev-v1/score"
     },
+    "cub20": {
+      "note": "当前主力训练机 cub20 (liuyang@10.64.199.70，4× NVIDIA A40 46 GB；GPU 2/3 被占用，运行作业必须显式设置 CUDA_VISIBLE_DEVICES=0)",
+      "source_videos": "/home/liuyang/workspace/data/videos",
+      "roi_videos": "/home/liuyang/workspace/data/roi",
+      "sub_video_dir": "/home/liuyang/workspace/data/sub_video",
+      "sub_video_manifest": "data/sub_video/manifest.json",
+      "sub_video_videos": "/home/liuyang/workspace/data/sub_video",
+      "review_store": "data/subvideo-review/reviews.json",
+      "prompts_dir": "script/five_label_eval/prompts",
+      "output_dir": "/home/liuyang/workspace/outputs",
+      "score_output_dir": "/home/liuyang/workspace/outputs/score"
+    },
     "virtual-eval-v1": {
       "source_videos": "data/virtual/eval-virtual-v1/videos",
       "roi_videos": "data/virtual/eval-virtual-v1/videos",
