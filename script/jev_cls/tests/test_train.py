@@ -22,3 +22,17 @@ def test_streaming_target_and_split_guard(tmp_path):
     row["targets"]["aux_mask"] = [1, 1]
     with pytest.raises(ValueError, match="supervision"):
         load("video_0001", "val")
+    # Candidate belonging to sealed test source video_0010 must be rejected even if source_id claims train source.
+    row["targets"]["aux_mask"] = [1, 0]
+    with pytest.raises(ValueError, match="video_0010"):
+        load("video_0002", "train", candidate_id="video_0010_pre_01")
+    # Valid streaming prefix with timestamps <= t_end passes; timestamp > t_end is rejected.
+    two_frames = dict(row, frames=["f0.png", "f1.png"])
+    path.write_text(json.dumps(dict(two_frames, source_id="video_0002", t_end=1.0, frame_timestamps=[0.0, 1.0],
+                                    targets=dict(row["targets"], is_pre_fracture_warning=True))), encoding="utf-8-sig")
+    loaded = load_rows(path, 0, "train")[0]
+    assert loaded["is_pre_fracture_warning"] is True
+    path.write_text(json.dumps(dict(two_frames, source_id="video_0002", t_end=1.0, frame_timestamps=[0.0, 2.0])),
+                    encoding="utf-8-sig")
+    with pytest.raises(ValueError, match="exceeds t_end"):
+        load_rows(path, 0, "train")

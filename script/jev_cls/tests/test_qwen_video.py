@@ -70,3 +70,19 @@ def test_native_video_lora_and_merger_round_trip(tmp_path):
         file.write(b"incomplete replacement")
     with pytest.raises(ValueError, match="checksum"):
         restored.load_jev_heads(artifact)
+    # float16 + unfrozen merger is explicitly rejected; bfloat16 + unfrozen merger updates finitely.
+    with pytest.raises(ValueError, match="float16"):
+        Qwen3VLMultiHeadJev.from_pretrained_qwen3_vl(base, dtype="float16", freeze_merger=False)
+    bf16_model = Qwen3VLMultiHeadJev.from_pretrained_qwen3_vl(base, dtype="bfloat16", freeze_merger=False)
+    bf16_model.train()
+    bf16_opt = optimizer_for(bf16_model, 1e-3, 5e-3)
+    bf16_out = bf16_model(**inputs)
+    sum(v.float().square().mean() for v in bf16_out.values()).backward()
+    bf16_opt.step()
+    for name, p in bf16_model.named_parameters():
+        if p.requires_grad:
+            assert torch.isfinite(p).all(), f"non-finite param after step: {name}"
+    with torch.inference_mode():
+        next_out = bf16_model.eval()(**inputs)
+    for h, v in next_out.items():
+        assert torch.isfinite(v).all(), f"non-finite next forward logits: {h}"

@@ -75,6 +75,8 @@ def _post(rows, gated):
     groups = defaultdict(list)
     for r in rows:
         t, p = r["targets"], r["prediction"]
+        if t["state"] == -100:
+            continue
         true_event, trigger = t["state"] == 1, p["stage"] == "fracture_event"
         if not (true_event or (gated and trigger)):
             continue
@@ -118,6 +120,8 @@ def aggregate_metrics(rows):
             continue
         warned = p["stage"] == "pre_fracture_warning"
         visible = r.get("is_pre_fracture_warning")
+        if visible is None:
+            visible = t.get("is_pre_fracture_warning")
         if visible is None and -100 not in (t["mode"], t["site"]):
             visible = t["mode"] != 3 or t["site"] != 3
         if visible is not None:

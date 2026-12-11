@@ -20,6 +20,18 @@ from .runtime import encode_video
 from .schema import HEAD_SPECS, MATERIALS, decode_and_gate_predictions
 
 SPLITS = Path(__file__).resolve().parents[2] / "data/splits/three-fold"
+SUBVIDEO_MANIFEST = Path(__file__).resolve().parents[2] / "data/sub_video/manifest.json"
+
+
+def _candidate_source_map():
+    if not SUBVIDEO_MANIFEST.is_file():
+        return {}
+    manifest = json.loads(SUBVIDEO_MANIFEST.read_text(encoding="utf-8"))
+    return {
+        c["candidate_id"]: c["source_video_id"]
+        for c in manifest.get("candidates", ())
+        if isinstance(c, dict) and "candidate_id" in c and "source_video_id" in c
+    }
 
 
 def load_rows(path, fold, split):
@@ -30,15 +42,21 @@ def load_rows(path, fold, split):
     if split == "train":
         allowed -= ids(f"fold_{fold}_val")
     exclusions, rows = load_dev_exclusions(), []
+    cand_to_source = _candidate_source_map()
     with Path(path).open(encoding="utf-8-sig") as file:
         for i, line in enumerate(file, 1):
             if not line.strip():
                 continue
             row = json.loads(line)
             sid = row["source_id"]
-            assert_training_ids_allowed(sid, row.get("candidate_id"))
+            cid = row.get("candidate_id")
+            if cid is not None and cid in cand_to_source and cand_to_source[cid] != sid:
+                raise ValueError(
+                    f"{path}:{i}: candidate_id {cid!r} belongs to {cand_to_source[cid]!r}, not {sid!r}"
+                )
+            assert_training_ids_allowed(sid, cid)
             if (sid not in allowed or row.get("source_video_id", sid) != sid
-                    or exclusions.is_excluded(source_id=sid, candidate_id=row.get("candidate_id"))):
+                    or exclusions.is_excluded(source_id=sid, candidate_id=cid)):
                 raise ValueError(f"{path}:{i}: forbidden {split} source {sid}")
             t = row.get("targets", row)
             targets = {}
@@ -56,8 +74,21 @@ def load_rows(path, fold, split):
                     or len(mask) != 2 or len(targets["aux"]) != 2
                     or not all(v in (0, 1) for v in [*mask, *targets["aux"]]) or (not composite and mask[1])):
                 raise ValueError(f"{path}:{i}: invalid material or auxiliary supervision")
-            rows.append(dict(row, targets=dict(targets, aux_mask=mask), is_composite=composite,
-                             frames=[Path(path).parent / f for f in row["frames"]]))
+            timestamps = row.get("frame_timestamps")
+            t_end = row.get("t_end")
+            if timestamps is not None:
+                ts_arr = np.asarray(timestamps, dtype=float)
+                if (ts_arr.shape != (len(row["frames"]),) or not np.isfinite(ts_arr).all()
+                        or ts_arr[0] < 0 or np.any(np.diff(ts_arr) <= 0)):
+                    raise ValueError(f"{path}:{i}: invalid frame_timestamps")
+                if t_end is not None:
+                    if not math.isfinite(t_end) or t_end < 0 or float(ts_arr[-1]) > float(t_end):
+                        raise ValueError(f"{path}:{i}: frame timestamp {float(ts_arr[-1])} exceeds t_end {t_end}")
+            out_row = dict(row, targets=dict(targets, aux_mask=mask), is_composite=composite,
+                           frames=[Path(path).parent / f for f in row["frames"]])
+            if "is_pre_fracture_warning" not in out_row and "is_pre_fracture_warning" in t:
+                out_row["is_pre_fracture_warning"] = t["is_pre_fracture_warning"]
+            rows.append(out_row)
     if not rows:
         raise ValueError(f"{path}: empty {split} set")
     return rows
@@ -69,6 +100,8 @@ def optimizer_for(model, lora_lr, head_lr):
     body, heads = [], []
     for name, p in model.named_parameters():
         if p.requires_grad:
+            if p.dtype == torch.float16:
+                raise ValueError(f"trainable parameter {name!r} uses raw float16; use bfloat16 or float32")
             (body if name.startswith("backbone.") else heads).append(p)
     return torch.optim.AdamW([dict(params=body, lr=lora_lr), dict(params=heads, lr=head_lr)])
 
@@ -78,7 +111,7 @@ def forward_row(model, processor, row, device):
     for path in row["frames"]:
         with Image.open(path) as image:
             frames.append(image.convert("RGB"))
-    return model(**encode_video(processor, frames, device, row.get("frame_timestamps")))
+    return model(**encode_video(processor, frames, device, row.get("frame_timestamps"), t_end=row.get("t_end")))
 
 
 def validate(model, processor, rows, device):
@@ -115,6 +148,8 @@ def main():
     args = parser.parse_args()
     if args.epochs < 1 or not 0 <= args.head_warmup_ratio <= 1 or min(args.head_lr, args.lora_lr) <= 0:
         parser.error("invalid epochs, warmup ratio or learning rate")
+    if args.dtype == "float16" and args.unfreeze_merger:
+        parser.error("--dtype float16 with --unfreeze-merger is unsupported without GradScaler; use bfloat16 or float32")
     train, val = [load_rows(path, args.fold, split) for path, split in
                   ((args.train_jsonl, "train"), (args.val_jsonl, "val"))]
     import torch

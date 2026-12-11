@@ -61,6 +61,24 @@ def test_conditional_and_triggered_denominators():
     assert e2e["micro"] == dict(correct=2, rate=0.5, n=4)
     assert e2e["by_material"]["金属"]["rate"] == 0
     assert e2e["by_material"]["高分子"]["n"] == 0
+    # Masked state (-100) must not count as a false trigger in end_to_end metrics,
+    # while true unfractured (state=0) false triggers still count as wrong.
+    masked_row = row("M", (-100, -100, -100), (1, 0, 0), "金属")
+    r_masked = aggregate_metrics([masked_row])
+    assert r_masked["post_fracture"]["end_to_end"]["joint"] == {
+        "micro": dict(correct=0, n=0, rate=None),
+        "source_macro": dict(n=0, rate=None),
+        "by_material": {m: dict(correct=0, n=0, rate=None) for m in ("金属", "复材", "高分子", "其他(编织结构)", "其他(无机非)")},
+    }
+    r_mixed = aggregate_metrics([masked_row, false_trigger])
+    assert r_mixed["post_fracture"]["end_to_end"]["joint"]["micro"] == dict(correct=0, n=1, rate=0.0)
+
+
+def test_nested_pre_fracture_warning_flag_with_partial_mask():
+    r = row("P", (0, 0, -100), (0, 0, 3), "金属")
+    r["targets"]["is_pre_fracture_warning"] = True
+    out = aggregate_metrics([r])
+    assert out["pre_fracture"]["warning_accuracy"] == dict(correct=1, n=1, rate=1.0)
 
 
 def test_composite_and_early_warning():

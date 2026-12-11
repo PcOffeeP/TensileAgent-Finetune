@@ -69,6 +69,11 @@ class Qwen3VLMultiHeadJev(nn.Module):
         from peft import LoraConfig, get_peft_model
         from transformers import AutoTokenizer, Qwen3VLForConditionalGeneration
 
+        if dtype == "float16" and (not freeze_visual or not freeze_merger):
+            raise ValueError(
+                "float16 training with unfrozen visual/merger parameters is unstable under AdamW without GradScaler; "
+                "use bfloat16 or float32"
+            )
         full = Qwen3VLForConditionalGeneration.from_pretrained(model_path, dtype=getattr(torch, dtype))
         base = full.model
         model = cls(base, full.config.text_config.hidden_size)
