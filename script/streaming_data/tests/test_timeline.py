@@ -78,6 +78,14 @@ def test_cli_export_current_repo_and_causal_target(tmp_path):
     v96_t = 0.5 * (v96_span[0] + v96_span[1])
     v96_tgt = derive_streaming_target(v96, v96_t, [0.0, v96_t])
     assert v96_tgt["head_aux"][0] == 0 and v96_tgt["aux_mask"][0] == 0
+    # Unlocalized positive source anomaly (video_0036) masks negative supervision and routes to yellow bin.
+    from script.streaming_data.qa_gate import classify_sample_bin
+    v36 = src["video_0036"]
+    assert v36["source_video_anomaly_unlocalized"] is True
+    assert not v36["video_anomaly_spans"]
+    v36_tgt = derive_streaming_target(v36, 0.0, [0.0])
+    assert v36_tgt["head_aux"][0] == 0 and v36_tgt["aux_mask"][0] == 0
+    assert classify_sample_bin(dict(fold="fold_0", split="train", t_end=0.0), v36) == "train_yellow_bin"
 
 
 def test_revisions_respect_latest_status_and_candidate_identity():

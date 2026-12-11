@@ -1,7 +1,7 @@
 # Agent 视觉与跨仓交付契约草案（拟 `tensile-vlm/v5`）
 
-> **状态声明：草案 / 未冻结 / 不修改现有 `tensile-vlm/v4.1` 运行时。**
-> 当前 `TensileAgent` 生产与验收仍运行于 `mVllm_2` 交付的冻结契约 `tensile-vlm/v4.1`（及回滚 `v2`）。本文仅定义未来 `TensileAgent-Finetune` 向 `TensileAgent` 交付新一代视觉模型时的目标契约边界，**不构成正式冻结、不分配 `contract_hash`、不授权修改 `TensileAgent` 现有运行时代码或配置**。
+> **状态声明：已由 `DEC-009` 取代（历史参考归档，不作为新主线契约）。**
+> 2026-12-11 起，项目视觉主线已按 [DEC-009](../decisions/0009-streaming-4head-jev-route-b.md) 切换为在线因果流式（12+4）+ Route B 四头 Jev 线性分类，跨仓目标协议改由 [`script/jev_cls/schema.py`](../../script/jev_cls/schema.py) 与 [`script/jev_cls/serve_fastapi.py`](../../script/jev_cls/serve_fastapi.py) 定义（`tensile-jev-4head/1`）。本文所记录的离线五类 11 字段生成式 `tensile-vlm/v5` 草案保留作演进历史对照；`TensileAgent` 现行冻结运行时 `tensile-vlm/v4.1` 暂保持不变，待 Route B Fold 0 达标后统一接入。
 
 **失效条件：** 本仓五类 11 叶字段输出契约（[output-contract.md](output-contract.md) 与 `script/five_label_eval/score.py`）改动；`TensileAgent` 运行时不变量或跨仓交付校验协议改动；本草案正式冻结为 `tensile-vlm/v5` JSON 契约文件并分配 `contract_hash` 后，由正式契约文件取代。以上任一发生，本文须重新核对或归档。
 

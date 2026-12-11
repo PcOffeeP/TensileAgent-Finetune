@@ -43,10 +43,11 @@
 | 评测输入契约与基座方案 | 5 篇评测契约（[输出契约](eval/output-contract.md) / [Prompt](eval/prompt.md) / [推理入口](eval/inference-entry.md) / [输入记录](eval/input-record.md) / [评测子集](eval/eval-subset.md) §6.1 已冻结 `data/eval-subsets/eval-{dev,test}-v1.json`）、[基座模型测评方案](eval/base-model-eval-plan.md) 及 `script/five_label_eval/temporal_probe.py`（PR #3 时序敏感度探针）；PR #4 已在 `script/five_label_eval/` 补齐 `8f/16f <video>` 评测链路与自动三画幅档分档报告（`width_band_report.py`）。 |
 | 正式评测结果总入口 | [正式评测结果总入口](eval/runs/README.md)：归档 `eval-dev-v1` 评测轻量报告与跨模型对照总表（已归档 14 组标准 Run + 1 组 5 模式时序敏感度探针：涵盖第一梯队全部 4 款基座正式主榜与严格配对 Run A/B、`Qwen3-VL-8B-Instruct` 原生 `<video>` 8f/16f 与 1,050 请求零样本时序探针、自动配对分档报告及 4 模型 4090 QLoRA 冒烟总结）。 |
 | 评测抽帧与首轮模型名单 | [DEC-006 评测抽帧口径与首轮模型名单](decisions/0006-eval-frame-sampling-and-model-lineup.md)：2026-11-25 确认 8 帧 `evenly_spaced_inclusive`、短片 `fail_closed`、L3 `resize: null`、MiniCPM 首轮官方风格（登记后续对照优化项）、首轮 3+1 基座名单及 GLM-4.1V 主榜原生格式罚分。 |
-| 首轮 SFT 主基座与 4090 QLoRA 配方 | [DEC-008 首轮微调主基座与 QLoRA 配方](decisions/0008-finetune-base-model-and-sft-recipe.md)：2026-11-26 确认锁定 `Qwen3-VL-8B-Instruct`、`vlm-sft` 环境与 `PATH` 隔离、RTX 4090 黄金 8 帧全分辨率对齐 4-bit QLoRA 配方（峰值 22,525 MiB）、InternVL-HF 切换与 `InternVLPlugin` `max_patches: 12` 限制及 SFT 三折严格隔离红线。 |
-| SFT 双通道数据与 Colab 套件 | [SFT 数据准备、三层帧血缘审计与 QLoRA 配置管线](../script/five_label_sft/README.md)：PR #33 / #34 / #1 落地，覆盖 `images (8f)` 与 `video (8f/16f)` 双通道导出、三折隔离守卫、L0–L4 三层帧血缘验证与 Colab 套件（`colab_sft_eval.ipynb`）。 |
+| 首轮 SFT 主基座与 4090 QLoRA 配方 | [DEC-008 首轮微调主基座与 QLoRA 配方](decisions/0008-finetune-base-model-and-sft-recipe.md)：2026-11-26 锁定 `Qwen3-VL-8B-Instruct` 主基座与三折隔离红线；旧离线生成式 QLoRA 路线已按 `DEC-009` 封存为 Ch3 对照组。 |
+| 在线流式与四头 Jev 分类（**当前主线**） | [DEC-009 在线流式 12+4 与 Route B 四头 Jev 分类](decisions/0009-streaming-4head-jev-route-b.md)：2026-12-11 确认，落地于 [`script/streaming_data/`](../script/streaming_data/)（12+4 因果采样、110 源时间轴与 ZPD 分筐）与 [`script/jev_cls/`](../script/jev_cls/)（去 `lm_head` 4 头分类模型、全 `bf16` LoRA 训练校准与 `tensile-jev-4head/1` FastAPI 服务）。 |
+| SFT 双通道数据与 Colab 套件（已封存对照） | [SFT 数据准备、三层帧血缘审计与 QLoRA 配置管线](../script/five_label_sft/README.md)：PR #33 / #34 / #1 落地；保留作旧离线生成式 Fold 0 v1–v3 对照组，不再用于新主线训练。 |
 | 帧对应抽帧取证 | [帧对应抽帧取证](frame-correspondence-evidence.md)：设计已定、独立 CLI 已落地（PR #21，`script/frame_correspondence/`），前置条件 1 已按 [DEC-006](decisions/0006-eval-frame-sampling-and-model-lineup.md) 拍板。 |
-| 跨仓交接契约 | [虚拟数据集交接契约](virtual-dataset-handoff-contract.md)（`BlenderTensileVideo` → 本仓；PR #6 已补齐 `script/checks/virtual_dataset.py` 强校验与离线集成测试） · [Agent 视觉与交付契约草案](eval/agent-handoff-contract-draft.md)（本仓 → `TensileAgent`，未冻结）。 |
+| 跨仓交接契约 | [虚拟数据集交接契约](virtual-dataset-handoff-contract.md)（`BlenderTensileVideo` → 本仓） · 现行视觉流式契约 [`script/jev_cls/schema.py`](../script/jev_cls/schema.py)（`tensile-jev-4head/1`，取代旧离线草案 [agent-handoff-contract-draft.md](eval/agent-handoff-contract-draft.md)）。 |
 
 ### 检查台账、调研与变更窗口
 

@@ -45,6 +45,7 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
     possible_hits = [h or u for h, u in zip(hits, unknown_hits)]
     anomaly_possible = (
         bool(entry.get("source_video_anomaly_unknown"))
+        or bool(entry.get("source_video_anomaly_unlocalized"))
         or any(possible_hits[-4:])
         or 2 * sum(possible_hits) >= len(times)
     )

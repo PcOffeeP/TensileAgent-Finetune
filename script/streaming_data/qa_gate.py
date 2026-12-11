@@ -29,7 +29,9 @@ def classify_sample_bin(sample, timeline_entry, boundary_margin_sec=1.5, model_c
     end = sample["t_end"]
     if not isfinite(end) or end < 0:
         raise ValueError("invalid end time")
-    if model_conflict or entry.get("audit_flags") or entry.get("source_video_anomaly_unknown"):
+    if (model_conflict or entry.get("audit_flags")
+            or entry.get("source_video_anomaly_unknown")
+            or entry.get("source_video_anomaly_unlocalized")):
         return "train_yellow_bin"
     if entry.get("is_composite") and entry.get("delamination_start_sec") is None and entry.get("has_delamination") is not False:
         return "train_yellow_bin"
