@@ -12,7 +12,7 @@
   - **首轮 SFT 主基座与 4090 QLoRA 配方已锁定（[DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md)）**：用户已锁定首轮微调主基座为 **`Qwen3-VL-8B-Instruct`**；训练机已完成独立 `vlm-sft` 环境（`transformers==4.57.6`、`LlamaFactory@4447137e`）搭建、4 款第一梯队基座 10 样本 8 帧 QLoRA 冒烟及黄金全分辨率对齐配方（`4-bit bnb` + `image_max_pixels=1,200,000` + `paged_adamw_8bit` + `expandable_segments:True`，峰值 `22,525 MiB`）+ `vLLM --enable-lora` 回环验真；**2026-12-08 已在训练机完成满编 886 条已确认 `fold_0_train` 干净样本的 16 帧预抽帧（14,176 张无损 PNG）、数据集构建、配置渲染、CPU 侧 `verify_runtime_input`（886/886 通过，最大 token `7,574 / 8,192`）与三层血缘审计（6 样本 96 帧 `alerts=0`），并归档 Fold 0 验证子集 69 条零样本基线与微调后评测清单（见 [Fold 0 验证基线与执行清单](eval/runs/fold0-val-69-baseline-and-eval-checklist.md)），暂未启动正式训练**。
   - **SFT 数据管线、评测扩展与质量护栏工具链已合入主线（PR #33–#34、PR #1–#6）**：双通道三折隔离 SFT 数据准备、三层帧血缘审计与 Colab 套件（[`script/five_label_sft/`](../script/five_label_sft/README.md)，PR #33 / #34 / #1）、时序敏感度与防捷径探针（[`temporal_probe.py`](../script/five_label_eval/temporal_probe.py)，PR #3，已完成零样本 1,050 请求实跑归档）、`8f/16f <video>` 评测链路与自动三画幅档分档报告（[`width_band_report.py`](../script/five_label_eval/width_band_report.py)，PR #4，已完成零样本 8f/16f 实跑归档）、B3 分层覆盖率看板/`pre` 推荐/防漂移盲审工具（[`b3_coverage.py`](../script/subvideo_review/b3_coverage.py) 与 [说明](subvideo-b3-coverage-and-drift.md)，PR #5）以及虚拟数据集交接契约强校验与离线集成测试（[`virtual_dataset.py`](../script/checks/virtual_dataset.py)，PR #6）均已合入 `main`。
   - **独立虚拟补充测评设计已落盘**：[独立虚拟补充测评集设计方案](research/virtual-eval-supplement-design.md) 已归档，正式虚拟测评视频制作交回 Codex（配合 Blender MCP），Antigravity Phase 0 的 6 条 EEVEE PBR 对照试片归档于 `BlenderTensileVideo/review/phase0-eval-comparison-20261126/` 作视觉对照参考。
-- **尚未启动项**：正式三折 SFT 训练（`fold_0_train` 干净 886 条已 100% 审完就位，须严守 `DEC-008` 三折隔离红线，不在整份 `eval-dev-v1` 上训练，Fold 0 仅在 `eval-dev-v1 ∩ fold_0_val` 69 条上验证）、固定封存测试集 `eval-test-v1` 终测、数据发布与旧 `versioning` 晋级接入均**未执行**；源标注表发现的疑似错标已登记在 `§8 SOURCE-RELABEL`（10 源 13 字段），当前暂不改表。
+- **尚未启动项**：正式三折 SFT 训练（`fold_0_train` 干净 886 条已 100% 审完就位，须严守 `DEC-008` 三折隔离红线，不在整份 `eval-dev-v1` 上训练，Fold 0 仅在 `eval-dev-v1 ∩ fold_0_val` 69 条上验证）、固定封存测试集 `eval-test-v1` 终测、数据发布与旧 `versioning` 晋级接入均**未执行**；`§8 SOURCE-RELABEL` 登记的 10 源 13 处源标注勘误已于 2026-12-11 按「四不动」原地修订结项（新 SHA-256 `b4c687ba…9a57d93e`）。
 
 | 编号与代号 | 任务名称 | 当前状态 | 当前关键进展／下一步 |
 | --- | --- | --- | --- |
@@ -327,78 +327,46 @@
 
 ## 8. SOURCE-RELABEL — 源标注待改清单与集中修正
 
-**状态：** 方案已定案／攒批中（2026-12-08 用户确认）。当前仅登记人工审核中发现的源标注错标，**不动 `data/annotation-table-full.csv`**，不阻塞 Fold 0 微调与切片级评测。
+**状态：** 已解决（2026-12-11 用户逐项拍板并原地修订结项）。10 源 13 处字段级勘误已按 2026-12-08 定案「四不动」原则原地合入 `data/annotation-table-full.csv`（新 SHA-256 `b4c687ba…9a57d93e`），同步更新 `docs/facts.yaml` DF-033 SHA 链、`data/split-inputs/source-groups-20261107.json` 与三份源级统计文档；完整指纹、连带核对与历史快照口径见[变更单](changes/2026-12-11-source-relabel-annotation-table-full.md)。
 
 ### 目标
 
 集中记录人工审核片段时发现的源视频标注（[data/annotation-table-full.csv](../data/annotation-table-full.csv)）待修正项，待人工审核阶段收敛后一次性复核并改表，避免零散改表导致输入指纹反复变动。片段最终标签始终以片段画面为准，源标签只作参考。
 
-### 当前进展
+### 结项进展（2026-12-11）
 
-2026-11-24 对 [reviews.json](../data/subvideo-review/reviews.json)（当时 SHA-256 `c2a0ab5df72023de2527a3bf0a35ade758ffd3da994eac5563d4a21bb38cb3c8`）做同源同角色比对：31 个来源中 17 个存在字段取值差异（`video_0005`、`0010`、`0019`、`0025`、`0038`、`0041`、`0062`、`0063`、`0067`、`0078`、`0082`、`0087`、`0088`、`0089`、`0093`、`0094`、`0095`），多数属窗口可见范围不同，其中 7 个固定测试集来源、9 个字段级条目纳入待核清单；2026-11-25 补充登记开发集来源 `video_0043`（2 个字段）与 `video_0046`（1 个字段）；2026-11-29 补充登记开发集来源 `video_0056`（1 个字段）。当前合计 **10 个来源、13 个字段级条目**（7 个固定测试集 `test.json` + 3 个开发集，行号为 CSV 物理行号，第 1 行为表头）：
+2026-11-24 对 [reviews.json](../data/subvideo-review/reviews.json)（当时 SHA-256 `c2a0ab5df72023de2527a3bf0a35ade758ffd3da994eac5563d4a21bb38cb3c8`）做同源同角色比对并结合 2026-11-25／2026-11-29 审核补充，合计登记 **10 个来源、13 个字段级条目**（7 个固定测试集 `test.json` + 3 个开发集，含 `video_0025` 关联备注及 2 条审查比对新发现待定项）。2026-12-11 用户已逐项拍板全部 4 条待定尾巴并授权原地改表；精简版结项清单见 [待修改原视频源标注字段（已结项归档）](pending-source-relabels.md)，10 源 13 处逐行定案值与依据已完整记录于[变更单](changes/2026-12-11-source-relabel-annotation-table-full.md)（其中 `video_0025` `异常_视频异常` 改为「否」并更新 `标注备注`、`video_0038` `异常_视频异常` 改为「是」、`video_0041` `现象_断后脱夹` 改为「否」且 `断裂模式` 保持「半脆半韧断裂」、`video_0043` 确认 `半脆半韧断裂` 且 `现象_伸长` 改为「是」）。
 
-#### 已确认待改项（9 源 11 字段）
+### 完成核对
 
-精简版清单见 [待修改原视频源标注字段](pending-source-relabels.md)；完整依据、待定项与改表流程以本节为唯一真源。
-
-| 源视频 ID | CSV 行号 | 字段 | 现值 → 建议值 | 审核依据与附带注意 |
-| --- | ---: | --- | --- | --- |
-| `video_0005` | 6 | `断裂模式` | 脆性断裂 → 韧性断裂 | 已确认 `coverage_01`、`_02` 均判「韧性断裂」；源表备注记「视频最后画面发生偏移，导致断裂行为不可见」 |
-| `video_0010` | 11 | `现象_伸长` | 无法判断 → 是 | 已确认 8 条 `fracture` 中 5 条（`_01`–`_05`）判「是」、3 条（`_06`–`_08`）判「无法判断」；`pre_05`–`pre_10` 亦判「是」 |
-| `video_0019` | 20 | `现象_断后脱夹` | 否 → 是 | 已确认 9 条 `fracture`（`_01`–`_09`）全部判「是」；3 条 `post` 判「无法判断」 |
-| `video_0025` | 26 | `断裂位置` | 无法判断 → 夹持根部 | 已确认 10 条 `fracture` 中 `_08`–`_10` 与 3 条 `post` 判「夹持根部」，`_01`–`_07` 判「无法判断」；**附带备注待清**：原 `标注备注` 为「下夹具不可见，导致断裂位置不确定。」，改表须一并确认清空或改写 |
-| `video_0025` | 26 | `异常_视频异常` | 是 → 否（建议值，待拍板） | **与已确认片段相左**：10 条 `fracture` 中 7 条（`_01`–`_07`）判「是」、3 条（`_08`–`_10`）判「否」；15 条 `pre` 全部判「否」 |
-| `video_0041` | 42 | `现象_断后脱夹` | 是 → 否（建议值，待拍板） | **与已确认片段部分相左**：8 条 `fracture` 中 `_07`、`_08` 判「是」，其余 6 条判「否」 |
-| `video_0043` | 44 | `现象_伸长` | 否 → 是 | 2026-11-25 审核补充（属开发集 `fold_0_train`／`fold_1_val`／`fold_2_train`，非 `test.json`）；用户直接确认 |
-| `video_0043` | 44 | `断裂模式` | 脆性断裂 → 半脆半韧断裂 | 2026-11-25 审核补充（同上，属开发集）；用户直接确认（按 2026-12-08 定案「四不动」，后续改表亦不重跑开发三折划分） |
-| `video_0046` | 47 | `现象_伸长` | 否 → 是 | 2026-11-25 审核补充（属开发集 `fold_0_val`／`fold_1_train`／`fold_2_train`，非 `test.json`）；用户直接确认 |
-| `video_0056` | 57 | `现象_伸长` | 否 → 是 | 2026-11-29 审核补充（属开发集 `fold_0_train`／`fold_1_val`／`fold_2_train`，非 `test.json`）；用户直接确认 |
-| `video_0063` | 64 | `断裂位置` | 标距外非根部 → 标距内 | 已确认 8 条 `fracture`（`_01`–`_08`）全部判「标距内」；10 条 `pre` 与 1 条 `post` 判「无法判断」 |
-
-#### 审查比对新发现待定项（2 源 2 字段）
-
-| 源视频 ID | CSV 行号 | 字段 | 现值 → 建议值 | 审核依据与说明 |
-| --- | ---: | --- | --- | --- |
-| `video_0038` | 39 | `异常_视频异常` | 否 → 待定 | 15 条 `pre` 中 `_01`–`_03` 判「是」，`_04`–`_15` 与 4 条 `fracture` 判「否」；同源 `pre` 另有模式／位置／颈缩随窗口变化的差异，属可见范围不同，本身不构成源表错误 |
-| `video_0041` | 42 | `断裂模式` | 半脆半韧断裂 → 待定 | 8 条 `fracture` 中 6 条（`_03`–`_08`）判「脆性断裂」、2 条（`_01`、`_02`）判「半脆半韧断裂」；同源 `现象_伸长` 亦为 2 条「是」、6 条「否」 |
-
-### 下一步
-
-- [ ] 复核整片：对上述 10 个来源逐条回看源视频，区分源表错误与片段窗口可见范围差异。
-- [ ] 定最终值：逐项给出定案值与依据（含与已确认片段相左的两项及 `video_0025` 关联备注）。
-- [ ] 备份 CSV：改动前将 `data/annotation-table-full.csv` 备份至仓库外位置，并记录改前／改后 SHA-256。
-- [ ] 占坑改表：按 `AGENTS.md` 全局共享只读项流程先开 Draft PR 占坑，再仅修改已定案字段与备注（保持 UTF-8 BOM、全 CRLF 与行序不变）。
-- [ ] 核对连带影响：逐项落实「已定案执行方案」中的记账与连带收尾，并在 `docs/changes/` 留存变更单后回填本节进展。
+- [x] 复核整片：对上述 10 个来源逐条回看源视频，区分源表错误与片段窗口可见范围差异。
+- [x] 定最终值：逐项给出定案值与依据（含 4 条待定尾巴及 `video_0025` 关联备注）。
+- [x] 备份 CSV：改动前已将 `data/annotation-table-full.csv` 备份至仓外位置，并记录改前／改后 SHA-256。
+- [x] 占坑改表：已按 `AGENTS.md` 共享只读路径流程留存 `docs/changes/` 变更单并仅修改已定案字段与备注（保持 UTF-8 BOM、全 CRLF 与行序不变）。
+- [x] 核对连带影响：已落实「已定案执行方案」全部记账与连带收尾（DF-033 SHA 链、`source-groups-20261107.json`、三份统计文档、老批次 `--audit-only` 复验提交、ROI 不重扫及 `DF-049` 适用边界），结论写入 `docs/changes/` 变更单。
 
 ### 完成标准
 
-- [ ] 全部 10 个来源、13 个字段级条目（含 `video_0025` 关联备注）复核完毕，每项有明确结论与可追溯依据。
-- [ ] 若执行改表：具备仓外备份、改前后 SHA-256 记录，且改动范围严格限于定案字段与备注。
-- [ ] 「已定案执行方案」各项连带影响核对完毕，结论写入 `docs/changes/` 变更单。
+- [x] 全部 10 个来源、13 个字段级条目（含 `video_0025` 关联备注）复核完毕，每项有明确结论与可追溯依据。
+- [x] 已执行改表：具备仓外备份、改前后 SHA-256 记录，且改动范围严格限于定案字段与备注。
+- [x] 「已定案执行方案」各项连带影响核对完毕，结论写入 `docs/changes/` 变更单。
 
-### 已定案执行方案（2026-12-08 用户确认）
+### 已定案执行方案与落实结果（2026-12-08 定案，2026-12-11 落地）
 
-1. **落地策略（原地改源表 + 历史冻结、不回溯重建）**：待收口时直接原地修订 `data/annotation-table-full.csv`（仓外备份 + Draft PR 占坑 + 保持 UTF-8 BOM／CRLF／行序），**不另建 `override` 补丁文件**以免形成双源真相。
-2. **「四不动」红线（不推倒已有成果）**：
-   - 不动 `data/splits/three-fold/*.json`（保留现有三折划分，即使已含开发集来源 `video_0043`、`video_0046`、`video_0056` 亦不重跑三折划分）；
-   - 不动 `data/sub_video/`（严禁重生成子视频清单或媒体，接受 `video_0043` 等沿用已生成切片）；
-   - 不动 `docs/label.md`（审核身份包含 `label_rules_sha256`，改字即隔离全部已确认审核记录）；
-   - 不动 `data/subvideo-review/reviews.json`（已确认片段记录 100% 保留）。
-3. **落盘时点（先攒批、不阻塞 Fold 0 微调）**：已核实 `script/five_label_sft/`、`script/five_label_eval/`、`script/subvideo_review/` 均不直接读取源表 CSV；因此源表修正不再作为前置条件阻塞 Fold 0 微调与切片级评测（但不替代 [DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md) 对正式开训的分阶段确认授权），当前先继续攒批，待后续人工审核收尾、或进入整片级 Agent 评测／论文源级分布统计前一次性改表收口。
-4. **改表时的记账与连带收尾**：
-   - **历史指纹与变更单**：保留 `data/splits/three-fold/manifest.json` 历史指纹不动，在 `docs/changes/` 变更单中明确写清“仅修正整片级源表真值，历史划分与第 2 批子视频继续沿用生成时快照，不做回溯重建”；复验老批次 `--audit-only` 使用生成时输入快照。
-   - **事实链与统计同步**：在 `docs/facts.yaml` DF-033 的标注表 SHA 链（`9970d259…` → `2f046b06…` → `c928bea3…`）追加新 SHA（不覆盖旧值），同步更新 [整体标签分布](label-distribution.md)、[划分设计](split/data-split-design.md)、[测评数据覆盖建议](research/evaluation-data-requirements.md) 与 `data/split-inputs/source-groups-20261107.json`，并在变更单中明确 `data/roi/manifest.json` 是否重扫（重扫只刷标签快照、不重编码视频）以及 DF-049「源标注层不动」的适用边界。
-
-### 正式改表前待拍板尾巴
-
-1. `video_0025`（`异常_视频异常`）与 `video_0041`（`现象_断后脱夹`）两项与已确认片段相左，正式改表前需确认整片源表定案值。
-2. `video_0025` 原 `标注备注`（「下夹具不可见，导致断裂位置不确定。」）改表时是否清空或改写。
-3. 审查比对新发现的 2 条待定项（`video_0038` 的 `异常_视频异常`、`video_0041` 的 `断裂模式`）维持原值还是纳入本次修改。
+1. **落地策略（原地改源表 + 历史冻结、不回溯重建）**：已直接原地修订 `data/annotation-table-full.csv`（仓外备份 + 变更单 + 保持 UTF-8 BOM／CRLF／行序），未建 `override` 补丁文件。
+2. **「四不动」红线（全部严格遵守）**：
+   - 未动 `data/splits/three-fold/*.json`（保留现有三折划分，未因开发集来源 `video_0043`、`video_0046`、`video_0056` 重跑三折划分）；
+   - 未动 `data/sub_video/`（保留第 2 批子视频清单与媒体）；
+   - 未动 `docs/label.md`（保留 `label_rules_sha256` 不变）；
+   - 未动 `data/subvideo-review/reviews.json`（历史有效确认 1,393 条片段记录 100% 保留）。
+3. **记账与连带收尾（已全部落实）**：
+   - **历史指纹与变更单**：保留 `data/splits/three-fold/manifest.json` 历史指纹不动，已在 `docs/changes/2026-12-11-source-relabel-annotation-table-full.md` 写明老批次 `--audit-only` 复验须检出提交 `0e788f3b4c5af65c988f6c0f81cab8155bbecfc2` 的 10 份原始输入快照。
+   - **事实链与统计同步**：已在 `docs/facts.yaml` DF-033 追加新 SHA `b4c687ba…9a57d93e`，同步更新 [整体标签分布](label-distribution.md)、[划分设计](split/data-split-design.md)、[测评数据覆盖建议](research/evaluation-data-requirements.md) 与 `data/split-inputs/source-groups-20261107.json`（新 SHA `1b227538…6ad1e76db`），并在变更单中明确 `data/roi/manifest.json` 不重扫（保留历史快照、新任务读修订后 CSV）以及 `DF-049`「源标注层不动」仅限标签规则边界。
 
 ### 限制与关联
 
-- 本条只登记待办，不构成修改 `data/annotation-table-full.csv`、重生成媒体或重新审核的授权。
-- 关联 [待修改原视频源标注字段](pending-source-relabels.md)、[§6 SUBVIDEO-HUMAN-REVIEW](#6-subvideo-human-review--人工审核新批次候选片段)、[§1 LABEL-ANNOTATION](#1-label-annotation--确认标签基准并进行人工标注)、[§4 DATA-HANDOFF](#4-data-handoff--梳理新标注到数据生成的衔接方案)、DF-033、DF-049。
+- 本条已于 2026-12-11 结项；如后续发现新源表错标，另启新清单或新一轮变更单。
+- 关联 [变更单](changes/2026-12-11-source-relabel-annotation-table-full.md)、[待修改原视频源标注字段（已结项归档）](pending-source-relabels.md)、[§6 SUBVIDEO-HUMAN-REVIEW](#6-subvideo-human-review--人工审核新批次候选片段)、[§1 LABEL-ANNOTATION](#1-label-annotation--确认标签基准并进行人工标注)、[§4 DATA-HANDOFF](#4-data-handoff--梳理新标注到数据生成的衔接方案)、DF-033、DF-049。
 
 ---
 
