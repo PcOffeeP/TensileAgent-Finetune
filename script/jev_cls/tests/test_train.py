@@ -1,0 +1,56 @@
+import json
+
+import pytest
+
+from script.jev_cls.train import load_rows
+
+
+def test_streaming_target_and_split_guard(tmp_path):
+    path = tmp_path / "有 空格.jsonl"
+    row = dict(material_type="金属", frames=["帧 1.png"], targets=dict(
+        head_state="未断裂", head_mode="无法判断", head_site="无法判断", head_aux=[0, 0], aux_mask=[1, 0]))
+    def load(sid, split, **kw):
+        path.write_text(json.dumps(dict(row, source_id=sid, **kw)), encoding="utf-8-sig")
+        return load_rows(path, 0, split)
+    good = load("video_0001", "val")[0]
+    assert good["targets"]["site"] == 3 and good["frames"] == [tmp_path / "帧 1.png"]
+    for sid, split in [("video_0001", "train"), ("video_0006", "val"), ("video_0010", "train")]:
+        with pytest.raises(ValueError, match="forbidden"):
+            load(sid, split)
+    with pytest.raises(ValueError):
+        load("video_0001", "val", source_video_id="video_0010")
+    row["targets"]["aux_mask"] = [1, 1]
+    with pytest.raises(ValueError, match="supervision"):
+        load("video_0001", "val")
+    # Candidate belonging to sealed test source video_0010 must be rejected even if source_id claims train source.
+    row["targets"]["aux_mask"] = [1, 0]
+    matched = load("video_0002", "train", candidate_id="video_0002_unclamped_01")[0]
+    assert matched["candidate_id"] == "video_0002_unclamped_01"
+    with pytest.raises(ValueError, match="video_0010"):
+        load("video_0002", "train", candidate_id="video_0010_pre_01")
+    with pytest.raises(ValueError, match="unknown candidate_id"):
+        load("video_0002", "train", candidate_id="video_0002_unclamped_01 ")
+    # Valid streaming prefix with timestamps <= t_end passes; timestamp > t_end is rejected.
+    two_frames = dict(row, frames=["f0.png", "f1.png"])
+    path.write_text(json.dumps(dict(two_frames, source_id="video_0002", t_end=1.0, frame_timestamps=[0.0, 1.0],
+                                    targets=dict(row["targets"], is_pre_fracture_warning=True))), encoding="utf-8-sig")
+    loaded = load_rows(path, 0, "train")[0]
+    assert loaded["is_pre_fracture_warning"] is True
+    path.write_text(json.dumps(dict(two_frames, source_id="video_0002", t_end=1.0, frame_timestamps=[0.0, 2.0])),
+                    encoding="utf-8-sig")
+    with pytest.raises(ValueError, match="exceeds t_end"):
+        load_rows(path, 0, "train")
+
+
+def test_missing_subvideo_manifest_rejects_candidate_rows_but_allows_source_only(tmp_path, monkeypatch):
+    import script.jev_cls.train as train_mod
+
+    monkeypatch.setattr(train_mod, "SUBVIDEO_MANIFEST", tmp_path / "missing_manifest.json")
+    path = tmp_path / "rows.jsonl"
+    base = dict(source_id="video_0002", material_type="金属", frames=["f0.png"], targets=dict(
+        head_state="未断裂", head_mode="无法判断", head_site="无法判断", head_aux=[0, 0], aux_mask=[1, 0]))
+    path.write_text(json.dumps(base), encoding="utf-8-sig")
+    assert len(load_rows(path, 0, "train")) == 1
+    path.write_text(json.dumps(dict(base, candidate_id="video_0010_pre_01")), encoding="utf-8-sig")
+    with pytest.raises(FileNotFoundError, match="subvideo manifest missing"):
+        load_rows(path, 0, "train")
