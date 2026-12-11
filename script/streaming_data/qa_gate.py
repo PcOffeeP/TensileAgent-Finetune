@@ -41,7 +41,7 @@ def classify_sample_bin(sample, timeline_entry, boundary_margin_sec=1.5, model_c
     if low is not None and high is not None and low <= end <= high:
         return "train_yellow_bin"
     times = (end, *sample.get("frame_timestamps", ()))
-    for start, stop in entry.get("video_anomaly_spans", ()):
+    for start, stop in (*entry.get("video_anomaly_spans", ()), *entry.get("video_anomaly_unknown_spans", ())):
         if any(start - boundary_margin_sec <= t <= stop + boundary_margin_sec for t in times):
             return "train_yellow_bin"
     return "train_green_bin"

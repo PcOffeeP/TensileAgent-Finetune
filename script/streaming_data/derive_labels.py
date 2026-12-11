@@ -21,7 +21,7 @@ def _state(entry, t_end, spans):
     if high is None and low is None and entry.get("source_state") == "未断裂":
         return "未断裂"
     if low is not None and high is not None and entry.get("fracture_window_unjudgeable"):
-        if t_end >= low and any(start <= min(high, t_end) and stop > low for start, stop in spans):
+        if t_end > low and any(start <= min(high, t_end) and stop > low for start, stop in spans):
             return UNKNOWN
     if high is not None and t_end >= high:
         return "发生断裂"
@@ -40,6 +40,15 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
     spans = entry.get("video_anomaly_spans", ())
     hits = [any(start <= t < stop for start, stop in spans) for t in times]
     anomaly = any(hits[-4:]) or 2 * sum(hits) >= len(times)
+    unknown_spans = entry.get("video_anomaly_unknown_spans", ())
+    unknown_hits = [any(start <= t < stop for start, stop in unknown_spans) for t in times]
+    anomaly_uncertain = (
+        bool(entry.get("source_video_anomaly_unknown"))
+        or any(unknown_hits[-4:])
+        or 2 * sum(unknown_hits) >= len(times)
+    )
+    anomaly_bit = int(anomaly)
+    anomaly_mask = 1 if anomaly or not anomaly_uncertain else 0
     state = _state(entry, t_end, spans)
     necking = entry.get("t_necking_start")
     warning = state == "未断裂" and necking is not None and t_end >= necking
@@ -65,8 +74,8 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
         "head_state": state,
         "head_mode": mode if mode in MODE_LABELS else UNKNOWN,
         "head_site": site if site in SITE_LABELS else UNKNOWN,
-        "head_aux": [int(anomaly), delam_label],
-        "aux_mask": [1, delam_mask],
+        "head_aux": [anomaly_bit, delam_label],
+        "aux_mask": [anomaly_mask, delam_mask],
         "is_pre_fracture_warning": warning,
     }
 

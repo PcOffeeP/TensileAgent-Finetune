@@ -133,7 +133,7 @@ def build_timeline(data=DATA):
             if range_lower is not None and range_upper is not None and range_lower >= range_upper:
                 raise ValueError(f"invalid fracture time range for {sid}: [{range_lower}, {range_upper}]")
         flags, modes, sites = set(), set(), set()
-        anomalies, jumps = [], []
+        anomalies, unknown_anomalies, jumps = [], [], []
         delam_observed = set()
         for clip, review in by_source[sid]:
             if review is None:
@@ -144,14 +144,20 @@ def build_timeline(data=DATA):
             modes.add(labels["断裂模式"])
             sites.add(labels["断裂位置"])
             delam_observed.add(labels["断裂现象"]["界面分离"])
-            if labels["异常情况"]["视频异常"] == "是":
+            clip_anomaly = labels["异常情况"]["视频异常"]
+            if clip_anomaly == "是":
                 anomalies.append((clip["source_start_pts"], clip["source_end_pts"]))
+            elif clip_anomaly == "无法判断":
+                unknown_anomalies.append((clip["source_start_pts"], clip["source_end_pts"]))
             if (labels["断裂状态"] == "未断裂" and labels["断裂现象"]["颈缩"] == "否"
                     and labels["断裂模式"] == "韧性断裂"):
                 checks.append(clip["candidate_id"])
                 flags.add("unfractured_ductile_without_necking_check")
         if (pre is None or post is None) and row["断裂状态"] != "未断裂":
             flags.add("missing_exact_fracture_frame")
+        source_anomaly_unknown = row["异常_视频异常"] == "无法判断"
+        if source_anomaly_unknown or unknown_anomalies:
+            flags.add("video_anomaly_unknown")
         if row["异常_视频异常"] == "是" and not anomalies:
             # No localized evidence: queue review instead of inventing a full-clip interval.
             flags.add("pending_source_relabel")
@@ -179,7 +185,10 @@ def build_timeline(data=DATA):
             authoritative_mode=mode, authoritative_site=site,
             is_composite=is_composite, has_delamination=has_delamination,
             audit_flags=sorted(flags),
-            video_anomaly_spans=merge_spans(anomalies), unreviewed_jump_spans=merge_spans(jumps),
+            video_anomaly_spans=merge_spans(anomalies),
+            video_anomaly_unknown_spans=merge_spans(unknown_anomalies),
+            source_video_anomaly_unknown=source_anomaly_unknown,
+            unreviewed_jump_spans=merge_spans(jumps),
         ))
         jump_count += len(jumps)
 

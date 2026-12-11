@@ -69,6 +69,15 @@ def test_cli_export_current_repo_and_causal_target(tmp_path):
     assert v43_post["head_mode"] == "半脆半韧断裂"
     # Whole-source video_anomaly=否 with historical abnormal clips is flagged for review.
     assert "video_anomaly_source_clip_disagreement" in src["video_0025"]["audit_flags"]
+    # Unknown anomaly evidence (video_0096) is preserved and masks anomaly supervision instead of training negative.
+    v96 = src["video_0096"]
+    assert v96["source_video_anomaly_unknown"] is True
+    assert v96["video_anomaly_unknown_spans"]
+    assert "video_anomaly_unknown" in v96["audit_flags"]
+    v96_span = v96["video_anomaly_unknown_spans"][0]
+    v96_t = 0.5 * (v96_span[0] + v96_span[1])
+    v96_tgt = derive_streaming_target(v96, v96_t, [0.0, v96_t])
+    assert v96_tgt["head_aux"][0] == 0 and v96_tgt["aux_mask"][0] == 0
 
 
 def test_revisions_respect_latest_status_and_candidate_identity():

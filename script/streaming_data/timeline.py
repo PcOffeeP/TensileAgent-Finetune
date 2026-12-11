@@ -29,6 +29,8 @@ class SourceTimeline:
     delamination_start_sec: float | None = None
     fracture_window_unjudgeable: bool = False
     video_anomaly_spans: list[tuple[float, float]] = field(default_factory=list)
+    video_anomaly_unknown_spans: list[tuple[float, float]] = field(default_factory=list)
+    source_video_anomaly_unknown: bool = False
     audit_flags: list[str] = field(default_factory=list)
     unreviewed_jump_spans: list[tuple[int, int]] = field(default_factory=list)
 

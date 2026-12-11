@@ -33,12 +33,27 @@ def test_missing_anchor_requires_confirmed_intact_source(source_state, expected)
 
 
 def test_unjudgeable_fracture_window_and_unrelated_anomaly():
-    entry = dict(ENTRY, fracture_window_unjudgeable=True, video_anomaly_spans=[(9, 12)])
+    entry = dict(ENTRY, fracture_window_unjudgeable=True, video_anomaly_spans=[(9, 12)], t_necking_start=8)
+    # Pre-fracture anchor t_end == low stays intact (preserving necking warning); > low becomes uncertain.
+    at_pre = derive_streaming_target(entry, 10, [0, 10])
+    assert at_pre["head_state"] == "未断裂"
+    assert at_pre["is_pre_fracture_warning"] is True
+    assert at_pre["head_mode"] == "韧性断裂"
     target = derive_streaming_target(entry, 11, [0, 11])
     assert [target[k] for k in ("head_state", "head_mode", "head_site")] == ["无法判断"] * 3
     assert target["head_aux"] == [1, 0]
     entry["video_anomaly_spans"] = [(0, 5)]
     assert derive_streaming_target(entry, 12, [12])["head_state"] == "发生断裂"
+
+
+def test_unknown_anomaly_masks_supervision_unless_confirmed_positive():
+    entry = dict(ENTRY, video_anomaly_unknown_spans=[(2, 5)])
+    masked = derive_streaming_target(entry, 4, [0, 1, 3, 4])
+    assert masked["head_aux"][0] == 0 and masked["aux_mask"][0] == 0
+    clean = derive_streaming_target(entry, 15, [0, 1, 6, 7, 8, 9, 10, 15])
+    assert clean["head_aux"][0] == 0 and clean["aux_mask"][0] == 1
+    confirmed = derive_streaming_target(dict(entry, video_anomaly_spans=[(3, 5)]), 4, [0, 1, 3, 4])
+    assert confirmed["head_aux"][0] == 1 and confirmed["aux_mask"][0] == 1
 
 
 def test_anomaly_depends_on_actual_sampled_frames():
