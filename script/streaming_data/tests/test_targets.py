@@ -1,0 +1,90 @@
+import pytest
+
+from script.streaming_data.derive_labels import (
+    AUX_LABELS, DISABLED_SLOTS, MODE_LABELS, SITE_LABELS, STATE_LABELS,
+    apply_inference_gate, derive_streaming_target,
+)
+
+
+ENTRY = dict(t_frac_pre=10, t_frac_post=11, authoritative_mode="半脆半韧断裂",
+             authoritative_site="标距内", is_composite=False)
+
+
+@pytest.mark.parametrize("end,neck,state,mode,site,warning", [
+    (0, None, "未断裂", "无法判断", "无法判断", False),
+    (7.99, 8, "未断裂", "无法判断", "无法判断", False),
+    (8, 8, "未断裂", "韧性断裂", "标距内", True),
+    (10, None, "未断裂", "无法判断", "无法判断", False),
+    (10.5, 8, "无法判断", "无法判断", "无法判断", False),
+    (11, 8, "发生断裂", "半脆半韧断裂", "标距内", False),
+])
+def test_state_and_future_information(end, neck, state, mode, site, warning):
+    target = derive_streaming_target(dict(ENTRY, t_necking_start=neck), end, [end])
+    assert (target["head_state"], target["head_mode"], target["head_site"],
+            target["is_pre_fracture_warning"]) == (state, mode, site, warning)
+
+
+@pytest.mark.parametrize("source_state,expected", [("未断裂", "未断裂"), ("发生断裂", "无法判断"),
+                                                 ("无法判断", "无法判断")])
+def test_missing_anchor_requires_confirmed_intact_source(source_state, expected):
+    target = derive_streaming_target(dict(ENTRY, t_frac_pre=None, t_frac_post=None,
+                                          source_state=source_state), 50, [0, 50])
+    assert target["head_state"] == expected
+
+
+def test_unjudgeable_fracture_window_and_unrelated_anomaly():
+    entry = dict(ENTRY, fracture_window_unjudgeable=True, video_anomaly_spans=[(9, 12)])
+    target = derive_streaming_target(entry, 11, [0, 11])
+    assert [target[k] for k in ("head_state", "head_mode", "head_site")] == ["无法判断"] * 3
+    assert target["head_aux"] == [1, 0]
+    entry["video_anomaly_spans"] = [(0, 5)]
+    assert derive_streaming_target(entry, 12, [12])["head_state"] == "发生断裂"
+
+
+def test_anomaly_depends_on_actual_sampled_frames():
+    def bit(span):
+        entry = dict(ENTRY, video_anomaly_spans=[span])
+        return derive_streaming_target(entry, 15, list(range(16)))["head_aux"][0]
+
+    assert bit((0, 7)) == 0
+    assert bit((0, 8)) == 1
+    assert bit((11.5, 12.1)) == 1
+    assert bit((11.5, 12)) == 0
+
+
+@pytest.mark.parametrize("composite,end,bit", [(True, 1.99, 0), (True, 2, 1), (False, 3, 0)])
+def test_aux_mask_and_onset(composite, end, bit):
+    entry = dict(ENTRY, is_composite=composite, delamination_start_sec=2)
+    target = derive_streaming_target(entry, end, [end])
+    assert target["head_aux"] == [0, bit]
+    assert target["aux_mask"] == [1, int(composite)]
+
+
+@pytest.mark.parametrize("times", [[], [0, 6], [3, 1], [float("nan")]])
+def test_reject_invalid_or_future_evidence(times):
+    with pytest.raises(ValueError):
+        derive_streaming_target(ENTRY, 5, times)
+
+
+def test_inference_gate_and_label_order():
+    assert STATE_LABELS == ("未断裂", "发生断裂", "无法判断")
+    assert MODE_LABELS == ("韧性断裂", "半脆半韧断裂", "脆性断裂", "无法判断")
+    assert SITE_LABELS == ("标距内", "标距外非根部", "夹持根部", "无法判断")
+    assert AUX_LABELS == ("视频异常", "界面分离")
+    pred = dict(state="未断裂", mode="无法判断", site="标距内", delamination=1)
+    out = apply_inference_gate(pred, False)
+    assert out["stage"] == "pre_fracture_warning"
+    assert out["delamination"] == "不适用"
+    assert DISABLED_SLOTS == ("未夹紧", "爆炸性断裂")
+    for slot in DISABLED_SLOTS:
+        assert out[slot] == {"status": "disabled_insufficient_sources", "value": None}
+    assert pred["delamination"] == 1
+    out = apply_inference_gate(dict(pred, state="发生断裂"), True)
+    assert out["stage"] == "fracture_event"
+    assert out["delamination"] == 1
+
+
+def test_future_anomaly_cannot_erase_an_observed_intact_frame():
+    entry = dict(ENTRY, fracture_window_unjudgeable=True, video_anomaly_spans=[(11, 12)])
+    assert derive_streaming_target(entry, 10, [0, 10])["head_state"] == "未断裂"
+    assert derive_streaming_target(entry, 11, [0, 11])["head_state"] == "无法判断"
