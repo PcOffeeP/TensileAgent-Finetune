@@ -1,0 +1,100 @@
+"""Four streaming heads. Class indices follow the tuple order; unknown is a trained class."""
+
+from math import isfinite
+
+from .timeline import fields_of
+
+STATE_LABELS = ("未断裂", "发生断裂", "无法判断")
+MODE_LABELS = ("韧性断裂", "半脆半韧断裂", "脆性断裂", "无法判断")
+SITE_LABELS = ("标距内", "标距外非根部", "夹持根部", "无法判断")
+AUX_LABELS = ("视频异常", "界面分离")
+DISABLED_SLOTS = ("未夹紧", "爆炸性断裂")
+UNKNOWN = "无法判断"
+
+
+def _state(entry, t_end, spans):
+    pre, post = entry.get("t_frac_pre"), entry.get("t_frac_post")
+    r_low = entry.get("fracture_range_lower_sec")
+    r_high = entry.get("fracture_range_upper_sec")
+    low = pre if pre is not None else r_low
+    high = post if post is not None else r_high
+    if high is None and low is None and entry.get("source_state") == "未断裂":
+        return "未断裂"
+    if low is not None and high is not None and entry.get("fracture_window_unjudgeable"):
+        if t_end > low and any(start <= min(high, t_end) and stop > low for start, stop in spans):
+            return UNKNOWN
+    if high is not None and t_end >= high:
+        return "发生断裂"
+    # low is the last intact observation (exact pre frame or range lower bound).
+    return "未断裂" if low is not None and t_end <= low else UNKNOWN
+
+
+def derive_streaming_target(entry, t_end, frame_timestamps):
+    """Derive from an observed prefix. Anomaly fires at >=50% hits or any last-four hit."""
+    entry = fields_of(entry)
+    times = list(frame_timestamps)
+    if not isfinite(t_end) or t_end < 0 or not times:
+        raise ValueError("a finite nonnegative end time and sampled frames are required")
+    if any(not 0 <= t <= t_end for t in times) or any(a >= b for a, b in zip(times, times[1:])):
+        raise ValueError("sampled times must strictly increase within the observed prefix")
+    spans = entry.get("video_anomaly_spans", ())
+    hits = [any(start <= t < stop for start, stop in spans) for t in times]
+    anomaly = any(hits[-4:]) or 2 * sum(hits) >= len(times)
+    unknown_spans = entry.get("video_anomaly_unknown_spans", ())
+    unknown_hits = [any(start <= t < stop for start, stop in unknown_spans) for t in times]
+    possible_hits = [h or u for h, u in zip(hits, unknown_hits)]
+    anomaly_possible = (
+        bool(entry.get("source_video_anomaly_unknown"))
+        or any(possible_hits[-4:])
+        or 2 * sum(possible_hits) >= len(times)
+    )
+    anomaly_bit = int(anomaly)
+    anomaly_mask = 1 if anomaly or not anomaly_possible else 0
+    state = _state(entry, t_end, spans)
+    necking = entry.get("t_necking_start")
+    warning = state == "未断裂" and necking is not None and t_end >= necking
+
+    mode = site = UNKNOWN
+    if warning or state == "发生断裂":
+        site = entry.get("authoritative_site")
+        mode = "韧性断裂" if warning else entry.get("authoritative_mode")
+    composite = entry["is_composite"]
+    onset = entry.get("delamination_start_sec")
+    has_delam = entry.get("has_delamination")
+    if not composite:
+        delam_label, delam_mask = 0, 0
+    elif onset is not None:
+        delam_label, delam_mask = int(t_end >= onset), 1
+    elif has_delam is False:
+        delam_label, delam_mask = 0, 1
+    else:
+        # Delamination occurred or is unknown, but onset timestamp is not yet localized:
+        # mask out supervision rather than emitting a false negative.
+        delam_label, delam_mask = 0, 0
+    return {
+        "head_state": state,
+        "head_mode": mode if mode in MODE_LABELS else UNKNOWN,
+        "head_site": site if site in SITE_LABELS else UNKNOWN,
+        "head_aux": [anomaly_bit, delam_label],
+        "aux_mask": [anomaly_mask, delam_mask],
+        "is_pre_fracture_warning": warning,
+    }
+
+
+def apply_inference_gate(pred, is_composite):
+    """Gate decoded predictions (state, mode, site, video_anomaly, delamination)."""
+    state, mode, site = pred["state"], pred["mode"], pred["site"]
+    if state not in STATE_LABELS or mode not in MODE_LABELS or site not in SITE_LABELS:
+        raise ValueError("predictions must use the four-head label vocabulary")
+    out = dict(pred)
+    if not is_composite:
+        out["delamination"] = "不适用"
+    if state == "发生断裂":
+        out["stage"] = "fracture_event"
+    elif state == "未断裂" and (mode != UNKNOWN or site != UNKNOWN):
+        out["stage"] = "pre_fracture_warning"
+    else:
+        out["stage"] = "unfractured" if state == "未断裂" else "uncertain"
+    for slot in DISABLED_SLOTS:
+        out[slot] = {"status": "disabled_insufficient_sources", "value": None}
+    return out
