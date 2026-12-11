@@ -68,7 +68,7 @@ def test_missing_subvideo_manifest_rejects_candidate_rows_but_allows_source_only
 
 def test_non_uniform_streaming_timestamps_preserved_in_processor_metadata(tmp_path):
     from PIL import Image
-    from script.jev_cls.runtime import encode_video
+    from script.jev_cls.train import forward_row
     from script.streaming_data.sampler import sample_streaming_frame_indices
 
     indices = sample_streaming_frame_indices(240, 24.0)
@@ -96,9 +96,9 @@ def test_non_uniform_streaming_timestamps_preserved_in_processor_metadata(tmp_pa
         captured.update(kwargs)
         return _FakeBatch(kwargs)
 
-    encode_video(fake_processor, frames, "cpu", loaded["frame_timestamps"], t_end=loaded["t_end"])
+    forward_row(lambda **kw: kw, fake_processor, loaded, "cpu")
     meta = captured["video_metadata"][0]
+    expected_indices = [round(t * 1000000) for t in timestamps]
     assert meta["fps"] == 1000000
-    assert meta["frames_indices"][0] == 0
-    assert meta["frames_indices"][-1] / meta["fps"] == pytest.approx(10.0)
-    assert meta["total_num_frames"] == meta["frames_indices"][-1] + 1
+    assert meta["frames_indices"] == expected_indices
+    assert meta["total_num_frames"] == expected_indices[-1] + 1

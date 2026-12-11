@@ -116,3 +116,12 @@ def test_http_contract_and_png_requests():
         assert out["probabilities"]["aux"] == [0.2, 0.6] and out["latency_ms"] >= 0
     for payload in [{}, dict(frames=frames[:15]), dict(frames=frames, frame_timestamps=[0]*16), dict(frames=["*"] * 16), dict(frames=["YQ=="] * 16)]:
         assert client.post("/v1/jev/predict", json=payload).status_code == 422
+    # Mechanical guard: every HTTP route documented in script/jev_cls/README.md must exist in OpenAPI.
+    import re
+    from pathlib import Path
+    readme_text = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    documented = re.findall(r"`(GET|POST)\s+(/v1/[^\s`]+)`", readme_text)
+    assert documented
+    openapi_paths = client.app.openapi()["paths"]
+    for method, route in documented:
+        assert route in openapi_paths and method.lower() in openapi_paths[route]
