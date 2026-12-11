@@ -36,6 +36,21 @@ def test_review_routing():
             classify_sample_bin(dict(split=split, t_end=15), entry)
 
 
+def test_fold_specific_split_validation_and_pending_delamination_routing():
+    entry = dict(
+        fold_assignment={"fold_0": "val", "fold_1": "train", "fold_2": "train"},
+        t_frac_pre=10, t_frac_post=10.1, is_composite=False,
+    )
+    with pytest.raises(ValueError):
+        classify_sample_bin(dict(split="train", t_end=15), entry)
+    with pytest.raises(ValueError):
+        classify_sample_bin(dict(fold="fold_0", split="train", t_end=15), entry)
+    assert classify_sample_bin(dict(fold="fold_0", split="val", t_end=15), entry) == "val_all_review"
+    assert classify_sample_bin(dict(fold="fold_1", split="train", t_end=15), entry) == "train_green_bin"
+    comp_pending = dict(entry, is_composite=True, has_delamination=True, delamination_start_sec=None)
+    assert classify_sample_bin(dict(fold="fold_1", split="train", t_end=15), comp_pending) == "train_yellow_bin"
+
+
 def test_contact_sheet_visually_preserves_row_order_and_aspect_ratio(tmp_path):
     path = tmp_path / "审核 拼图.png"
     colors = [(20, 10 * i, 200) for i in range(16)]

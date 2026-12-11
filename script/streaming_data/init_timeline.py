@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from script.subvideo_review.server import ReviewApp
+
 from .derive_labels import MODE_LABELS, SITE_LABELS
 from .timeline import SourceTimeline, merge_spans
 
@@ -19,16 +21,25 @@ def _read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def latest_confirmed(revisions):
-    """Use review time, not file order, and ignore unconfirmed revisions."""
+def latest_confirmed(revisions, *, candidates=None):
+    """Select the latest revision per matched candidate identity first, then keep only confirmed."""
     latest = {}
     for review in revisions:
-        if review["review_status"] == "confirmed":
-            cid = review["candidate_id"]
-            created = datetime.fromisoformat(review["created_at"])
-            if cid not in latest or created >= latest[cid][0]:
-                latest[cid] = (created, review)
-    return {cid: review for cid, (_, review) in latest.items()}
+        cid = review.get("candidate_id")
+        if not cid:
+            continue
+        if candidates is not None:
+            candidate = candidates.get(cid)
+            if candidate is None or not ReviewApp.matches(review, candidate):
+                continue
+        created = datetime.fromisoformat(review["created_at"])
+        if cid not in latest or created >= latest[cid][0]:
+            latest[cid] = (created, review)
+    return {
+        cid: review
+        for cid, (_, review) in latest.items()
+        if review.get("review_status") == "confirmed"
+    }
 
 
 def _assignments(data, source_ids):
@@ -60,6 +71,19 @@ def _anchor(value, media):
     return index, media["timestamps"][index]
 
 
+def _range_bound_pts(seconds_str, label_fps_str, media):
+    if seconds_str in ("无", "", None) or label_fps_str in ("无", "", None):
+        return None
+    rate = float(label_fps_str)
+    if rate <= 0:
+        raise ValueError(f"invalid annotation fps: {label_fps_str!r}")
+    raw = float(seconds_str) * rate
+    frame = round(raw)
+    if abs(raw - frame) > 0.001 or not 0 <= frame < media["total_frames"]:
+        raise ValueError(f"range boundary {seconds_str!r} cannot map cleanly to source frame")
+    return media["timestamps"][frame]
+
+
 def _authority(source_value, observed, vocabulary, conflict_flag, flags):
     # The source annotation supplies the draft. A disagreement needs a human decision.
     concrete = observed.intersection(vocabulary[:-1])
@@ -81,7 +105,8 @@ def build_timeline(data=DATA):
     if len(rows) != len(ids) or media.keys() != ids:
         raise ValueError("source IDs in annotations and manifest must agree")
     assignments = _assignments(data, ids)
-    reviews = latest_confirmed(_read(data / "subvideo-review/reviews.json")["revisions"])
+    review_app = ReviewApp(data.parent)
+    reviews = latest_confirmed(review_app.read_store(), candidates=review_app.candidates)
     by_source = defaultdict(list)
     for clip in manifest["candidates"]:
         sid = clip["source_video_id"]
@@ -99,8 +124,16 @@ def build_timeline(data=DATA):
         metadata = media[sid]
         pre, t_pre = _anchor(row["断裂帧_前"], metadata)
         post, t_post = _anchor(row["断裂帧_后"], metadata)
+        range_lower = None
+        range_upper = None
+        if pre is None and post is None:
+            range_lower = _range_bound_pts(row.get("断裂时间范围_下界"), row.get("视频帧率"), metadata)
+            range_upper = _range_bound_pts(row.get("断裂时间范围_上界"), row.get("视频帧率"), metadata)
+            if range_lower is not None and range_upper is not None and range_lower >= range_upper:
+                raise ValueError(f"invalid fracture time range for {sid}: [{range_lower}, {range_upper}]")
         flags, modes, sites = set(), set(), set()
         anomalies, jumps = [], []
+        delam_observed = set()
         for clip, review in by_source[sid]:
             if review is None:
                 if assignments[sid]["fold_0"] == "val":
@@ -109,6 +142,7 @@ def build_timeline(data=DATA):
             labels = review["labels"]
             modes.add(labels["断裂模式"])
             sites.add(labels["断裂位置"])
+            delam_observed.add(labels["断裂现象"]["界面分离"])
             if labels["异常情况"]["视频异常"] == "是":
                 anomalies.append((clip["source_start_pts"], clip["source_end_pts"]))
             if (labels["断裂状态"] == "未断裂" and labels["断裂现象"]["颈缩"] == "否"
@@ -120,14 +154,27 @@ def build_timeline(data=DATA):
         if row["异常_视频异常"] == "是" and not anomalies:
             # No localized evidence: queue review instead of inventing a full-clip interval.
             flags.add("pending_source_relabel")
+        is_composite = row["材料类型"] == "复材"
+        csv_delam = row.get("现象_界面分离", "")
+        if csv_delam == "是" or "是" in delam_observed:
+            has_delamination = True
+        elif csv_delam == "否" and "无法判断" not in delam_observed:
+            has_delamination = False
+        else:
+            has_delamination = None
+        if is_composite and has_delamination is not False:
+            flags.add("delamination_start_pending")
         mode = _authority(row["断裂模式"], modes, MODE_LABELS, "mode_conflict_in_reviews", flags)
         site = _authority(row["断裂位置"], sites, SITE_LABELS, "site_conflict_in_reviews", flags)
         sources.append(SourceTimeline(
             source_id=sid, fold_assignment=assignments[sid], material_type=row["材料类型"],
             fps=metadata["fps"], total_frames=metadata["total_frames"], duration_sec=metadata["duration"],
             source_state=row["断裂状态"], fracture_frame_pre=pre, fracture_frame_post=post,
-            t_frac_pre=t_pre, t_frac_post=t_post, authoritative_mode=mode, authoritative_site=site,
-            is_composite=row["材料类型"] == "复材", audit_flags=sorted(flags),
+            t_frac_pre=t_pre, t_frac_post=t_post,
+            fracture_range_lower_sec=range_lower, fracture_range_upper_sec=range_upper,
+            authoritative_mode=mode, authoritative_site=site,
+            is_composite=is_composite, has_delamination=has_delamination,
+            audit_flags=sorted(flags),
             video_anomaly_spans=merge_spans(anomalies), unreviewed_jump_spans=merge_spans(jumps),
         ))
         jump_count += len(jumps)

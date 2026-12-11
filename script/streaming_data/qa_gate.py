@@ -14,8 +14,13 @@ def classify_sample_bin(sample, timeline_entry, boundary_margin_sec=1.5, model_c
     if split not in ("train", "val"):
         raise ValueError(f"{split!r} is outside training and validation review")
     assignments = entry.get("fold_assignment")
-    if assignments and split not in assignments.values():
-        raise ValueError("sample split inconsistent with source folds")
+    if assignments:
+        fold = sample.get("fold")
+        if not fold or fold not in assignments:
+            raise ValueError("sample must specify a valid fold present in fold_assignment")
+        expected_role = assignments[fold]
+        if expected_role != split:
+            raise ValueError(f"sample split {split!r} inconsistent with {fold} role {expected_role!r}")
     if split == "val":
         return "val_all_review"
     if not isfinite(boundary_margin_sec) or boundary_margin_sec < 0:
@@ -25,11 +30,14 @@ def classify_sample_bin(sample, timeline_entry, boundary_margin_sec=1.5, model_c
         raise ValueError("invalid end time")
     if model_conflict or entry.get("audit_flags"):
         return "train_yellow_bin"
-    for anchor in (entry.get("t_frac_pre"), entry.get("t_frac_post")):
+    if entry.get("is_composite") and entry.get("delamination_start_sec") is None and entry.get("has_delamination") is not False:
+        return "train_yellow_bin"
+    low = entry.get("t_frac_pre") if entry.get("t_frac_pre") is not None else entry.get("fracture_range_lower_sec")
+    high = entry.get("t_frac_post") if entry.get("t_frac_post") is not None else entry.get("fracture_range_upper_sec")
+    for anchor in (low, high):
         if anchor is not None and abs(end - anchor) <= boundary_margin_sec:
             return "train_yellow_bin"
-    pre, post = entry.get("t_frac_pre"), entry.get("t_frac_post")
-    if pre is not None and post is not None and pre <= end <= post:
+    if low is not None and high is not None and low <= end <= high:
         return "train_yellow_bin"
     times = (end, *sample.get("frame_timestamps", ()))
     for start, stop in entry.get("video_anomaly_spans", ()):

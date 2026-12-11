@@ -14,15 +14,19 @@ UNKNOWN = "无法判断"
 
 def _state(entry, t_end, spans):
     pre, post = entry.get("t_frac_pre"), entry.get("t_frac_post")
-    if post is None and entry.get("source_state") == "未断裂":
+    r_low = entry.get("fracture_range_lower_sec")
+    r_high = entry.get("fracture_range_upper_sec")
+    low = pre if pre is not None else r_low
+    high = post if post is not None else r_high
+    if high is None and low is None and entry.get("source_state") == "未断裂":
         return "未断裂"
-    if pre is not None and post is not None and entry.get("fracture_window_unjudgeable"):
-        if t_end >= pre and any(start <= min(post, t_end) and stop > pre for start, stop in spans):
+    if low is not None and high is not None and entry.get("fracture_window_unjudgeable"):
+        if t_end >= low and any(start <= min(high, t_end) and stop > low for start, stop in spans):
             return UNKNOWN
-    if post is not None and t_end >= post:
+    if high is not None and t_end >= high:
         return "发生断裂"
-    # pre is the last intact frame. Between the two observations, state is unknown.
-    return "未断裂" if pre is not None and t_end <= pre else UNKNOWN
+    # low is the last intact observation (exact pre frame or range lower bound).
+    return "未断裂" if low is not None and t_end <= low else UNKNOWN
 
 
 def derive_streaming_target(entry, t_end, frame_timestamps):
@@ -46,12 +50,23 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
         mode = "韧性断裂" if warning else entry.get("authoritative_mode")
     composite = entry["is_composite"]
     onset = entry.get("delamination_start_sec")
+    has_delam = entry.get("has_delamination")
+    if not composite:
+        delam_label, delam_mask = 0, 0
+    elif onset is not None:
+        delam_label, delam_mask = int(t_end >= onset), 1
+    elif has_delam is False:
+        delam_label, delam_mask = 0, 1
+    else:
+        # Delamination occurred or is unknown, but onset timestamp is not yet localized:
+        # mask out supervision rather than emitting a false negative.
+        delam_label, delam_mask = 0, 0
     return {
         "head_state": state,
         "head_mode": mode if mode in MODE_LABELS else UNKNOWN,
         "head_site": site if site in SITE_LABELS else UNKNOWN,
-        "head_aux": [int(anomaly), int(composite and onset is not None and t_end >= onset)],
-        "aux_mask": [1, int(composite)],
+        "head_aux": [int(anomaly), delam_label],
+        "aux_mask": [1, delam_mask],
         "is_pre_fracture_warning": warning,
     }
 

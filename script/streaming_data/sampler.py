@@ -1,7 +1,9 @@
 """Select original frame indices without decoding, padding or looking ahead."""
 
+from math import floor, isfinite
 from struct import pack, unpack
-from math import isfinite
+
+_WINDOW_EPS = 1e-9
 
 
 def _check_budget(total_k, recent_k, recent_window_sec):
@@ -39,7 +41,7 @@ def sample_streaming_frame_indices(end_frame: int, fps: float, total_k: int = 16
     _check_budget(total_k, recent_k, recent_window_sec)
     if not isinstance(end_frame, int) or end_frame < 0 or not isfinite(fps) or fps <= 0:
         raise ValueError("require a nonnegative end frame and finite positive fps")
-    start = max(0, end_frame - round(recent_window_sec * fps))
+    start = max(0, end_frame - floor(recent_window_sec * fps + _WINDOW_EPS))
     return _select(end_frame, start, total_k, recent_k)
 
 
@@ -92,6 +94,8 @@ class StreamingFrameBuffer:
         _check_budget(total_k, recent_k, recent_window_sec)
         if not self._frames:
             return []
-        start = self._first_at_or_after(self._frames[-1][0] - recent_window_sec)
+        end_ts = self._frames[-1][0]
+        tol = _WINDOW_EPS * max(1.0, abs(end_ts))
+        start = self._first_at_or_after(max(0.0, end_ts - recent_window_sec - tol))
         indices = _select(len(self._frames) - 1, start, total_k, recent_k)
         return [self._frames[i] for i in indices]

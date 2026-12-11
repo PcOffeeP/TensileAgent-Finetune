@@ -52,12 +52,26 @@ def test_anomaly_depends_on_actual_sampled_frames():
     assert bit((11.5, 12)) == 0
 
 
-@pytest.mark.parametrize("composite,end,bit", [(True, 1.99, 0), (True, 2, 1), (False, 3, 0)])
-def test_aux_mask_and_onset(composite, end, bit):
-    entry = dict(ENTRY, is_composite=composite, delamination_start_sec=2)
+@pytest.mark.parametrize("composite,has_delam,onset,end,bit,mask", [
+    (True, False, None, 3, 0, 1),      # confirmed no delamination
+    (True, True, None, 3, 0, 0),       # occurred, onset pending -> masked
+    (True, None, None, 3, 0, 0),       # unknown -> masked
+    (True, True, 2, 1.99, 0, 1),       # onset confirmed, before onset
+    (True, True, 2, 2, 1, 1),          # onset confirmed, at/after onset
+    (False, False, 2, 3, 0, 0),        # non-composite -> masked
+])
+def test_aux_mask_and_onset(composite, has_delam, onset, end, bit, mask):
+    entry = dict(ENTRY, is_composite=composite, has_delamination=has_delam, delamination_start_sec=onset)
     target = derive_streaming_target(entry, end, [end])
     assert target["head_aux"] == [0, bit]
-    assert target["aux_mask"] == [1, int(composite)]
+    assert target["aux_mask"] == [1, mask]
+
+
+@pytest.mark.parametrize("end,expected", [(10.0, "未断裂"), (10.5, "无法判断"), (11.0, "发生断裂")])
+def test_range_bounded_fracture_state(end, expected):
+    entry = dict(ENTRY, t_frac_pre=None, t_frac_post=None,
+                 fracture_range_lower_sec=10.0, fracture_range_upper_sec=11.0)
+    assert derive_streaming_target(entry, end, [0, end])["head_state"] == expected
 
 
 @pytest.mark.parametrize("times", [[], [0, 6], [3, 1], [float("nan")]])

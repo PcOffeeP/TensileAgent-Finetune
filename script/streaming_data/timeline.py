@@ -22,6 +22,9 @@ class SourceTimeline:
     authoritative_mode: str | None
     authoritative_site: str | None
     is_composite: bool
+    fracture_range_lower_sec: float | None = None
+    fracture_range_upper_sec: float | None = None
+    has_delamination: bool | None = None
     t_necking_start: float | None = None
     delamination_start_sec: float | None = None
     fracture_window_unjudgeable: bool = False
