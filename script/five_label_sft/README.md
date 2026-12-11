@@ -1,4 +1,6 @@
-# `script/five_label_sft`：双通道三折隔离 SFT 数据准备、帧血缘核验与 QLoRA 配置管线
+# `script/five_label_sft`：双通道三折隔离 SFT 数据准备、帧血缘核验与 QLoRA 配置管线（已封存对照组）
+
+> **路线边界声明（2026-12-11，[DEC-009](../../docs/decisions/0009-streaming-4head-jev-route-b.md)）：** 本模块服务于**旧离线五类 11 字段生成式 QLoRA 路线**（Fold 0 v1/v2/v3 已归档于 [`docs/eval/runs/`](../../docs/eval/runs/README.md)），现已封存为论文 Ch3 对比对照组，**不再用于旧 Fold 1/2 或新主线训练**。当前在线因果流式与 Route B 四头 Jev 分类训练主线请见 [`script/streaming_data/README.md`](../streaming_data/README.md) 与 [`script/jev_cls/README.md`](../jev_cls/README.md)。
 
 **失效条件：** 当 `docs/decisions/0008-finetune-base-model-and-sft-recipe.md` 变更首轮主基座或 QLoRA 配方、`docs/eval/output-contract.md` / `script/five_label_eval/score.py` 变更输出契约（`five-label-score/3`）、`script/five_label_eval/frames.py` 变更 `frame-extract/3` 记录结构、`LlamaFactory` 或 `transformers` 升级改变 `Qwen3VLPlugin` 缩放/占位符/patch 轴序（`gt, gh//m, gw//m, m, m, C, tp, p, p`）、或 `data/splits/three-fold/*.json` / `data/splits/dev-exclusions.json` / `data/roi/manifest.json` 发生结构变更时，本模块的参数、重构轴序与守卫须同步复核。
 

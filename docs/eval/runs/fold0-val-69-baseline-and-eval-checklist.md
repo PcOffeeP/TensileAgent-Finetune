@@ -1,4 +1,6 @@
-# Fold 0 验证子集（`eval-dev-v1 ∩ fold_0_val`）零样本基线、微调后评测清单与 DEC-005 真实产物取证记录
+# Fold 0 验证子集（`eval-dev-v1 ∩ fold_0_val`）零样本基线、微调后评测清单与 DEC-005 真实产物取证记录（旧离线 SFT 封存对照组）
+
+> **路线归档声明（2026-12-11，[DEC-009](../../decisions/0009-streaming-4head-jev-route-b.md)）：** 本页记录旧离线五类生成式 Fold 0 QLoRA（v1/v2/v3，已归档于 [`docs/eval/runs/`](README.md)）的验证基线与取证操作，现已封存为论文 Ch3 对照组，**不再作为新主线待执行清单**；新流式四头主线评测请见 [`script/jev_cls/README.md`](../../../script/jev_cls/README.md)。
 
 > **用途与边界**：本页严格遵守 [DEC-008](../../decisions/0008-finetune-base-model-and-sft-recipe.md) §5 三折隔离红线——Fold 0 QLoRA 仅在干净 `fold_0_train`（886 条 / 58 源）训练，**仅在 `eval-dev-v1 ∩ fold_0_val`（69 条 / 29 源）上做验证与配对对照**，绝不在整份 `eval-dev-v1`（210 条）上汇总微调收益，也绝不触碰封存终测集 `eval-test-v1`（314 条 / 21 源）。
 

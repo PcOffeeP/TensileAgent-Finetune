@@ -11,7 +11,9 @@
 - **核心前提**：
   1. **严守三域物理与资产隔离**：真实主基准（`eval-dev-v1` / `eval-test-v1`）、虚拟训练扩充池（如 `visual-space-20261121` 58 条）与**独立虚拟补充测评集**（本文焦点，`eval-virtual-v1`）三轨绝不混用。
   2. **爆炸性断裂已恢复制作**：按用户 2026-11-26 明确指令，不暂停 `异常情况.爆炸性断裂`，将其与 `未夹紧`、`开裂` 及稀疏异常/位置/现象纳入同一套物理可信、可复现的虚拟测评生成与验收框架。
-  3. **真实冻结集逐字节不动**：`eval-dev-v1`（210 条 / 87 源）与 `eval-test-v1`（314 条 / 21 源）保持逐字节不可变；虚拟测评运行在独立并行轨道，正式启用前须落盘新决策（`DEC-009`，修订 `DEC-003` 第 6 条边界）。
+> **历史草案适用边界（2026-12-11 追加）：** 本文为 2026-11-26 针对旧离线五类 11 字段切片评测起草的 `eval-virtual-v1` 方案；2026-12-11 起主线已按 [DEC-009](../decisions/0009-streaming-4head-jev-route-b.md) 切换为在线流式 12+4 + Route B 四头 Jev 分类，Phase 3 虚拟数据将改为按 6 轴隔离生成含同步载荷-位移曲线的 Train/Val 集（激活 `未夹紧`/`爆炸性断裂` 槽位）。本文关于 6 轴域隔离与防泄漏原则保留参考；正式虚拟数据决策待定稿时按 [决策总览](../decisions/README.md) 顺延分配新 `DEC-*` 编号（不再占用已分配给流式主线的 `DEC-009`）。
+
+  3. **真实冻结集逐字节不动**：`eval-dev-v1`（210 条 / 87 源）与 `eval-test-v1`（314 条 / 21 源）保持逐字节不可变；虚拟测评运行在独立并行轨道，正式启用前须落盘新决策（待确认，定稿时按决策索引顺延分配编号，修订 `DEC-003` 第 6 条边界）。
 
 ---
 
@@ -168,7 +170,7 @@ flowchart LR
 | **必选底线（待新增/适配）** | **上游独立 Eval 资产池与 6 类异常程序化生成器**（`BlenderTensileVideo/eval_generator/`） | ❌ 缺失 | 必须与 `visual-space-20261121` 训练池物理分目录、资产零共享 |
 | **必选底线（待新增/适配）** | **下游 4 处拦截点最小化虚拟通道改造**（事件锚点切片、虚拟独立工作台、清单转换支持 `virtual`、抽帧支持虚拟 profile / L0==L1 同序） | ❌ 缺失 | 改造严格隔离在虚拟路径，**零触碰**真实主链路与 `eval-dev-v1`/`eval-test-v1` |
 | **必选底线（待新增/适配）** | **8 帧输入可见性审计（`actual_input` 审核）与虚拟子集独立冻结**（`eval-virtual-v1.json` + 反事实配对元数据） | ❌ 缺失 | 防止瞬态爆炸碎片漏帧造成伪失败，并支持配对一致率（Pairwise Consistency）统计 |
-| **必选底线（治理前置）** | **正式决策 `DEC-009`（修订 `DEC-003` #6）** | ❌ 待用户拍板 | 明确虚拟补充测评集作为独立并行诊断轨的合法地位，重申不混入真实主榜 |
+| **必选底线（治理前置）** | **正式虚拟测评并行轨决策（修订 `DEC-003` #6，定稿时顺延分配编号）** | ❌ 待用户拍板 | 明确虚拟补充测评集作为独立并行诊断轨的合法地位，重申不混入真实主榜 |
 | **可选进阶（v0.2+ 再做）** | 正反序诊断（`A→B` vs `B→A`）、文本无图盲测、多帧数（16 帧）消融、全量 110+ 虚拟场景扩展 | ⏸ 延后 | 不阻塞 v0.1 最小闭环跑通 |
 
 ### 4.2 端到端数据与控制流
@@ -300,7 +302,7 @@ flowchart TD
 > **交付分工更新（2026-11-26）**：
 > 1. **上游正式虚拟视频生产交回 Codex（配合 Blender MCP）**：下表 A 所列上游正式 `eval-virtual-v1` 视频生成与渲染工作交由 Codex（Blender MCP）承接，本文设计与 6 轴防泄漏边界作为其验收参考；
 > 2. **Antigravity Phase 0 视觉对照参考已归档**：Antigravity 已先行产出一组 6 条 EEVEE PBR 反事实对照试片（`explosive` / `unclamped` / `crack` 各 1 对，附 8 帧 DEC-006 拼图与自动审计报告 `audit_report.json`），存放在 `BlenderTensileVideo/review/phase0-eval-comparison-20261126/` 供 Codex 视觉对照参考，对应生成脚本留存于 `BlenderTensileVideo` 分支 `work/eval-virtual-phase0` @ `c0fad80`；
-> 3. **下游通道改造待上游定稿后分 PR 实施**：下表 B 的下游 4 处拦截点改造及 `DEC-009` 落盘待正式虚拟测评视频验收推进时同步落地。
+> 3. **下游通道改造待上游定稿后分 PR 实施**：下表 B 的下游 4 处拦截点改造及虚拟补充测评新决策落盘（定稿时按决策索引分配编号）待正式虚拟测评视频验收推进时同步落地。
 >
 > **全局配置 / 权限 / 外部服务影响声明**：以下所有改动均限定在两个项目的 Git 仓库工作树内（独立 `work/*` 分支 + PR 审查流程），**不修改**任何全局 Agent 规则、全局环境配置、外部付费 API 或训练机已下载模型权重。
 
@@ -318,7 +320,7 @@ flowchart TD
 #### B. 下游仓 `TensileAgent-Finetune`（新建独立 `work/virtual-eval-pipeline` 分支）
 | 路径 | 操作 | 职责 |
 |---|---|---|
-| `docs/decisions/0009-virtual-eval-parallel-track.md` | **新增** | 正式登记 `DEC-009`（若 `0008` 未占位则顺延编号）：修订 `DEC-003` #6，确立独立虚拟补充测评并行轨规则与零混合红线 |
+| `docs/decisions/<待分配编号>-virtual-eval-parallel-track.md` | **新增** | 正式登记虚拟补充测评并行轨决策（定稿时按决策索引顺延分配编号）：修订 `DEC-003` #6，确立独立虚拟补充测评并行轨规则与零混合红线 |
 | `data/virtual/eval-virtual-v1/{videos,labels.csv,manifest.json}` | **新增** | 实体复制上游交付包（`videos/` 不入 Git），通过 `script/checks/virtual_dataset.py` 验真 |
 | `script/subvideo_generation/virtual.py` | **修改** | 新增 `--mode event-anchor`（读取 `labels.csv` 锚点按紧致事件窗切出 `pre`/`fracture`/`post`/`no_fracture`/`unclamped`），输出兼容下游的标准 `output.{sha256,media,frame_preserving_replay,frame_mapping}` 与 `source_type="virtual"`；保留默认 `window` 模式向后兼容 |
 | `script/subvideo_review/server.py` | **修改** | 新增 `--domain virtual` 模式：允许 `records_path` 位于 `data/virtual/<ver>/subvideo-review/`，放宽虚拟源不在 110 真实 `three-fold` 内的限制（改为读取虚拟数据集 `manifest.json` 身份哈希并绑定 `review_subject_sha256`），支持虚拟源视频预览；真实模式行为零变化 |

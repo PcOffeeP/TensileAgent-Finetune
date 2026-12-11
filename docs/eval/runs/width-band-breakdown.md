@@ -1,4 +1,6 @@
-# 三画幅档完整必报项分档报告（`eval-dev-v1`）
+# 三画幅档完整必报项分档报告（`eval-dev-v1` · 旧离线五类对照组归档）
+
+> **适用边界（2026-12-11，[DEC-009](../../decisions/0009-streaming-4head-jev-route-b.md)）：** 本报告记录旧离线五类 11 字段零样本基线（`eval-dev-v1`）的分档结果，保留作论文基线排雷与对照组证据；2026-12-11 起三画幅分档已退出新流式四头主线主叙事，退为内部延迟与误差诊断维度。
 
 > 本报告按 [`docs/eval/eval-subset.md`](../eval-subset.md) §1、§3、§4 契约要求，基于各 Run 归档的逐样本 `results.json`（早期历史 Run 保留原件，2026-11-27 / 2026-12-07 新增 Run 经 `strip_cross_band_groups` 剔除跨档 `groups`）与 `data/sub_video/manifest.json`，使用 `script.five_label_eval.score.aggregate` 按三画幅档（`w_le_200` / `w_200_400` / `w_gt_400`）逐 Run 独立汇总，覆盖每档来源数、片段数、请求失败／超时／未处理三分列计数以及全部 11 个叶字段的准确率与 `无法判断` 比例。`eval-dev-v1` 全部 210 条均为 `source_type = real`（虚拟数据 0 条）。
 

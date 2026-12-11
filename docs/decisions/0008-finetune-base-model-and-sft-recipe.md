@@ -1,9 +1,9 @@
 # DEC-008：首轮微调主基座选型、RTX 4090 QLoRA 配方、InternVL-HF 切换与三折隔离红线
 
-- **决策状态：已确认。** 用户已于 2026-11-26 基于 `eval-dev-v1` 全量配对 Run A / Run B 评测结果与 4 款基座单卡 RTX 4090（24 GB）`LlamaFactory` QLoRA 冒烟实测，确认锁定首轮微调主基座与训练配方边界。
-- **记录日期：2026-11-26。**
-- **适用范围：** 五类标签离线微调（SFT）首轮主基座锁定、训练机 `vlm-sft` 环境与 `vlm-eval` 服务共存边界、RTX 4090（24 GB）8 帧全分辨率对齐 QLoRA 配方、InternVL 权重 `-hf`/`-HF` 切换与 `LlamaFactory` 切块限制记录，以及 SFT 三折隔离红线。
-- **实施状态：** 训练机 `vlm-sft` 环境、`LlamaFactory` 子模块（`4447137e`）、InternVL-HF 权重替换、配对 Run A / Run B 评测与 4 款基座 10 样本 8 帧合成 QLoRA 冒烟均已实测验证完成；正式三折 SFT 训练尚未启动（待 B3 人工审核推进并经用户明确授权后按折启动）。
+- **决策状态：部分被 [DEC-009](0009-streaming-4head-jev-route-b.md) 取代（2026-12-11）。** 本决策锁定的主基座 `Qwen3-VL-8B-Instruct`、独立 `vlm-sft` 环境与严格三折隔离红线**继续有效**；但离线五类生成式 QLoRA 训练路线与 Fold 0 v1–v3 记录已按 `DEC-009` **封存为论文 Ch3 对照组**，不再推进旧 Fold 1/2 离线训练或旧切片续审，当前训练主线改由 `DEC-009`（在线流式 12+4 + Route B 四头 Jev 分类 + 全 `bf16` LoRA）承接。
+- **记录日期：2026-11-26（2026-12-11 追加取代边界说明）。**
+- **适用范围：** `Qwen3-VL-8B-Instruct` 主基座选型依据、`vlm-sft` 环境与 `PATH` 隔离红线、三折隔离红线，以及旧离线生成式 QLoRA 对照组（Fold 0 v1–v3）的复现配置。
+- **实施状态：** `vlm-sft` 环境、InternVL-HF 切换、配对 Run A/B、4 款基座冒烟及 Fold 0 离线生成式 SFT v1/v2/v3 均已完成并归档于 [`docs/eval/runs/`](../eval/runs/README.md)；按 `DEC-009` 正式封存，不再启动旧 Fold 1/2。
 - **验证状态：** 本文引用的评测指标、显存峰值、吞吐与 vLLM `--enable-lora` 回环均来自 2026-11-26 训练机（`dell-Precision-3660`，1× RTX 4090 24,564 MiB）实测并经独立核验。
 
 ---
