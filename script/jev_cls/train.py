@@ -25,7 +25,7 @@ SUBVIDEO_MANIFEST = Path(__file__).resolve().parents[2] / "data/sub_video/manife
 
 def _candidate_source_map():
     if not SUBVIDEO_MANIFEST.is_file():
-        return {}
+        raise FileNotFoundError(f"subvideo manifest missing: {SUBVIDEO_MANIFEST}")
     manifest = json.loads(SUBVIDEO_MANIFEST.read_text(encoding="utf-8"))
     return {
         c["candidate_id"]: c["source_video_id"]
@@ -42,7 +42,7 @@ def load_rows(path, fold, split):
     if split == "train":
         allowed -= ids(f"fold_{fold}_val")
     exclusions, rows = load_dev_exclusions(), []
-    cand_to_source = _candidate_source_map()
+    cand_to_source = None
     with Path(path).open(encoding="utf-8-sig") as file:
         for i, line in enumerate(file, 1):
             if not line.strip():
@@ -50,10 +50,17 @@ def load_rows(path, fold, split):
             row = json.loads(line)
             sid = row["source_id"]
             cid = row.get("candidate_id")
-            if cid is not None and cid in cand_to_source and cand_to_source[cid] != sid:
-                raise ValueError(
-                    f"{path}:{i}: candidate_id {cid!r} belongs to {cand_to_source[cid]!r}, not {sid!r}"
-                )
+            if cid is not None:
+                if not isinstance(cid, str):
+                    raise ValueError(f"{path}:{i}: candidate_id must be a string, got {cid!r}")
+                if cand_to_source is None:
+                    cand_to_source = _candidate_source_map()
+                if cid not in cand_to_source:
+                    raise ValueError(f"{path}:{i}: unknown candidate_id {cid!r} not in {SUBVIDEO_MANIFEST.name}")
+                if cand_to_source[cid] != sid:
+                    raise ValueError(
+                        f"{path}:{i}: candidate_id {cid!r} belongs to {cand_to_source[cid]!r}, not {sid!r}"
+                    )
             assert_training_ids_allowed(sid, cid)
             if (sid not in allowed or row.get("source_video_id", sid) != sid
                     or exclusions.is_excluded(source_id=sid, candidate_id=cid)):
