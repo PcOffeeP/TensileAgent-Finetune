@@ -1,6 +1,6 @@
 # Project TODO
 
-本项目唯一任务台账（最新核对日期：**2026-12-11**，对应主线 `main`）。设计与代码事实见 [facts.yaml](facts.yaml)，重要已确认决定见 [决策总览](decisions/README.md)，专题文档入口见 [项目导航](guide.md)。
+本项目唯一任务台账（最新核对日期：**2026-12-17**，对应主线 `main`）。设计与代码事实见 [facts.yaml](facts.yaml)，重要已确认决定见 [决策总览](decisions/README.md)，专题文档入口见 [项目导航](guide.md)。
 
 ## 项目现状总览（2026-12-11 实测）
 
@@ -16,7 +16,7 @@
 
 | 编号与代号 | 任务名称 | 当前状态 | 当前关键进展／下一步 |
 | --- | --- | --- | --- |
-| [9. STREAMING-JEV-ROUTE-B](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线) | 在线流式与四头 Jev 分类主线 | **进行中（当前主线）** | [DEC-009](decisions/0009-streaming-4head-jev-route-b.md) 已确认；PR #23（`script/streaming_data/`）、PR #24（`script/jev_cls/`）、PR #25（10 源 13 处勘误）及 `cub20` GPU 0 探针（138–2538 ms、22.5 GB）均已落地；下一步导出 110 源时间轴草案并推进 Fold 0 验证/黄筐把关与 `cub20` 首轮训练 |
+| [9. STREAMING-JEV-ROUTE-B](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线) | 在线流式与四头 Jev 分类主线 | **进行中（当前主线）** | [DEC-009](decisions/0009-streaming-4head-jev-route-b.md) 已确认；PR #23–#25、`cub20` GPU 0 探针（138–2538 ms、22.5 GB）及 `eval-dev-v1` 五档（`2f–32f`）基座帧数饱和度实测（锁定 `K=16`，Notion `TA-25`）已落地；下一步完成 Phase 1 源时间轴冻结，并在 Phase 2 同步执行 Fold 0 首轮训练与 `16+0 / 14+2 / 12+4 / 10+6 / 8+8` 五组偶数配比同折消融（Notion `TA-26`） |
 | [2. EVAL-DESIGN](#2-eval-design--设计并确认评价体系) | 设计并确认评价体系 | 已封存对照（2026-12-11） | 旧离线五类 11 字段基线（14 组 `eval-dev-v1` Run + 5 模式时序探针 + Fold 0 离线 SFT v1/v2/v3，见 [正式评测结果总入口](eval/runs/README.md)）均已归档留作 Ch3 对照组；新流式四头评价体系（`script/jev_cls/eval_metrics.py`）转由 [§9](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线) 承接 |
 | [3. EVAL-VERSIONING](#3-eval-versioning--按新评价设计更新-versioning-评价与晋级门槛) | 更新 `versioning` 评价与晋级门槛 | 暂缓（转由 §9 承接） | 旧 `versioning/` 已随 `mVllm_2` 归档；新主线四头校准阈值与跨仓交付门禁随 [§9](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线) Phase 2/3 确定 |
 | [4. DATA-HANDOFF](#4-data-handoff--梳理新标注到数据生成的衔接方案) | 梳理新标注到数据生成的衔接方案 | 进行中 | 1,633 条新批次已回传核验；审核进度移交 `§6`，选项 A 排除清单 `data/splits/dev-exclusions.json` 及 PR #6 虚拟数据集交接契约强校验与离线集成测试已落地，待定虚拟视频切分策略与发布衔接 |
@@ -394,25 +394,28 @@
 
 ### 目标
 
-以 `Qwen3-VL-8B-Instruct` 为主干，落地去 `lm_head` 的 4 头线性分类架构（`tensile-jev-4head/1`）与 12 历史 + 4 近 2 秒在线因果采样管线，完成纯真实数据 Fold 0 首轮训练与校准，并与旧生成式基线形成精度/延迟双维对照；随后按阶段扩展三折、多场景 6 轴隔离虚拟数据（激活 `未夹紧`/`爆炸性断裂`）与视—力曲线耦合 Agent 接入。
+以 `Qwen3-VL-8B-Instruct` 为主干，落地去 `lm_head` 的 4 头线性分类架构（`tensile-jev-4head/1`）与 16 帧在线因果采样管线（初值 `12` 历史 + `4` 近 `2.0 s`），完成纯真实数据 Fold 0 首轮训练、温度校准及固定 16 帧预算下历史—近期偶数配比同折消融，并与旧生成式基线形成精度/延迟双维对照；随后按阶段扩展三折、多场景 6 轴隔离虚拟数据（离线物理曲线验真、纯视频交付以激活 `未夹紧`/`爆炸性断裂`）与单主线 `TensileAgent` 因果探测接入。
 
-### 当前进展（2026-12-11）
+### 当前进展（2026-12-11 ~ 2026-12-17）
 
 - **代码框架与源表真值已入主线**：PR #25（10 源 13 处源标注勘误）、PR #24（`script/jev_cls/` 四头模型、训练/校准 CLI、指标、FastAPI 服务与探针）、PR #23（`script/streaming_data/` 采样器、110 源时间轴导出、4 头标签派生与 ZPD 分筐拼图）均已合入 `main @ 37a07e6`，离线核心单测 72 passed。
 - **`cub20` GPU 0 实机探针通过**：实测去 `lm_head`（省 1,244.7 MB）与 13 标签语义先验初始化 0 NaN；16 帧 `bf16` 推理中位耗时 `138.1 / 360.6 / 2,538.3 ms`；最重 `924×1232 × 16f` 全 `bf16` LoRA 峰值显存 `22,457.3 MiB`。
 - **Phase 0 清理与口径统一**：本机 Orca 旧工作树、`TensileAgent-MiniCPM-Starter`、`cub20` `smoke4` 已清理，`DEC-009` 与 `config/eval_paths.json`（`cub20` profile）已对齐。
+- **基座五档帧数饱和度实测封口（2026-12-17，Notion `TA-25`）**：在 `cub20` 双卡 A40（`vLLM 0.18.0`）完成零样本 `Qwen3-VL-8B-Instruct` 在 `eval-dev-v1`（210 片 / 87 源）上的 `2f / 8f / 16f / 24f / 32f` 共 1,050 次严格配对推理（0 失败，归档于 `cub20:/home/liuyang/workspace/outputs/probe-qwen3vl-base-frame-sweep-20261217-155214/`），实测确认总预算 **`K = 16`** 为能力与算力拐点（五类全对由 `2f` `4.76%`、`8f` `5.71%` 升至 `16f` `9.05%` 封顶，`24f` `9.05%` 零增益、`32f` `8.57%`；`eval-dev-v1` 中 `99.5%` 样本在 `32f` 零缩图条件下仍因近似重复帧稀释注意力致 `w_gt_400` `颈缩` 反降 `7.14 pp`，而强行调高 `longest_edge = 60M` 会使 `924×1232 × 32f` 全 `bf16` LoRA 峰值显存冲至 `29,138.2 MiB`、单步训练慢 `2.19` 倍）；同时基于 74 条真实断裂源（`t_f >= 3s`）因果前缀覆盖模拟与 `temporal_patch_size = 2` 偶数时间步对齐约束，将 16 帧内历史—近期配比同折消融正式立项纳入 Phase 2（Notion `TA-26`）。
 
 ### 阶段路线与下一步
 
 - [x] **Phase 0（收口与对齐）**：清理过期残留，落盘 `DEC-009`、刷新仓库台账与 Notion 论文大纲/过程台账。
 - [ ] **Phase 1（110 源时间轴冻结与 ZPD 抽检）**：基于新版 CSV 导出 110 源时间轴草案；100% 拼图核验 Fold 0 验证集（29 有效源）与黄筐（定位 `video_0034`/`0036`/`0054` 异常区间、补标复材界面分离起点与颈缩起始时刻 `t_necking_start`）；绿筐通过 `59-0`（最多扩至 `118-1`）抽检后冻结 Fold 0 流式 JSONL。
-- [ ] **Phase 2（`cub20` Route B Fold 0 首轮训练与对照）**：在 `cub20`（`CUDA_VISIBLE_DEVICES=0`）拉齐 `main` 跑通真 PyTorch 单测，执行纯真实 Fold 0 全 `bf16` LoRA + 4 头训练与温度校准，输出与旧离线 Fold 0 v1–v3 的同源对照表。
-- [ ] **Phase 3（三折扩展 + 新虚拟集与视—力曲线耦合）**：视 Fold 0 结果扩至 Fold 1/2；在 `BlenderTensileVideo` 落地 6 轴隔离 Train/Val 虚拟视频与同步曲线激活 2 个禁用槽位；在 `TensileAgent` 接入 `tensile-jev-4head/1` 实时流式服务。
+- [ ] **Phase 2（`cub20` Route B Fold 0 首轮训练、同折 16f 配比消融与对照）**：
+  - [ ] **纯真实 Fold 0 主线基线**：在 `cub20`（`CUDA_VISIBLE_DEVICES=0`）拉齐 `main` 跑通真 PyTorch 单测，执行纯真实 Fold 0（58 训练源 / 29 验证源，严守 `DEC-007` 排除与固定 `test` 隔离）全 `bf16` LoRA + 4 头训练与温度校准，输出与旧离线 Fold 0 v1–v3 的同源对照表；
+  - [ ] **严格同折 16 帧历史—近期偶数配比消融（必做实验，Notion `TA-26`）**：因零样本基座真断裂正例召回 `< 5%` 不宜充当比例裁判，且 `temporal_patch_size = 2` 下奇数切分会导致历史末帧与近 `2.0 s` 首帧跨尺度混叠，在 Fold 0 固定相同训练/验证源、随机种子（`seed = 42`）、`3 epochs` 超参与同一份前缀时间锚点清单（覆盖未断稳定期、断前颈缩前兆期、刚断 `+0.5 s / +1.0 s` 瞬态期与中段异常），仅切换 `script/streaming_data/sampler.py` 的 `recent_k`（为 `16+0` 补全局均匀分支），同口径跑通 **`16+0`（全局均匀基线）/ `14+2` / `12+4`（当前先验初值）/ `10+6`（核心竞争组）/ `8+8`** 五组偶数配比对照，统一考核刚断 `+0.5 s` 检出 F1、`pre_fracture_warning` 提前预警命中率、四头综合宏 F1 与温度校准后 ECE，以实测数据拍板最终默认配比（若 `10+6` 显著占优则同步更新默认参数与 `DEC-009`）并产出论文 Ch4 §4.2 消融表。
+- [ ] **Phase 3（三折扩展 + 新虚拟集与单主线 Agent 接入）**：视 Fold 0 结果与选定配比扩至 Fold 1/2；在 `BlenderTensileVideo` 落地 6 轴隔离 Train/Val 虚拟视频（离线物理曲线验真、纯视频交付）激活 2 个禁用槽位；在 `TensileAgent` 以去快慢脑的单主线因果探测（`probe_video_at(t_end)`，配合首帧静态自动 ROI 与收敛后 `TensileKnowledgeBase` 标准复核 SQLite 附件）接入 `tensile-jev-4head/1` 无状态服务。
 
 ### 完成标准
 
 - Phase 1：Fold 0 验证集与黄筐 100% 核验、绿筐抽检通过且 21 个固定 test 源严格 0 泄漏。
-- Phase 2：`cub20` 完整 PyTorch 测试通过、Fold 0 校准模型指标与推理延迟归档，并与旧生成式基线形成可复现对照。
+- Phase 2：`cub20` 完整 PyTorch 测试通过、Fold 0 校准模型指标与推理延迟归档、与旧生成式基线形成可复现对照，**并完成固定 16 帧预算下 `16+0 / 14+2 / 12+4 / 10+6 / 8+8` 五组偶数配比同折消融归档与默认配比定案**。
 
 ### 限制与关联
 
