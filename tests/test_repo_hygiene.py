@@ -84,6 +84,10 @@ def test_agents_md_stays_compact_without_cold_start_ledger_mandate() -> None:
         "请把可机械强制的规则搬进 CI/lint/测试，不要堆叠散文"
     )
     assert "依次阅读" not in text, "AGENTS.md 不得恢复冷启动强制通读全仓大文档指令"
+    for line in text.splitlines():
+        assert not ("--baseline" in line and "--check-doc-paths" in line), (
+            "script.checks.facts 遇到 --check-doc-paths 会提前返回跳过 --baseline，严禁在单条命令中合写两个参数"
+        )
 
 
 def test_output_guard_blocks_both_new_and_existing_files_under_data_and_symlinks(tmp_path: Path) -> None:

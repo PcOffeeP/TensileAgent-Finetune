@@ -39,10 +39,15 @@ PROTECTED_DIR_PREFIXES = (
     "data/eval-subsets/",
 )
 
-# `docs/` 下被单测校验 SHA-256 或承载架构/占坑契约、修改后仍须跑全量 pytest 的路径。
+# `docs/` 下被代码/单测读取校验 SHA-256 或承载接口/架构/占坑契约、修改后仍须跑全量 pytest 的路径。
 DOCS_PYTEST_REQUIRED_EXACT = frozenset({
     "docs/label.md",
     "docs/subvideo-current-logic.md",
+    "docs/split/data-split-design.md",
+    "docs/data-split-design.md",
+    "docs/eval/output-contract.md",
+    "docs/eval/agent-handoff-contract-draft.md",
+    "docs/virtual-dataset-handoff-contract.md",
 })
 DOCS_PYTEST_REQUIRED_PREFIXES = (
     "docs/decisions/",
@@ -153,6 +158,8 @@ def _is_fast_docs_markdown_path(rel_path: str) -> bool:
     if not (norm.startswith("docs/") and norm.endswith(".md")):
         return False
     if is_protected_shared_path(norm) or norm in DOCS_PYTEST_REQUIRED_EXACT:
+        return False
+    if "contract" in Path(norm).stem.lower():
         return False
     if any(norm.startswith(p) for p in DOCS_PYTEST_REQUIRED_PREFIXES):
         return False

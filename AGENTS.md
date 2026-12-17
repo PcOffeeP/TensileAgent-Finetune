@@ -6,10 +6,11 @@
 
 - **分支与合并红线**：在独立 `work/*` 分支提 PR 至 `github/main`；严禁直推 `main`、严禁自行合并 PR、不本地 `--ff-only` 合并主线。
 - **共享只读路径协同**：修改 `data/annotation-table-full.csv`、`data/splits/`、`data/split-inputs/`、`data/roi/*.json`、`data/eval-subsets/` 或训练机共享媒体前，先运行 `gh pr list --state open` 确认无在途 PR 占坑，再以 `wip(lock):` Draft PR + `docs/changes/<日期>-<线名>-<对象>.md` 占坑（完成后保留 7 天删除）。
-- **准入检查（合并前必跑；纯非契约 `docs/*.md` 改动可仅跑 `facts --baseline --check-doc-paths`）**：
+- **准入检查（合并前必跑；纯非契约 `docs/*.md` 改动可免跑 `pytest`，但仍须分别跑通下方两项 `facts` 检查）**：
   ```bash
   .venv/bin/python -m pytest
   .venv/bin/python -m script.checks.facts --baseline
+  .venv/bin/python -m script.checks.facts --check-doc-paths
   ```
 - **双机边界**：Mac 用于开发与轻量检查；GPU 训练、推理、正式评测与长媒体处理在训练机执行，用前先核对其状态。
 - **文档纪律**：新建文档写明失效条件；权威操作文档的新增或重写须由不同 Agent 独立核查。

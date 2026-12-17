@@ -311,12 +311,22 @@ def test_check_docs_only_fast_path_allows_pure_docs_and_rejects_code_contracts_r
     assert is_docs_only_change([]) is False
     assert is_docs_only_change([ChangedEntry("M", "docs/TODO.md"), ChangedEntry("A", "docs/research/note.md")]) is True
     assert is_docs_only_change([ChangedEntry("T", "docs/TODO.md")]) is False
+    # Standalone modifications/additions of split design (current & legacy) and contract docs MUST return False (exit 1)
+    assert is_docs_only_change([ChangedEntry("M", "docs/split/data-split-design.md")]) is False
+    assert is_docs_only_change([ChangedEntry("A", "docs/data-split-design.md")]) is False
+    assert is_docs_only_change([ChangedEntry("M", "docs/eval/output-contract.md")]) is False
+    assert is_docs_only_change([ChangedEntry("M", "docs/virtual-dataset-handoff-contract.md")]) is False
     for must_run_pytest in (
         "AGENTS.md",
         "README.md",
         "docs/facts.yaml",
         "docs/label.md",
         "docs/subvideo-current-logic.md",
+        "docs/split/data-split-design.md",
+        "docs/data-split-design.md",
+        "docs/eval/output-contract.md",
+        "docs/eval/agent-handoff-contract-draft.md",
+        "docs/virtual-dataset-handoff-contract.md",
         "docs/decisions/0009-streaming.md",
         "docs/changes/2026-12-17-lock.md",
         "docs/eval/runs/20261207-qwen3-vl-8b-vllm-temporal-probe-dev-v1/compare/report.md",
@@ -346,6 +356,14 @@ def test_check_docs_only_fast_path_allows_pure_docs_and_rejects_code_contracts_r
     pure_z = tmp_path / "pure.z"
     pure_z.write_bytes(_git(repo, "diff", "--name-status", "--no-renames", "-z", f"{base_sha}...HEAD"))
     assert main(["--check-docs-only", "--name-status-z-from", str(pure_z)]) == 0
+
+    split_curr_z = tmp_path / "split_curr.z"
+    split_curr_z.write_bytes(b"M\x00docs/split/data-split-design.md\x00")
+    assert main(["--check-docs-only", "--name-status-z-from", str(split_curr_z)]) == 1
+
+    split_legacy_z = tmp_path / "split_legacy.z"
+    split_legacy_z.write_bytes(b"A\x00docs/data-split-design.md\x00")
+    assert main(["--check-docs-only", "--name-status-z-from", str(split_legacy_z)]) == 1
 
     _git(repo, "mv", "script/foo.py", "docs/foo.md")
     _git(repo, "commit", "-m", "rename code to docs")
