@@ -9,6 +9,7 @@ from script.checks.pr_policy import (
     evaluate_pr_policy,
     has_prefix_change,
     is_change_record_path,
+    is_docs_only_change,
     is_protected_shared_path,
     main,
     parse_name_status_z,
@@ -302,3 +303,53 @@ def test_non_utf8_raw_bytes_and_hidden_dir_do_not_break_or_false_trigger(tmp_pat
     ]
     assert has_prefix_change(hidden_entries, "script/subvideo_generation/") is False
     assert is_protected_shared_path(".data/splits/fake.json") is False
+
+
+def test_check_docs_only_fast_path_allows_pure_docs_and_rejects_code_contracts_renames_or_backups(
+    tmp_path: Path,
+) -> None:
+    assert is_docs_only_change([]) is False
+    assert is_docs_only_change([ChangedEntry("M", "docs/TODO.md"), ChangedEntry("A", "docs/research/note.md")]) is True
+    assert is_docs_only_change([ChangedEntry("T", "docs/TODO.md")]) is False
+    for must_run_pytest in (
+        "AGENTS.md",
+        "README.md",
+        "docs/facts.yaml",
+        "docs/label.md",
+        "docs/subvideo-current-logic.md",
+        "docs/decisions/0009-streaming.md",
+        "docs/changes/2026-12-17-lock.md",
+        "docs/eval/runs/20261207-qwen3-vl-8b-vllm-temporal-probe-dev-v1/compare/report.md",
+        "docs/backup/note.md",
+        "docs/old_backup/note.md",
+        "docs/TODO.md.bak",
+        "script/jev_cls/README.md",
+        "script/jev_cls/model.py",
+    ):
+        assert is_docs_only_change([ChangedEntry("M", "docs/TODO.md"), ChangedEntry("M", must_run_pytest)]) is False, (
+            must_run_pytest
+        )
+
+    # Real git rename from script/foo.py -> docs/foo.md MUST return 1 (not docs-only)
+    repo = _init_repo(tmp_path)
+    (repo / "docs").mkdir()
+    (repo / "script").mkdir()
+    (repo / "docs/TODO.md").write_text("# todo\n", encoding="utf-8")
+    (repo / "script/foo.py").write_text("x = 1\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "base")
+    base_sha = _git(repo, "rev-parse", "HEAD").decode().strip()
+
+    (repo / "docs/TODO.md").write_text("# todo v2\n", encoding="utf-8")
+    _git(repo, "add", "docs/TODO.md")
+    _git(repo, "commit", "-m", "pure docs")
+    pure_z = tmp_path / "pure.z"
+    pure_z.write_bytes(_git(repo, "diff", "--name-status", "--no-renames", "-z", f"{base_sha}...HEAD"))
+    assert main(["--check-docs-only", "--name-status-z-from", str(pure_z)]) == 0
+
+    _git(repo, "mv", "script/foo.py", "docs/foo.md")
+    _git(repo, "commit", "-m", "rename code to docs")
+    mixed_z = tmp_path / "mixed.z"
+    mixed_z.write_bytes(_git(repo, "diff", "--name-status", "--no-renames", "-z", f"{base_sha}...HEAD"))
+    assert main(["--check-docs-only", "--name-status-z-from", str(mixed_z)]) == 1
+    assert main(["--check-docs-only", "--check-prefix", "docs/", "--name-status-z-from", str(pure_z)]) == 2

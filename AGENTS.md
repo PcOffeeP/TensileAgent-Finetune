@@ -6,7 +6,7 @@
 
 - **分支与合并红线**：在独立 `work/*` 分支提 PR 至 `github/main`；严禁直推 `main`、严禁自行合并 PR、不本地 `--ff-only` 合并主线。
 - **共享只读路径协同**：修改 `data/annotation-table-full.csv`、`data/splits/`、`data/split-inputs/`、`data/roi/*.json`、`data/eval-subsets/` 或训练机共享媒体前，先运行 `gh pr list --state open` 确认无在途 PR 占坑，再以 `wip(lock):` Draft PR + `docs/changes/<日期>-<线名>-<对象>.md` 占坑（完成后保留 7 天删除）。
-- **准入检查（合并前必跑）**：
+- **准入检查（合并前必跑；纯非契约 `docs/*.md` 改动可仅跑 `facts --baseline --check-doc-paths`）**：
   ```bash
   .venv/bin/python -m pytest
   .venv/bin/python -m script.checks.facts --baseline

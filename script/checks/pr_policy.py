@@ -39,6 +39,18 @@ PROTECTED_DIR_PREFIXES = (
     "data/eval-subsets/",
 )
 
+# `docs/` 下被单测校验 SHA-256 或承载架构/占坑契约、修改后仍须跑全量 pytest 的路径。
+DOCS_PYTEST_REQUIRED_EXACT = frozenset({
+    "docs/label.md",
+    "docs/subvideo-current-logic.md",
+})
+DOCS_PYTEST_REQUIRED_PREFIXES = (
+    "docs/decisions/",
+    "docs/changes/",
+    "docs/eval/runs/",
+)
+_BACKUP_DIR_NAMES = frozenset({"backup", "backups", "bak"})
+
 ACTIVE_CHANGE_RECORD_STATUSES = frozenset({"A", "M"})
 
 
@@ -129,6 +141,35 @@ def normalize_changed_entries(
 def has_prefix_change(entries: list[ChangedEntry], prefix: str) -> bool:
     norm_prefix = _normalize_rel_path(prefix)
     return any(_normalize_rel_path(e.path).startswith(norm_prefix) for e in entries)
+
+
+def _is_fast_docs_markdown_path(rel_path: str) -> bool:
+    norm = _normalize_rel_path(rel_path)
+    if not norm or "\\" in norm or "\x00" in norm or norm.startswith("/"):
+        return False
+    parts = norm.split("/")
+    if any(p in ("", ".", "..") for p in parts):
+        return False
+    if not (norm.startswith("docs/") and norm.endswith(".md")):
+        return False
+    if is_protected_shared_path(norm) or norm in DOCS_PYTEST_REQUIRED_EXACT:
+        return False
+    if any(norm.startswith(p) for p in DOCS_PYTEST_REQUIRED_PREFIXES):
+        return False
+    dir_parts = [p.lower() for p in parts[:-1]]
+    if any(
+        d in _BACKUP_DIR_NAMES or d.startswith("backup_") or d.endswith("_backup") or d.endswith("-backup")
+        for d in dir_parts
+    ):
+        return False
+    return True
+
+
+def is_docs_only_change(entries: list[ChangedEntry]) -> bool:
+    """Return True iff entries is non-empty and every touched path is a pure non-contract `docs/**/*.md`."""
+    if not entries:
+        return False
+    return all(e.status in ("A", "M", "D") and _is_fast_docs_markdown_path(e.path) for e in entries)
 
 
 def _check_ready_sections(body: str) -> tuple[list[str], list[str]]:
@@ -249,6 +290,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="只检测变更条目是否命中指定路径前缀（命中返回 0，未命中返回 1）",
     )
+    parser.add_argument(
+        "--check-docs-only",
+        action="store_true",
+        help="检测变更是否 100%% 为免跑全量 pytest 的纯 docs/**/*.md 文档（是返回 0，否返回 1）",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -256,6 +302,13 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         print(f"❌ 变更列表解析失败: {exc}", file=sys.stderr)
         return 2
+
+    if args.check_prefix is not None and args.check_docs_only:
+        print("❌ --check-prefix 与 --check-docs-only 互斥", file=sys.stderr)
+        return 2
+
+    if args.check_docs_only:
+        return 0 if is_docs_only_change(entries) else 1
 
     if args.check_prefix is not None:
         matched = has_prefix_change(entries, args.check_prefix)

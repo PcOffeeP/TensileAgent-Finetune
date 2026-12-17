@@ -63,22 +63,48 @@ jobs:
     name: pytest
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout with history for PR diff
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect pure non-contract docs/*.md changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-status --no-renames -z "$BASE_SHA...HEAD" > /tmp/pr_changed_files.z
+          set +e
+          python3 -m script.checks.pr_policy --check-docs-only --name-status-z-from /tmp/pr_changed_files.z
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "Pure non-contract docs/*.md change detected; skipping full pytest suite (covered by facts-baseline & pr-template-check)."
+          elif [ "$rc" -eq 1 ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "❌ Docs-only detection failed with exit code $rc (must not silently skip)." >&2
+            exit "$rc"
+          fi
 
       - name: Install system libraries for OpenCV and FFmpeg
+        if: steps.changes.outputs.docs_only != 'true'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgl1 libglib2.0-0
 
       - name: Set up uv
+        if: steps.changes.outputs.docs_only != 'true'
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
       - name: Sync Python environment from uv.lock
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv sync --frozen --no-install-project
 
       - name: Run default pytest suite (excluding local-only data/videos checks)
+        if: steps.changes.outputs.docs_only != 'true'
         run: |
           echo "Note: Excluding 2 local-only tests that require gitignored data/videos directory on CI."
           uv run --no-project pytest -q \
