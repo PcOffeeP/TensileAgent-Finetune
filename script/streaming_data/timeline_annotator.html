@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phase 1 原视频事件时间轴标注工具（87 有效开发源）</title>
+<style>
+  :root {
+    --bg: #11141a; --panel: #191e27; --card: #222936; --border: #303a4b;
+    --text: #e6ecf5; --muted: #93a1b5; --accent: #4c9aff;
+    --red: #ff5c5c; --orange: #ff9f43; --purple: #b07cff; --green: #2ecc71; --yellow: #feca57;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+         background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  header { height: 48px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+           display: flex; align-items: center; justify-content: space-between; font-size: 13px; flex-shrink: 0; }
+  header .title { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 10px; }
+  .pill { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #263248; color: #9ec5fe; }
+  .pill.green { background: #183a28; color: #6ee7a8; }
+  .pill.red { background: #441c21; color: #ff8f8f; }
+  .pill.orange { background: #422c13; color: #ffbe76; }
+  .pill.purple { background: #31204b; color: #cfaeff; }
+  main { flex: 1; display: grid; grid-template-columns: 280px 1fr 370px; min-height: 0; }
+  aside, section { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .sidebar { background: var(--panel); border-right: 1px solid var(--border); }
+  .filter-bar { padding: 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .filter-bar input { width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);
+                      background: var(--bg); color: var(--text); font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { border: 1px solid var(--border); background: var(--card); color: var(--muted); border-radius: 5px;
+          padding: 3px 7px; font-size: 11px; cursor: pointer; }
+  .chip.active { background: var(--accent); color: #081220; border-color: var(--accent); font-weight: 600; }
+  .source-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .source-item { padding: 8px 10px; border-radius: 7px; border: 1px solid transparent; cursor: pointer;
+                 margin-bottom: 4px; display: flex; flex-direction: column; gap: 4px; }
+  .source-item:hover { background: var(--card); }
+  .source-item.active { background: #24344d; border-color: var(--accent); }
+  .source-item .row1 { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; }
+  .source-item .row2 { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+  .center { padding: 12px 16px; gap: 10px; background: #0c0f14; }
+  .player-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .video-wrap { flex: 1; min-height: 220px; background: #000; border-radius: 8px; border: 1px solid var(--border);
+                display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+  video { max-width: 100%; max-height: 100%; outline: none; }
+  .time-readout { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; font-weight: 600;
+                  display: flex; align-items: center; gap: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  button { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+           padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #071222; border-color: var(--accent); font-weight: 600; }
+  button.success { background: var(--green); color: #062111; border-color: var(--green); font-weight: 600; }
+  button.danger { background: #441c21; color: #ff9c9c; border-color: #6b2b33; }
+  button.active-tab { background: #2c4368; border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .timeline-box { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .track { position: relative; height: 34px; background: #10151d; border-radius: 6px; border: 1px solid var(--border);
+           cursor: pointer; overflow: hidden; }
+  .track-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; z-index: 6; pointer-events: none; }
+  .track-marker { position: absolute; top: 0; bottom: 0; width: 3px; z-index: 4; pointer-events: none; }
+  .track-span { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; z-index: 2; pointer-events: none; }
+  .track-dot { position: absolute; bottom: 2px; width: 5px; height: 5px; border-radius: 50%; background: #48dbfb; z-index: 5; transform: translateX(-50%); pointer-events: none; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .right { background: var(--panel); border-left: 1px solid var(--border); padding: 12px; gap: 10px; overflow-y: auto; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .card h3 { margin: 0; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+  .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 12px; color: var(--muted); }
+  .meta-grid b { color: var(--text); font-weight: 500; }
+  .field-row { display: flex; gap: 6px; align-items: center; }
+  .field-row input[type="number"], textarea {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 8px; font-size: 13px; width: 100%;
+  }
+  .span-list { display: flex; flex-direction: column; gap: 4px; }
+  .span-item { display: flex; justify-content: space-between; align-items: center; background: var(--bg);
+               border: 1px solid var(--border); border-radius: 5px; padding: 4px 8px; font-size: 12px; }
+  .preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; font-size: 12px; }
+  .toast { position: fixed; bottom: 16px; right: 16px; padding: 8px 14px; border-radius: 7px;
+           background: #1d3b2b; border: 1px solid var(--green); color: #d4f7e4; font-size: 13px; display: none; z-index: 99; }
+  .toast.err { background: #4a1e24; border-color: var(--red); color: #ffd4d4; }
+  .kbd { font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 4px; border-radius: 3px;
+         background: #10141c; border: 1px solid #3c485c; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <span>Phase 1 · 原视频事件时间轴标注工具</span>
+    <span class="pill">108 条有效真实数据集 · 87 开发源（已屏蔽 test 与近重复源）</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <span id="progressText" class="pill green">已确认 0 / 87</span>
+    <span id="savePathText" style="color:var(--muted);font-size:11px;"></span>
+  </div>
+</header>
+
+<main>
+  <aside class="sidebar">
+    <div class="filter-bar">
+      <input id="searchInput" type="text" placeholder="搜索 source_id（如 video_0034）..." />
+      <div class="chips" id="filterChips">
+        <button class="chip active" data-filter="all">全部(87)</button>
+        <button class="chip" data-filter="pending">待审</button>
+        <button class="chip" data-filter="unlocalized_anomaly">红标异常(3)</button>
+        <button class="chip" data-filter="delamination_pending">分层待标(11)</button>
+        <button class="chip" data-filter="val">Fold0 val(29)</button>
+        <button class="chip" data-filter="train">Fold0 train(58)</button>
+        <button class="chip" data-filter="reviewed">已确认</button>
+      </div>
+    </div>
+    <div class="source-list" id="sourceList"></div>
+  </aside>
+
+  <section class="center">
+    <div class="player-top">
+      <div class="time-readout">
+        <span id="curSourceTitle">—</span>
+        <span id="timeText">0.00s / 0.00s</span>
+        <span id="frameText" style="color:var(--muted);font-size:12px;">#0</span>
+      </div>
+      <div class="btn-group">
+        <button id="btnRoi" class="active-tab" onclick="switchVariant('roi')">ROI 视角（模型视角）</button>
+        <button id="btnSrc" onclick="switchVariant('source')">原始视频视角</button>
+      </div>
+    </div>
+
+    <div class="video-wrap">
+      <video id="videoEl" controls preload="metadata"></video>
+    </div>
+
+    <div class="controls">
+      <div class="btn-group">
+        <button onclick="stepTime(-1)">-1s</button>
+        <button onclick="stepTime(-0.1)">-0.1s</button>
+        <button onclick="stepFrames(-1)">-1帧 <span class="kbd">←</span></button>
+        <button class="primary" onclick="togglePlay()">播放/暂停 <span class="kbd">Space</span></button>
+        <button onclick="stepFrames(1)">+1帧 <span class="kbd">→</span></button>
+        <button onclick="stepTime(0.1)">+0.1s</button>
+        <button onclick="stepTime(1)">+1s</button>
+      </div>
+      <div class="btn-group">
+        <span style="font-size:12px;color:var(--muted);">倍速:</span>
+        <button class="rate-btn" onclick="setRate(0.25)">0.25x</button>
+        <button class="rate-btn" onclick="setRate(0.5)">0.5x</button>
+        <button class="rate-btn active-tab" onclick="setRate(1)">1x</button>
+        <button class="rate-btn" onclick="setRate(2)">2x</button>
+        <button onclick="jumpTo(0)">片头</button>
+        <button onclick="jumpBeforeFracture()">断前3s</button>
+        <button onclick="jumpFracture()">断裂点</button>
+      </div>
+    </div>
+
+    <div class="timeline-box">
+      <div class="track" id="timelineTrack" onclick="onTrackClick(event)"></div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--red)"></i>已有断裂点/范围</span>
+        <span><i class="dot" style="background:var(--orange)"></i>颈缩起点</span>
+        <span><i class="dot" style="background:var(--purple)"></i>复材界面分离起点</span>
+        <span><i class="dot" style="background:rgba(254,202,87,0.45)"></i>视频异常区间</span>
+        <span><i class="dot" style="background:#48dbfb;border-radius:50%"></i>当前时刻流式 12+4 采样帧</span>
+      </div>
+    </div>
+  </section>
+
+  <aside class="right">
+    <div class="card">
+      <h3>源表真值参考（只读） <span id="roleBadge" class="pill"></span></h3>
+      <div class="meta-grid" id="metaGrid"></div>
+      <div id="flagsHint" style="font-size:11px;color:var(--yellow);"></div>
+    </div>
+
+    <div class="card">
+      <h3>1. 颈缩前兆起点 <span style="color:var(--orange);font-size:11px;">t_necking_start</span></h3>
+      <div class="field-row">
+        <input id="inputNecking" type="number" step="0.01" min="0" placeholder="无明显断前颈缩留空" />
+        <button onclick="setNeckingNow()">设为当前 <span class="kbd">N</span></button>
+        <button onclick="clearNecking()">清空</button>
+      </div>
+    </div>
+
+    <div class="card" id="delamCard">
+      <h3>2. 复材界面分离起点 <span style="color:var(--purple);font-size:11px;">delamination_start_sec</span></h3>
+      <div id="delamNonComp" style="font-size:12px;color:var(--muted);display:none;">非复材，不适用界面分离监督。</div>
+      <div id="delamControls" style="display:flex;flex-direction:column;gap:6px;">
+        <div class="field-row">
+          <input id="inputDelam" type="number" step="0.01" min="0" placeholder="未标 / 无界面分离留空" />
+          <button onclick="setDelamNow()">设为当前 <span class="kbd">D</span></button>
+          <button onclick="markNoDelam()">无界面分离</button>
+        </div>
+        <div id="delamStatusText" style="font-size:11px;color:var(--muted);"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>3. 视频异常区间 <span style="color:var(--yellow);font-size:11px;">video_anomaly_spans</span></h3>
+      <div class="field-row">
+        <button onclick="markAnomStart()">记起点 <span class="kbd">[</span></button>
+        <button onclick="markAnomEnd()">记终点并添加 <span class="kbd">]</span></button>
+        <button onclick="markFullAnom()">全片异常</button>
+      </div>
+      <div id="anomPendingText" style="font-size:11px;color:var(--muted);">未记录起点</div>
+      <div class="span-list" id="anomList"></div>
+      <label style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:2px;">
+        <input id="chkUnjudgeable" type="checkbox" />
+        <span>4. 断裂瞬间被异常遮挡导致不可判（fracture_window_unjudgeable）</span>
+      </label>
+    </div>
+
+    <div class="card">
+      <h3>实时流式 12+4 标签预览 <button style="padding:2px 7px;font-size:11px;" onclick="refreshPreview()">刷新当前秒</button></h3>
+      <div class="preview-grid" id="previewGrid">
+        <div style="color:var(--muted);grid-column:1/3;">拖动进度条或点“刷新当前秒”，查看模型在该时刻 t_end 会吃到的 12+4 帧与派生的 4 头标签。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>备注与保存</h3>
+      <textarea id="inputNote" rows="2" placeholder="可选：记录画面特殊情况或疑问..."></textarea>
+      <div class="field-row" style="justify-content:space-between;">
+        <button onclick="saveCurrent('pending', false)">保存草稿</button>
+        <button class="success" style="flex:1;" onclick="saveCurrent('reviewed', true)">确认完成并下一条 <span class="kbd">S</span></button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let allSources = [];
+let currentFilter = 'all';
+let currentId = null;
+let currentVariant = 'roi';
+let anomStartDraft = null;
+let workingState = null;
+let previewTimestamps = [];
+let previewTimer = null;
+
+const videoEl = document.getElementById('videoEl');
+
+function toast(msg, isErr = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = isErr ? 'toast err' : 'toast';
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = 'none'; }, 2400);
+}
+
+async function loadAll() {
+  const res = await fetch('/api/sources');
+  const data = await res.json();
+  allSources = data.sources;
+  document.getElementById('progressText').textContent = `已确认 ${data.reviewed_count} / ${data.clean_dev_count}`;
+  document.getElementById('savePathText').textContent = data.timeline_path;
+  renderList();
+  if (!currentId && allSources.length > 0) {
+    const firstPending = allSources.find(s => s.qa_status !== 'reviewed') || allSources[0];
+    selectSource(firstPending.source_id);
+  }
+}
+
+function getFilteredSources() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  return allSources.filter(s => {
+    if (q && !s.source_id.toLowerCase().includes(q) && !(s.material_type || '').toLowerCase().includes(q)) return false;
+    if (currentFilter === 'pending') return s.qa_status !== 'reviewed';
+    if (currentFilter === 'reviewed') return s.qa_status === 'reviewed';
+    if (currentFilter === 'unlocalized_anomaly') return s.priority_group === 'unlocalized_anomaly';
+    if (currentFilter === 'delamination_pending') return s.priority_group === 'delamination_pending';
+    if (currentFilter === 'val') return s.fold_assignment.fold_0 === 'val';
+    if (currentFilter === 'train') return s.fold_assignment.fold_0 === 'train';
+    return true;
+  });
+}
+
+function renderList() {
+  const list = document.getElementById('sourceList');
+  const items = getFilteredSources();
+  list.innerHTML = '';
+  for (const s of items) {
+    const div = document.createElement('div');
+    div.className = 'source-item' + (s.source_id === currentId ? ' active' : '');
+    div.onclick = () => selectSource(s.source_id);
+    const doneMark = s.qa_status === 'reviewed' ? '<span style="color:var(--green)">✓</span>' : '';
+    const badges = [];
+    badges.push(s.fold_assignment.fold_0 === 'val' ? 'val' : 'train');
+    badges.push(s.material_type);
+    if (s.authoritative_mode) badges.push(s.authoritative_mode);
+    if (s.source_video_anomaly_unlocalized) badges.push('<span style="color:var(--red)">待定异常</span>');
+    if (s.is_composite && s.has_delamination !== false && s.delamination_start_sec == null) badges.push('<span style="color:var(--purple)">待标分层</span>');
+    div.innerHTML = `<div class="row1"><span>${s.source_id}</span><span>${doneMark} ${s.duration_sec.toFixed(1)}s</span></div>
+                     <div class="row2">${badges.join(' · ')}</div>`;
+    list.appendChild(div);
+  }
+}
+
+function selectSource(sid) {
+  const entry = allSources.find(s => s.source_id === sid);
+  if (!entry) return;
+  currentId = sid;
+  anomStartDraft = null;
+  previewTimestamps = [];
+  workingState = {
+    t_necking_start: entry.t_necking_start,
+    delamination_start_sec: entry.delamination_start_sec,
+    has_delamination: entry.has_delamination,
+    video_anomaly_spans: (entry.video_anomaly_spans || []).map(x => [Number(x[0]), Number(x[1])]),
+    source_video_anomaly_unlocalized: Boolean(entry.source_video_anomaly_unlocalized),
+    fracture_window_unjudgeable: Boolean(entry.fracture_window_unjudgeable),
+    qa_note: entry.qa_note || '',
+  };
+  document.getElementById('curSourceTitle').textContent = sid;
+  document.getElementById('roleBadge').textContent = `Fold 0 · ${entry.fold_assignment.fold_0}`;
+  const fracTxt = entry.t_frac_post != null
+    ? `${entry.t_frac_pre.toFixed(2)}s – ${entry.t_frac_post.toFixed(2)}s`
+    : (entry.fracture_range_lower_sec != null
+        ? `范围 [${entry.fracture_range_lower_sec.toFixed(2)}s, ${entry.fracture_range_upper_sec.toFixed(2)}s]`
+        : '无精确帧');
+  document.getElementById('metaGrid').innerHTML = `
+    <div>材料：<b>${entry.material_type}</b></div>
+    <div>状态：<b>${entry.source_state}</b></div>
+    <div>模式：<b>${entry.authoritative_mode || '无法判断'}</b></div>
+    <div>位置：<b>${entry.authoritative_site || '无法判断'}</b></div>
+    <div style="grid-column:1/3;">断裂时刻：<b>${fracTxt}</b>（${entry.fps.toFixed(2)} fps，共 ${entry.total_frames} 帧）</div>
+  `;
+  const flags = entry.audit_flags || [];
+  document.getElementById('flagsHint').textContent = flags.length ? `审计提示：${flags.join(' / ')}` : '无历史审计冲突';
+  syncFormFromState(entry);
+  loadVideo(sid, currentVariant, 0);
+  renderList();
+  renderTrack();
+}
+
+function syncFormFromState(entry) {
+  document.getElementById('inputNecking').value = workingState.t_necking_start != null ? workingState.t_necking_start : '';
+  document.getElementById('chkUnjudgeable').checked = workingState.fracture_window_unjudgeable;
+  document.getElementById('inputNote').value = workingState.qa_note;
+  if (!entry.is_composite) {
+    document.getElementById('delamNonComp').style.display = 'block';
+    document.getElementById('delamControls').style.display = 'none';
+  } else {
+    document.getElementById('delamNonComp').style.display = 'none';
+    document.getElementById('delamControls').style.display = 'flex';
+    document.getElementById('inputDelam').value = workingState.delamination_start_sec != null ? workingState.delamination_start_sec : '';
+    const txt = workingState.delamination_start_sec != null
+      ? `已标界面分离起点：${workingState.delamination_start_sec.toFixed(2)}s`
+      : (workingState.has_delamination === false ? '已确认：无界面分离' : '尚未标注起点（若无界面分离请点右侧按钮）');
+    document.getElementById('delamStatusText').textContent = txt;
+  }
+  document.getElementById('anomPendingText').textContent = anomStartDraft != null
+    ? `已记起点 ${anomStartDraft.toFixed(2)}s，请播到异常结束点“记终点并添加”`
+    : '未记录起点';
+  renderAnomList();
+  renderTrack();
+}
+
+function renderAnomList() {
+  const el = document.getElementById('anomList');
+  el.innerHTML = '';
+  if (!workingState.video_anomaly_spans.length) {
+    el.innerHTML = '<div style="font-size:12px;color:var(--muted);">当前无视频异常区间</div>';
+    return;
+  }
+  workingState.video_anomaly_spans.forEach((sp, idx) => {
+    const row = document.createElement('div');
+    row.className = 'span-item';
+    row.innerHTML = `<span style="cursor:pointer" onclick="jumpTo(${sp[0]})">[${sp[0].toFixed(2)}s, ${sp[1].toFixed(2)}s)</span>
+                     <button class="danger" style="padding:2px 7px;font-size:11px;" onclick="removeSpan(${idx})">删除</button>`;
+    el.appendChild(row);
+  });
+}
+
+function loadVideo(sid, variant, seekSec = 0) {
+  const wasPlaying = !videoEl.paused;
+  videoEl.src = `/api/video/${encodeURIComponent(sid)}?variant=${variant}`;
+  videoEl.onloadedmetadata = () => {
+    videoEl.currentTime = Math.min(seekSec, videoEl.duration || seekSec);
+    updateReadout();
+    if (wasPlaying) videoEl.play().catch(() => {});
+  };
+}
+
+function switchVariant(variant) {
+  currentVariant = variant;
+  document.getElementById('btnRoi').className = variant === 'roi' ? 'active-tab' : '';
+  document.getElementById('btnSrc').className = variant === 'source' ? 'active-tab' : '';
+  if (currentId) loadVideo(currentId, variant, videoEl.currentTime || 0);
+}
+
+function currentEntry() { return allSources.find(s => s.source_id === currentId); }
+function togglePlay() { if (videoEl.paused) videoEl.play(); else videoEl.pause(); }
+function setRate(r) {
+  videoEl.playbackRate = r;
+  document.querySelectorAll('.rate-btn').forEach(b => b.className = b.textContent === `${r}x` ? 'rate-btn active-tab' : 'rate-btn');
+}
+function jumpTo(t) { videoEl.currentTime = Math.max(0, Math.min(t, videoEl.duration || t)); updateReadout(); }
+function stepTime(dt) { jumpTo((videoEl.currentTime || 0) + dt); }
+function stepFrames(df) {
+  const e = currentEntry();
+  const fps = e ? e.fps : 30;
+  videoEl.pause();
+  stepTime(df / fps);
+}
+function jumpFracture() {
+  const e = currentEntry();
+  if (!e) return;
+  const t = e.t_frac_post ?? e.fracture_range_lower_sec;
+  if (t != null) jumpTo(t); else toast('该源无断裂锚点', true);
+}
+function jumpBeforeFracture() {
+  const e = currentEntry();
+  if (!e) return;
+  const t = e.t_frac_pre ?? e.fracture_range_lower_sec;
+  if (t != null) jumpTo(Math.max(0, t - 3)); else toast('该源无断裂锚点', true);
+}
+
+function setNeckingNow() {
+  workingState.t_necking_start = Number(videoEl.currentTime.toFixed(2));
+  syncFormFromState(currentEntry());
+}
+function clearNecking() {
+  workingState.t_necking_start = null;
+  syncFormFromState(currentEntry());
+}
+function setDelamNow() {
+  const e = currentEntry();
+  if (!e || !e.is_composite) return;
+  workingState.delamination_start_sec = Number(videoEl.currentTime.toFixed(2));
+  workingState.has_delamination = true;
+  syncFormFromState(e);
+}
+function markNoDelam() {
+  const e = currentEntry();
+  if (!e || !e.is_composite) return;
+  workingState.delamination_start_sec = null;
+  workingState.has_delamination = false;
+  syncFormFromState(e);
+}
+function markAnomStart() {
+  anomStartDraft = Number(videoEl.currentTime.toFixed(2));
+  syncFormFromState(currentEntry());
+}
+function markAnomEnd() {
+  if (anomStartDraft == null) { toast('请先点击“记起点 [”', true); return; }
+  const end = Number(videoEl.currentTime.toFixed(2));
+  if (end <= anomStartDraft) { toast('终点必须晚于起点', true); return; }
+  workingState.video_anomaly_spans.push([anomStartDraft, end]);
+  workingState.source_video_anomaly_unlocalized = false;
+  anomStartDraft = null;
+  syncFormFromState(currentEntry());
+}
+function markFullAnom() {
+  const e = currentEntry();
+  if (!e) return;
+  workingState.video_anomaly_spans = [[0.0, Number(e.duration_sec.toFixed(2))]];
+  workingState.source_video_anomaly_unlocalized = false;
+  anomStartDraft = null;
+  syncFormFromState(e);
+}
+function removeSpan(idx) {
+  workingState.video_anomaly_spans.splice(idx, 1);
+  syncFormFromState(currentEntry());
+}
+
+function renderTrack() {
+  const track = document.getElementById('timelineTrack');
+  const e = currentEntry();
+  if (!e || !workingState) { track.innerHTML = ''; return; }
+  const dur = Math.max(e.duration_sec || 1, 0.01);
+  const pct = t => `${Math.max(0, Math.min(100, (t / dur) * 100))}%`;
+  let html = '';
+  for (const [a, b] of workingState.video_anomaly_spans) {
+    html += `<div class="track-span" style="left:${pct(a)};width:${Math.max(0.5, ((b - a) / dur) * 100)}%;background:rgba(254,202,87,0.4);"></div>`;
+  }
+  if (e.fracture_range_lower_sec != null && e.fracture_range_upper_sec != null) {
+    html += `<div class="track-span" style="left:${pct(e.fracture_range_lower_sec)};width:${Math.max(0.8, ((e.fracture_range_upper_sec - e.fracture_range_lower_sec) / dur) * 100)}%;background:rgba(255,92,92,0.5);"></div>`;
+  }
+  if (e.t_frac_post != null) {
+    html += `<div class="track-marker" style="left:${pct(e.t_frac_post)};background:var(--red);"></div>`;
+  }
+  if (workingState.t_necking_start != null) {
+    html += `<div class="track-marker" style="left:${pct(workingState.t_necking_start)};background:var(--orange);"></div>`;
+  }
+  if (workingState.delamination_start_sec != null) {
+    html += `<div class="track-marker" style="left:${pct(workingState.delamination_start_sec)};background:var(--purple);"></div>`;
+  }
+  for (const ts of previewTimestamps) {
+    html += `<div class="track-dot" style="left:${pct(ts)};"></div>`;
+  }
+  html += `<div class="track-playhead" id="playhead" style="left:${pct(videoEl.currentTime || 0)};"></div>`;
+  track.innerHTML = html;
+}
+
+function onTrackClick(ev) {
+  const e = currentEntry();
+  if (!e) return;
+  const rect = ev.currentTarget.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  jumpTo(ratio * e.duration_sec);
+}
+
+function updateReadout() {
+  const e = currentEntry();
+  const t = videoEl.currentTime || 0;
+  const dur = e ? e.duration_sec : (videoEl.duration || 0);
+  const fps = e ? e.fps : 30;
+  document.getElementById('timeText').textContent = `${t.toFixed(2)}s / ${dur.toFixed(2)}s`;
+  document.getElementById('frameText').textContent = `#${Math.round(t * fps)}`;
+  const ph = document.getElementById('playhead');
+  if (ph && dur > 0) ph.style.left = `${Math.max(0, Math.min(100, (t / dur) * 100))}%`;
+}
+
+async function refreshPreview() {
+  if (!currentId) return;
+  const t = Number((videoEl.currentTime || 0).toFixed(3));
+  const res = await fetch(`/api/preview_samples/${encodeURIComponent(currentId)}?t_end=${t}`);
+  if (!res.ok) return;
+  const data = await res.json();
+  previewTimestamps = data.frame_timestamps || [];
+  renderTrack();
+  const tg = data.derived_target;
+  document.getElementById('previewGrid').innerHTML = `
+    <div>t_end：<b>${data.t_end.toFixed(2)}s</b>（${data.frame_indices.length}帧）</div>
+    <div>颈缩预警：<b>${tg.is_pre_fracture_warning ? '是(预警)' : '否'}</b></div>
+    <div>状态头：<b>${tg.head_state}</b></div>
+    <div>模式头：<b>${tg.head_mode}</b></div>
+    <div>位置头：<b>${tg.head_site}</b></div>
+    <div>异常/分层：<b>${tg.head_aux[0]}(mask=${tg.aux_mask[0]}) / ${tg.head_aux[1]}(mask=${tg.aux_mask[1]})</b></div>
+  `;
+}
+
+async function saveCurrent(status, goNext) {
+  const e = currentEntry();
+  if (!e) return;
+  const neckRaw = document.getElementById('inputNecking').value.trim();
+  workingState.t_necking_start = neckRaw === '' ? null : Number(neckRaw);
+  if (e.is_composite) {
+    const delamRaw = document.getElementById('inputDelam').value.trim();
+    if (delamRaw !== '') {
+      workingState.delamination_start_sec = Number(delamRaw);
+      workingState.has_delamination = true;
+    } else {
+      workingState.delamination_start_sec = null;
+    }
+  }
+  workingState.fracture_window_unjudgeable = document.getElementById('chkUnjudgeable').checked;
+  workingState.qa_note = document.getElementById('inputNote').value;
+
+  const body = { ...workingState, qa_status: status };
+  const res = await fetch(`/api/sources/${encodeURIComponent(currentId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    toast(`保存失败：${err.detail}`, true);
+    return;
+  }
+  const updated = await res.json();
+  const idx = allSources.findIndex(s => s.source_id === currentId);
+  if (idx >= 0) allSources[idx] = { ...allSources[idx], ...updated };
+  const reviewedCount = allSources.filter(s => s.qa_status === 'reviewed').length;
+  document.getElementById('progressText').textContent = `已确认 ${reviewedCount} / ${allSources.length}`;
+  toast(status === 'reviewed' ? `已确认保存 ${currentId}` : `已存草稿 ${currentId}`);
+  renderList();
+  renderTrack();
+  refreshPreview();
+  if (goNext) {
+    const visible = getFilteredSources();
+    const curPos = visible.findIndex(s => s.source_id === currentId);
+    const next = visible.slice(curPos + 1).find(s => s.qa_status !== 'reviewed') || visible[curPos + 1];
+    if (next) selectSource(next.source_id);
+  }
+}
+
+document.getElementById('inputNecking').addEventListener('change', () => {
+  const v = document.getElementById('inputNecking').value.trim();
+  workingState.t_necking_start = v === '' ? null : Number(v);
+  renderTrack();
+});
+document.getElementById('inputDelam').addEventListener('change', () => {
+  const v = document.getElementById('inputDelam').value.trim();
+  workingState.delamination_start_sec = v === '' ? null : Number(v);
+  if (v !== '') workingState.has_delamination = true;
+  syncFormFromState(currentEntry());
+});
+videoEl.addEventListener('timeupdate', () => {
+  updateReadout();
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(refreshPreview, 220);
+});
+document.getElementById('searchInput').addEventListener('input', renderList);
+document.getElementById('filterChips').addEventListener('click', ev => {
+  const btn = ev.target.closest('.chip');
+  if (!btn) return;
+  currentFilter = btn.dataset.filter;
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === btn));
+  renderList();
+});
+document.addEventListener('keydown', ev => {
+  if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (ev.code === 'Space') { ev.preventDefault(); togglePlay(); }
+  else if (ev.key === 'ArrowLeft') { ev.preventDefault(); ev.shiftKey ? stepTime(-1) : stepFrames(-1); }
+  else if (ev.key === 'ArrowRight') { ev.preventDefault(); ev.shiftKey ? stepTime(1) : stepFrames(1); }
+  else if (ev.key === 'n' || ev.key === 'N') { setNeckingNow(); }
+  else if (ev.key === 'd' || ev.key === 'D') { setDelamNow(); }
+  else if (ev.key === '[') { markAnomStart(); }
+  else if (ev.key === ']') { markAnomEnd(); }
+  else if (ev.key === 's' || ev.key === 'S') { ev.preventDefault(); saveCurrent('reviewed', true); }
+});
+
+loadAll();
+</script>
+</body>
+</html>
