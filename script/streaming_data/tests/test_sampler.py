@@ -49,10 +49,30 @@ def test_live_buffer_preserves_payload_and_uses_actual_irregular_timestamps():
     assert buf.sample() == frames
 
 
-@pytest.mark.parametrize("args", [(-1, 30), (10, 0), (10, float("nan")), (10, 30, 2, 2)])
+@pytest.mark.parametrize("args", [
+    (-1, 30), (10, 0), (10, float("nan")), (10, 30, 2, 2),
+    (10, 30, 1, 0), (10, 30, 16, -1), (10, 30, True, 0), (10, 30, 16, False), (True, 30),
+])
 def test_invalid_sampler_inputs(args):
     with pytest.raises(ValueError):
         sample(*args)
+
+
+def test_uniform_zero_recent_and_even_ablation_ratios():
+    for recent_k in (0, 2, 4, 6, 8):
+        offline = sample(600, 30.0, total_k=16, recent_k=recent_k, recent_window_sec=2.0)
+        assert len(offline) == 16
+        assert offline == sorted(set(offline))
+        assert (offline[0], offline[-1]) == (0, 600)
+        buf = StreamingFrameBuffer()
+        for i in range(601):
+            buf.push(i / 30.0, i)
+        online = [idx for _, idx in buf.sample(total_k=16, recent_k=recent_k, recent_window_sec=2.0)]
+        assert online == offline
+    # 16+0 must spread evenly across the full prefix without crowding the final 2 seconds.
+    uniform_16 = sample(600, 30.0, total_k=16, recent_k=0, recent_window_sec=2.0)
+    assert uniform_16 == [0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560, 600]
+    assert sample(5, 30.0, total_k=16, recent_k=0) == [0, 1, 2, 3, 4, 5]
 
 
 def test_custom_windows_across_gaps_and_float_boundaries():

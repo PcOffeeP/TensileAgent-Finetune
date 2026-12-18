@@ -94,28 +94,84 @@ def test_composite_and_early_warning():
     assert pre["mean_lead_seconds"] == 5 and pre["warned_ductile_sources"] == 2
 
 
-def test_http_contract_and_png_requests():
-    def predictor(frames, times=None):
-        if times is not None:
-            assert times == list(range(16))
-        assert len(frames) == 16 and all(f.mode == "RGB" for f in frames)
+def test_http_contract_and_png_requests(monkeypatch):
+    monkeypatch.delenv("JEV_ARTIFACT_DIR", raising=False)
+    monkeypatch.delenv("JEV_STUB_MODE", raising=False)
+
+    seen_t_end = []
+
+    def predictor(frames, times, t_end=None):
+        assert 2 <= len(frames) <= 16 and all(f.mode == "RGB" for f in frames)
+        assert len(times) == len(frames)
+        seen_t_end.append(t_end)
         return prediction(mode=0)
 
     client = TestClient(create_app(predictor, "unit-model"))
     contract = client.get("/v1/tensile/contract").json()
     assert contract["schema_sha256"] == schema_sha256() and contract["model_identity"] == "unit-model"
+    assert contract["stub_mode"] is False
     assert contract["head_specs"]["aux"]["labels"] == list(HEAD_SPECS["aux"]["labels"])
     buf = BytesIO()
     Image.new("RGB", (4, 4)).save(buf, "PNG")
     frames = [base64.b64encode(buf.getvalue()).decode()] * 16
     for mat, value in [("复材", "是"), ("金属", "不适用"), ("其他(编织结构)", "不适用"), (None, "是")]:
-        res = client.post("/v1/jev/predict", json=dict(frames=frames, material_type=mat, frame_timestamps=list(range(16))))
+        res = client.post(
+            "/v1/jev/predict",
+            json=dict(frames=frames, material_type=mat, frame_timestamps=list(range(16)), t_end=15.5),
+        )
         assert res.status_code == 200
         out = res.json()
         assert out["aux"]["界面分离"]["value"] == value and out["stage"] == "pre_fracture_warning"
         assert out["probabilities"]["aux"] == [0.2, 0.6] and out["latency_ms"] >= 0
-    for payload in [{}, dict(frames=frames[:15]), dict(frames=frames, frame_timestamps=[0]*16), dict(frames=["*"] * 16), dict(frames=["YQ=="] * 16)]:
+        assert out["stub_mode"] is False
+    assert seen_t_end[-1] == 15.5
+
+    # Short prefix (2 real frames) must be accepted with matching strictly increasing timestamps.
+    short_res = client.post(
+        "/v1/jev/predict",
+        json=dict(frames=frames[:2], frame_timestamps=[0.0, 0.6], t_end=0.6),
+    )
+    assert short_res.status_code == 200
+
+    # Invalid payloads: empty, missing timestamps, 1 frame, 17 frames, length mismatch,
+    # non-increasing timestamps, frame timestamp > t_end, invalid base64/PNG.
+    invalid_payloads = [
+        {},
+        dict(frames=frames),
+        dict(frames=frames[:1], frame_timestamps=[0.0]),
+        dict(frames=frames + [frames[0]], frame_timestamps=list(range(17))),
+        dict(frames=frames[:4], frame_timestamps=[0.0, 1.0, 2.0]),
+        dict(frames=frames, frame_timestamps=[0] * 16),
+        dict(frames=frames[:2], frame_timestamps=[0.0, 1.0], t_end=0.9),
+        dict(frames=["*"] * 2, frame_timestamps=[0.0, 1.0]),
+        dict(frames=["YQ=="] * 2, frame_timestamps=[0.0, 1.0]),
+    ]
+    for payload in invalid_payloads:
         assert client.post("/v1/jev/predict", json=payload).status_code == 422
+
+    # Without JEV_ARTIFACT_DIR or JEV_STUB_MODE, server fails closed with 503.
+    unconfigured = TestClient(create_app())
+    assert unconfigured.post("/v1/jev/predict", json=dict(frames=frames[:2], frame_timestamps=[0.0, 0.5])).status_code == 503
+
+    # Explicit JEV_STUB_MODE=1 enables deterministic offline stub mode.
+    monkeypatch.setenv("JEV_STUB_MODE", "1")
+    stub_client = TestClient(create_app())
+    assert stub_client.get("/v1/tensile/contract").json()["stub_mode"] is True
+    assert stub_client.get("/v1/tensile/contract").json()["model_identity"] == "stub-offline"
+    stub_resp = stub_client.post(
+        "/v1/jev/predict",
+        json=dict(frames=frames[:2], frame_timestamps=[0.0, 0.6], t_end=0.6, material_type="金属"),
+    )
+    assert stub_resp.status_code == 200
+    stub_body = stub_resp.json()
+    assert stub_body["stub_mode"] is True and stub_body["model_identity"] == "stub-offline"
+    assert stub_body["stage"] == "unfractured" and stub_body["aux"]["界面分离"]["value"] == "不适用"
+
+    # Setting both JEV_ARTIFACT_DIR and JEV_STUB_MODE=1 must fail closed rather than silently stubbing.
+    monkeypatch.setenv("JEV_ARTIFACT_DIR", "/nonexistent/artifact")
+    with pytest.raises(ValueError, match="JEV_STUB_MODE"):
+        create_app()
+
     # Mechanical guard: every HTTP route documented in script/jev_cls/README.md must exist in OpenAPI.
     import re
     from pathlib import Path

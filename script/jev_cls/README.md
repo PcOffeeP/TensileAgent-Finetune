@@ -15,7 +15,7 @@
 | `model.py` | `Qwen3VLMultiHeadJev`：摘除生成式 `lm_head`，挂载 4 个并行分类线性头并做中文标签语义先验初始化；支持全 `bf16` LoRA 与可选解冻视觉/merger 层，显式拒绝 `float16` 下解冻 `visual/merger` 防止无 GradScaler 产生 NaN |
 | `train.py` | 严格三折防泄漏数据加载 `load_rows()`（复用 `DEC-007` 排除守卫、强校验 `candidate_id` 与 `manifest.json` 来源一致、**强制要求每行携带 `t_end` 与 `frame_timestamps`** 防静默退回 24 fps）、掩码多头损失训练与验证集温度校准 CLI |
 | `eval_metrics.py` | 四头离线/在线指标聚合（断裂检测、颈缩预警提前量、屏蔽行跳过、温度缩放 `fit_temperature()`） |
-| `serve_fastapi.py` | 实时流式推理 HTTP 服务（`GET /v1/tensile/contract` 暴露 `tensile-jev-4head/1` 身份与 `schema_sha256`，`POST /v1/jev/predict` 输出校准概率与阶段门控结果；当前请求体不含 `t_end` 且允许省略 `frame_timestamps`，Phase 3 接入 `TensileAgent` 前须明确 `< 2` 帧预热与强制时间戳校验） |
+| `serve_fastapi.py` | 实时流式推理 HTTP 服务（`GET /v1/tensile/contract` 暴露 `tensile-jev-4head/1` 身份、`schema_sha256` 与 `stub_mode`；`POST /v1/jev/predict` 支持 `2..16` 实帧短前缀，强制必填递增 `frame_timestamps` 与可选 `t_end` 因果校验；未配 `JEV_ARTIFACT_DIR` 默认返回 `503`，仅显式设 `JEV_STUB_MODE=1` 且未设 `JEV_ARTIFACT_DIR` 时启用离线联调挡板） |
 | `probe_cub20.py` | `cub20` GPU 0 轻量实机探针（去 `lm_head`、语义初始化、单次前向计时与不含优化器状态的前向+反向显存峰值自检） |
 
 ## 2. 常用命令
