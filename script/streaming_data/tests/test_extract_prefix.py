@@ -61,7 +61,11 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _write_manifest(path: Path, entries: dict[str, tuple[Path, Path]]) -> Path:
+def _write_manifest(
+    path: Path,
+    entries: dict[str, tuple[Path, Path]],
+    candidates: list[tuple[str, str, Path]] = (),
+) -> Path:
     sources = []
     for sid, (src_video, roi_video) in entries.items():
         sources.append(
@@ -73,7 +77,11 @@ def _write_manifest(path: Path, entries: dict[str, tuple[Path, Path]]) -> Path:
                 "roi_sha256": _sha256(roi_video),
             }
         )
-    path.write_text(json.dumps({"sources": sources}), encoding="utf-8")
+    cand_rows = [
+        {"candidate_id": cid, "source_video_id": sid, "output": {"sha256": _sha256(clip)}}
+        for cid, sid, clip in candidates
+    ]
+    path.write_text(json.dumps({"sources": sources, "candidates": cand_rows}), encoding="utf-8")
     return path
 
 
@@ -170,6 +178,18 @@ def test_probe_sample_extract_and_handoff_to_train_and_serve(tmp_path: Path) -> 
     assert len(loaded[0]["frames"]) == 16 and loaded[0]["targets"]["state"] == 1
     assert len(loaded[1]["frames"]) == 1 and loaded[1]["targets"]["state"] == 0
 
+    # Standalone Mode B without --source-id succeeds for a clean manifest ROI video.
+    standalone_payload = tmp_path / "out/standalone_predict.json"
+    assert main([
+        "--video", str(roi_v3),
+        "--manifest-json", str(manifest_path),
+        "--t-end", "1.75",
+        "--frames-dir", str(frames_dir),
+        "--prefix", "v3_standalone",
+        "--predict-payload-json", str(standalone_payload),
+    ]) == 0
+    assert standalone_payload.is_file()
+
     # Output predict payload passes POST /v1/jev/predict with stub mode enabled.
     payload = json.loads(out_payload.read_text(encoding="utf-8"))
     client = TestClient(create_app(stub_mode=True))
@@ -239,9 +259,18 @@ def test_preflight_blocks_test_excluded_mismatch_and_overbudget_before_probing(
     v3 = _make_tiny_mp4(tmp_path / "v3.mp4", src="testsrc2")
     v5_test = _make_tiny_mp4(tmp_path / "video_0005.mp4", src="smptebars")
     v6_excl = _make_tiny_mp4(tmp_path / "video_0006.mp4", src="rgbtestsrc")
+    v5_clip = _make_tiny_mp4(tmp_path / "video_0005_coverage_01.mp4", width=32, height=44, duration=0.5)
+    v6_clip = _make_tiny_mp4(tmp_path / "video_0006_pre_01.mp4", width=32, height=44, duration=0.6)
+    virtual_iso = _make_tiny_mp4(
+        tmp_path / "polymer_yellow_film_grip_root_baseline_v2.mp4", width=32, height=44, duration=0.7
+    )
     manifest_path = _write_manifest(
         tmp_path / "manifest.json",
         {"video_0003": (v3, v3), "video_0005": (v5_test, v5_test), "video_0006": (v6_excl, v6_excl)},
+        candidates=[
+            ("video_0005_coverage_01", "video_0005", v5_clip),
+            ("video_0006_pre_01", "video_0006", v6_clip),
+        ],
     )
     timeline_path = tmp_path / "timeline.json"
     timeline_path.write_text(
@@ -295,6 +324,28 @@ def test_preflight_blocks_test_excluded_mismatch_and_overbudget_before_probing(
             "--t-end", "1.0", "--frames-dir", str(out_dir),
             "--predict-payload-json", str(out_payload),
         ])
+    # 2b. Standalone Mode B without --source-id must also reject test clips, excluded clips,
+    # renamed clips, isolated virtual videos, and unlisted videos before probing.
+    renamed_test_clip = tmp_path / "renamed_clip_a.mp4"
+    renamed_test_clip.write_bytes(v5_clip.read_bytes())
+    renamed_excl_clip = tmp_path / "renamed_clip_b.mp4"
+    renamed_excl_clip.write_bytes(v6_clip.read_bytes())
+    renamed_virtual = tmp_path / "renamed_virtual.mp4"
+    renamed_virtual.write_bytes(virtual_iso.read_bytes())
+    for bad_video, pattern in (
+        (v5_clip, "test"),
+        (renamed_test_clip, "test"),
+        (v6_clip, "excluded"),
+        (renamed_excl_clip, "excluded"),
+        (virtual_iso, "excluded|isolated"),
+        (renamed_virtual, "does not match any allowed"),
+    ):
+        with pytest.raises(ValueError, match=pattern):
+            main([
+                "--video", str(bad_video), "--manifest-json", str(manifest_path),
+                "--t-end", "1.0", "--frames-dir", str(out_dir),
+                "--predict-payload-json", str(out_payload),
+            ])
 
     # 3. Video/source mismatch (source_id=video_0003 paired with video_0005 file or an unknown video) must be rejected.
     unrelated = _make_tiny_mp4(tmp_path / "other.mp4", width=40, height=52, duration=0.4)

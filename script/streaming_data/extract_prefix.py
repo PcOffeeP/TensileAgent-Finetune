@@ -49,23 +49,39 @@ def _load_test_source_ids(test_split_path: Path = DEFAULT_TEST_SPLIT) -> set[str
     return set(json.loads(test_split_path.read_text(encoding="utf-8"))["video_ids"])
 
 
-def _load_manifest_sources(manifest_path: Path = DEFAULT_SUBVIDEO_MANIFEST) -> dict[str, dict]:
+def _load_manifest_index(manifest_path: Path = DEFAULT_SUBVIDEO_MANIFEST) -> tuple[dict[str, dict], dict[str, list[tuple[str, str]]]]:
     if not manifest_path.is_file():
         raise FileNotFoundError(f"subvideo manifest missing: {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    return {
+    sources = {
         src["video_id"]: src
         for src in manifest.get("sources", ())
         if isinstance(src, dict) and "video_id" in src
     }
+    candidate_sha_owners: dict[str, list[tuple[str, str]]] = {}
+    for cand in manifest.get("candidates", ()):
+        if not isinstance(cand, dict):
+            continue
+        cid = cand.get("candidate_id")
+        sid = cand.get("source_video_id")
+        out_sha = (cand.get("output") or {}).get("sha256") if isinstance(cand.get("output"), dict) else None
+        if isinstance(cid, str) and isinstance(sid, str) and isinstance(out_sha, str) and out_sha:
+            candidate_sha_owners.setdefault(out_sha, []).append((sid, cid))
+    return sources, candidate_sha_owners
 
 
-def _assert_source_allowed(source_id: str, *, test_ids: set[str], exclusions) -> None:
-    assert_training_ids_allowed(source_id)
+def _assert_source_allowed(
+    source_id: str,
+    *,
+    test_ids: set[str],
+    exclusions,
+    candidate_id: str | None = None,
+) -> None:
+    assert_training_ids_allowed(source_id, candidate_id)
     if source_id in test_ids:
         raise ValueError(f"source_id {source_id!r} belongs to frozen test split and is forbidden")
-    if exclusions.is_excluded(source_id=source_id):
-        raise ValueError(f"source_id {source_id!r} is excluded by DEC-007")
+    if exclusions.is_excluded(source_id=source_id, candidate_id=candidate_id):
+        raise ValueError(f"media {candidate_id or source_id!r} is excluded by DEC-007")
 
 
 def verify_video_identity(
@@ -75,29 +91,37 @@ def verify_video_identity(
     manifest_path: Path = DEFAULT_SUBVIDEO_MANIFEST,
     test_split_path: Path = DEFAULT_TEST_SPLIT,
 ) -> str:
-    """Verify video is non-test/non-excluded and matches manifest source or ROI SHA-256."""
+    """Verify video maps to an allowed manifest source/ROI and is never test, excluded, or isolated virtual."""
     video_path = Path(video_path)
     if not video_path.is_file():
         raise FileNotFoundError(f"video file not found: {video_path}")
     test_ids = _load_test_source_ids(test_split_path)
     exclusions = load_dev_exclusions()
-    manifest_sources = _load_manifest_sources(manifest_path)
+    manifest_sources, candidate_sha_owners = _load_manifest_index(manifest_path)
 
     if source_id is not None:
         _assert_source_allowed(source_id, test_ids=test_ids, exclusions=exclusions)
 
-    # Reject obvious test/excluded video paths even before hashing.
+    # Reject obvious test, excluded subvideo, or isolated virtual filenames before hashing.
     stem = video_path.stem
-    if stem in manifest_sources:
-        _assert_source_allowed(stem, test_ids=test_ids, exclusions=exclusions)
+    assert_training_ids_allowed(stem)
+    if stem in test_ids:
+        raise ValueError(f"video {video_path.name!r} belongs to frozen test split and is forbidden")
+    if exclusions.is_excluded(source_id=stem, candidate_id=stem):
+        raise ValueError(f"video {video_path.name!r} is excluded or isolated by DEC-007")
 
     video_sha = _sha256_file(video_path)
-    sha_owners = {
+
+    # Reject any subvideo clip (even if renamed) belonging to test or DEC-007 excluded items.
+    for cand_sid, cand_id in candidate_sha_owners.get(video_sha, ()):
+        _assert_source_allowed(cand_sid, candidate_id=cand_id, test_ids=test_ids, exclusions=exclusions)
+
+    sha_owners = sorted(
         sid
         for sid, rec in manifest_sources.items()
         if video_sha in (rec.get("source_sha256"), rec.get("roi_sha256"))
-    }
-    for owner in sorted(sha_owners):
+    )
+    for owner in sha_owners:
         _assert_source_allowed(owner, test_ids=test_ids, exclusions=exclusions)
 
     if source_id is not None:
@@ -110,6 +134,11 @@ def verify_video_identity(
                 f"video {video_path} (sha256={video_sha[:12]}...) does not match manifest "
                 f"source or ROI video for {source_id!r}"
             )
+    elif not sha_owners:
+        raise ValueError(
+            f"video {video_path} (sha256={video_sha[:12]}...) does not match any allowed "
+            f"source or ROI video in {manifest_path.name}"
+        )
     return video_sha
 
 
