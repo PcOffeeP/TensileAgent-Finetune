@@ -10,7 +10,8 @@
 
 | 文件 | 核心职责 |
 | :--- | :--- |
-| `sampler.py` | 离线 `sample_streaming_frame_indices()` 与在线 `StreamingFrameBuffer`（12 帧历史均匀 + 4 帧最近 2 秒，严格因果不看未来，基于 `ulp` 窗口容差保证相对秒与 Unix 秒选中一致帧号） |
+| `sampler.py` | 离线 `sample_streaming_frame_indices()` 与在线 `StreamingFrameBuffer`（默认 12 帧历史均匀 + 4 帧最近 2 秒，同时支持 `recent_k=0` 全局均匀 `16+0` 消融分支；严格因果不看未来，基于 `ulp` 窗口容差保证相对秒与 Unix 秒选中一致帧号） |
+| `extract_prefix.py` | 最小抽帧出数 CLI：经 `ffprobe` 读真实逐帧时间戳、`StreamingFrameBuffer` 严格因果采样、`ffmpeg` 抽无损 RGB PNG（兼容 10-bit/VFR 与可选训练端 3:4 ROI 抖动），输出兼容 `script/jev_cls/train.py` 的 JSONL 行或 `/v1/jev/predict` 请求体 JSON（强制拦截 `data/` 写入、`test` 源与 `DEC-007` 排除源） |
 | `timeline.py` | `SourceTimeline` 数据结构与半开区间 `[start, stop)` 合并工具 `merge_spans()` |
 | `init_timeline.py` | 读取勘误后 `data/annotation-table-full.csv`、`data/sub_video/manifest.json`、三折划分与 `DEC-007` 排除清单，经 `ReviewApp.matches` 身份核验导出 110 源时间轴草案（含 `video_0024` 等断裂范围上下界、223 条 `fold_0_val` 跳审区间、异常未知/未定位标记与审计标记；拒绝写入 `data/` 受保护目录） |
 | `derive_labels.py` | 确定性四头标签派生 `derive_streaming_target()`（含颈缩前兆预警 `is_pre_fracture_warning`、复材界面分离掩码、未知/未定位视频异常屏蔽 `aux_mask[0]=0`）及与 `script/jev_cls/schema.py` 对齐的阶段门控 `apply_inference_gate()` |
