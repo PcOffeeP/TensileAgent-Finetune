@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 from math import isfinite
 import os
@@ -25,10 +26,91 @@ from .sampler import StreamingFrameBuffer
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
+DEFAULT_SUBVIDEO_MANIFEST = DATA_DIR / "sub_video/manifest.json"
+DEFAULT_TEST_SPLIT = DATA_DIR / "splits/three-fold/test.json"
+MAX_ENCODER_FRAMES = 16
 
 
 def _guard_output(path: Path) -> Path:
     return assert_safe_output_path(path, forbidden_roots=(DATA_DIR,))
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _load_test_source_ids(test_split_path: Path = DEFAULT_TEST_SPLIT) -> set[str]:
+    if not test_split_path.is_file():
+        raise FileNotFoundError(f"test split file missing: {test_split_path}")
+    return set(json.loads(test_split_path.read_text(encoding="utf-8"))["video_ids"])
+
+
+def _load_manifest_sources(manifest_path: Path = DEFAULT_SUBVIDEO_MANIFEST) -> dict[str, dict]:
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"subvideo manifest missing: {manifest_path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return {
+        src["video_id"]: src
+        for src in manifest.get("sources", ())
+        if isinstance(src, dict) and "video_id" in src
+    }
+
+
+def _assert_source_allowed(source_id: str, *, test_ids: set[str], exclusions) -> None:
+    assert_training_ids_allowed(source_id)
+    if source_id in test_ids:
+        raise ValueError(f"source_id {source_id!r} belongs to frozen test split and is forbidden")
+    if exclusions.is_excluded(source_id=source_id):
+        raise ValueError(f"source_id {source_id!r} is excluded by DEC-007")
+
+
+def verify_video_identity(
+    video_path: Path,
+    *,
+    source_id: str | None = None,
+    manifest_path: Path = DEFAULT_SUBVIDEO_MANIFEST,
+    test_split_path: Path = DEFAULT_TEST_SPLIT,
+) -> str:
+    """Verify video is non-test/non-excluded and matches manifest source or ROI SHA-256."""
+    video_path = Path(video_path)
+    if not video_path.is_file():
+        raise FileNotFoundError(f"video file not found: {video_path}")
+    test_ids = _load_test_source_ids(test_split_path)
+    exclusions = load_dev_exclusions()
+    manifest_sources = _load_manifest_sources(manifest_path)
+
+    if source_id is not None:
+        _assert_source_allowed(source_id, test_ids=test_ids, exclusions=exclusions)
+
+    # Reject obvious test/excluded video paths even before hashing.
+    stem = video_path.stem
+    if stem in manifest_sources:
+        _assert_source_allowed(stem, test_ids=test_ids, exclusions=exclusions)
+
+    video_sha = _sha256_file(video_path)
+    sha_owners = {
+        sid
+        for sid, rec in manifest_sources.items()
+        if video_sha in (rec.get("source_sha256"), rec.get("roi_sha256"))
+    }
+    for owner in sorted(sha_owners):
+        _assert_source_allowed(owner, test_ids=test_ids, exclusions=exclusions)
+
+    if source_id is not None:
+        if source_id not in manifest_sources:
+            raise ValueError(f"unknown source_id {source_id!r} not in {manifest_path.name}")
+        rec = manifest_sources[source_id]
+        expected_hashes = {h for h in (rec.get("source_sha256"), rec.get("roi_sha256")) if h}
+        if not expected_hashes or video_sha not in expected_hashes:
+            raise ValueError(
+                f"video {video_path} (sha256={video_sha[:12]}...) does not match manifest "
+                f"source or ROI video for {source_id!r}"
+            )
+    return video_sha
 
 
 def probe_frame_timestamps(video_path: Path) -> list[float]:
@@ -89,6 +171,8 @@ def sample_causal_prefix(
     """Sample causal frame indices and timestamps from frames with ts <= t_end."""
     if not isfinite(t_end) or t_end < 0:
         raise ValueError(f"t_end must be finite and nonnegative, got {t_end!r}")
+    if isinstance(total_k, bool) or not isinstance(total_k, int) or total_k > MAX_ENCODER_FRAMES:
+        raise ValueError(f"total_k must be an integer <= {MAX_ENCODER_FRAMES}, got {total_k!r}")
     buf = StreamingFrameBuffer()
     for idx, ts in enumerate(timestamps):
         if ts > t_end:
@@ -115,7 +199,6 @@ def compute_roi_jitter_box(
         raise ValueError(f"invalid frame size {width}x{height}")
     if roi_jitter == 0.0:
         return None
-    # Start from the largest centered 3:4 box inside (width, height).
     if width * 4 <= height * 3:
         base_w = width
         base_h = max(2, min(height, round(width * 4 / 3)))
@@ -149,12 +232,25 @@ def extract_frames_png(
     roi_jitter: float = 0.0,
     seed: int | None = None,
 ) -> list[Path]:
-    """Decode exact frame indices via ffmpeg to lossless rgb24 PNGs (10-bit/VFR safe)."""
+    """Decode exact frame indices via ffmpeg to lossless rgb24 PNGs without overwriting existing files."""
     if not frame_indices or any(i < 0 for i in frame_indices) or any(
         a >= b for a, b in zip(frame_indices, frame_indices[1:])
     ):
         raise ValueError("frame_indices must be non-empty, nonnegative, and strictly increasing")
+    if len(frame_indices) > MAX_ENCODER_FRAMES:
+        raise ValueError(f"cannot extract more than {MAX_ENCODER_FRAMES} frames, got {len(frame_indices)}")
+    if not isfinite(roi_jitter) or not 0.0 <= roi_jitter <= 0.25:
+        raise ValueError(f"roi_jitter must be in [0.0, 0.25], got {roi_jitter!r}")
+    if not prefix or "/" in prefix or "\\" in prefix or ".." in prefix:
+        raise ValueError(f"prefix must be a plain filename stem, got {prefix!r}")
     out_dir = _guard_output(Path(output_dir))
+    dest_paths = [_guard_output(out_dir / f"{prefix}_{idx:06d}.png") for idx in frame_indices]
+    conflicts = [p for p in dest_paths if p.exists()]
+    if conflicts:
+        raise FileExistsError(
+            f"refusing to overwrite {len(conflicts)} existing extracted frame(s) "
+            f"(first: {conflicts[0]}); use a unique --prefix or --frames-dir"
+        )
     out_dir.mkdir(parents=True, exist_ok=True)
     select_expr = "+".join(f"eq(n,{i})" for i in frame_indices)
     with TemporaryDirectory(dir=out_dir) as staging:
@@ -194,8 +290,7 @@ def extract_frames_png(
         width, height = next(iter(sizes))
         crop_box = compute_roi_jitter_box(width, height, roi_jitter=roi_jitter, seed=seed)
         saved: list[Path] = []
-        for idx, src in zip(frame_indices, decoded):
-            dest = _guard_output(out_dir / f"{prefix}_{idx:06d}.png")
+        for src, dest in zip(decoded, dest_paths):
             if crop_box is None:
                 shutil.move(str(src), str(dest))
             else:
@@ -214,6 +309,25 @@ def _find_timeline_entry(timeline_json: Path, source_id: str) -> dict:
     raise KeyError(f"source_id {source_id!r} not found in {timeline_json}")
 
 
+def _validate_training_entry(
+    entry: dict,
+    *,
+    fold: int,
+    split: str,
+    test_split_path: Path = DEFAULT_TEST_SPLIT,
+) -> None:
+    if split not in ("train", "val"):
+        raise ValueError(f"split must be 'train' or 'val', got {split!r}")
+    source_id = entry["source_id"]
+    _assert_source_allowed(source_id, test_ids=_load_test_source_ids(test_split_path), exclusions=load_dev_exclusions())
+    fold_key = f"fold_{fold}"
+    expected_role = (entry.get("fold_assignment") or {}).get(fold_key)
+    if expected_role != split:
+        raise ValueError(
+            f"source {source_id!r} has {fold_key} role {expected_role!r}, expected {split!r}"
+        )
+
+
 def build_training_row(
     entry: dict,
     *,
@@ -224,29 +338,20 @@ def build_training_row(
     frame_timestamps: list[float],
     frame_paths: list[Path],
     output_jsonl: Path,
+    test_split_path: Path = DEFAULT_TEST_SPLIT,
 ) -> dict:
     """Build one JSONL record compatible with script.jev_cls.train.load_rows()."""
-    if split not in ("train", "val"):
-        raise ValueError(f"split must be 'train' or 'val', got {split!r}")
-    source_id = entry["source_id"]
-    assert_training_ids_allowed(source_id)
-    exclusions = load_dev_exclusions()
-    if exclusions.is_excluded(source_id=source_id):
-        raise ValueError(f"source_id {source_id!r} is excluded by DEC-007")
-    fold_key = f"fold_{fold}"
-    expected_role = (entry.get("fold_assignment") or {}).get(fold_key)
-    if expected_role != split:
-        raise ValueError(
-            f"source {source_id!r} has {fold_key} role {expected_role!r}, expected {split!r}"
-        )
+    if not 1 <= len(frame_paths) <= MAX_ENCODER_FRAMES:
+        raise ValueError(f"training row requires 1–{MAX_ENCODER_FRAMES} frames, got {len(frame_paths)}")
+    _validate_training_entry(entry, fold=fold, split=split, test_split_path=test_split_path)
     targets = derive_streaming_target(entry, t_end, frame_timestamps)
     base_dir = Path(output_jsonl).resolve().parent
     rel_frames = [Path(os.path.relpath(p.resolve(), base_dir)).as_posix() for p in frame_paths]
     return {
-        "source_id": source_id,
+        "source_id": entry["source_id"],
         "material_type": entry["material_type"],
         "is_composite": bool(entry["is_composite"]),
-        "fold": fold_key,
+        "fold": f"fold_{fold}",
         "split": split,
         "t_end": float(t_end),
         "frame_indices": frame_indices,
@@ -266,8 +371,8 @@ def build_predict_payload(
     material_type: str | None = None,
 ) -> dict:
     """Build a JSON body ready for POST /v1/jev/predict."""
-    if not 2 <= len(frame_paths) <= 16:
-        raise ValueError(f"/v1/jev/predict requires 2–16 frames, got {len(frame_paths)}")
+    if not 2 <= len(frame_paths) <= MAX_ENCODER_FRAMES:
+        raise ValueError(f"/v1/jev/predict requires 2–{MAX_ENCODER_FRAMES} frames, got {len(frame_paths)}")
     encoded = [base64.b64encode(Path(p).read_bytes()).decode("ascii") for p in frame_paths]
     payload: dict = {
         "frames": encoded,
@@ -284,12 +389,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--video", type=Path, required=True, help="Path to source or ROI .mp4 video")
     parser.add_argument("--t-end", type=float, required=True, help="Causal observation cutoff time (sec)")
     parser.add_argument("--frames-dir", type=Path, required=True, help="Output directory for lossless PNGs (outside data/)")
-    parser.add_argument("--prefix", default="frame", help="Filename prefix for extracted PNGs")
+    parser.add_argument("--prefix", default="frame", help="Filename prefix for extracted PNGs (unique per sample)")
     parser.add_argument("--total-k", type=int, default=16)
     parser.add_argument("--recent-k", type=int, default=4)
     parser.add_argument("--recent-window-sec", type=float, default=2.0)
     parser.add_argument("--roi-jitter", type=float, default=0.0, help="Optional 3:4 training ROI jitter in [0, 0.25]")
     parser.add_argument("--seed", type=int, default=None, help="Deterministic RNG seed for ROI jitter")
+    parser.add_argument("--manifest-json", type=Path, default=DEFAULT_SUBVIDEO_MANIFEST,
+                        help="Manifest mapping source_id to expected source/ROI SHA-256")
     # Mode A: training/val JSONL row
     parser.add_argument("--timeline-json", type=Path, default=None)
     parser.add_argument("--source-id", type=str, default=None)
@@ -309,6 +416,31 @@ def main(argv: list[str] | None = None) -> int:
     if mode_a and any(v is None for v in (args.timeline_json, args.source_id, args.fold, args.split)):
         parser.error("Mode A (--output-jsonl) requires --timeline-json, --source-id, --fold, and --split")
 
+    # 1. Fail-closed validation BEFORE any probing, decoding, or writing.
+    if not 2 <= args.total_k <= MAX_ENCODER_FRAMES or not 0 <= args.recent_k < args.total_k:
+        raise ValueError(
+            f"require 2 <= total_k <= {MAX_ENCODER_FRAMES} and 0 <= recent_k < total_k "
+            f"(got total_k={args.total_k}, recent_k={args.recent_k})"
+        )
+    if not isfinite(args.t_end) or args.t_end < 0:
+        raise ValueError(f"t_end must be finite and nonnegative, got {args.t_end!r}")
+    if not isfinite(args.roi_jitter) or not 0.0 <= args.roi_jitter <= 0.25:
+        raise ValueError(f"roi_jitter must be in [0.0, 0.25], got {args.roi_jitter!r}")
+
+    frames_dir = _guard_output(args.frames_dir)
+    out_jsonl = _guard_output(args.output_jsonl) if mode_a else None
+    out_payload = _guard_output(args.predict_payload_json) if mode_b else None
+
+    entry = None
+    if args.timeline_json is not None and args.source_id is not None:
+        entry = _find_timeline_entry(args.timeline_json, args.source_id)
+    if mode_a:
+        assert entry is not None
+        _validate_training_entry(entry, fold=args.fold, split=args.split)
+
+    verify_video_identity(args.video, source_id=args.source_id, manifest_path=args.manifest_json)
+
+    # 2. Probe and sample, then verify frame-count constraints before touching disk.
     timestamps = probe_frame_timestamps(args.video)
     frame_indices, frame_timestamps = sample_causal_prefix(
         timestamps,
@@ -317,18 +449,23 @@ def main(argv: list[str] | None = None) -> int:
         recent_k=args.recent_k,
         recent_window_sec=args.recent_window_sec,
     )
+    if mode_b and not 2 <= len(frame_indices) <= MAX_ENCODER_FRAMES:
+        raise ValueError(
+            f"/v1/jev/predict requires 2–{MAX_ENCODER_FRAMES} sampled frames, got {len(frame_indices)}"
+        )
+
+    # 3. Extract PNGs (refuses to overwrite existing files before invoking ffmpeg).
     frame_paths = extract_frames_png(
         args.video,
         frame_indices,
-        args.frames_dir,
+        frames_dir,
         prefix=args.prefix,
         roi_jitter=args.roi_jitter,
         seed=args.seed,
     )
 
     if mode_a:
-        out_jsonl = _guard_output(args.output_jsonl)
-        entry = _find_timeline_entry(args.timeline_json, args.source_id)
+        assert out_jsonl is not None and entry is not None
         row = build_training_row(
             entry,
             fold=args.fold,
@@ -345,10 +482,10 @@ def main(argv: list[str] | None = None) -> int:
             stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
 
     if mode_b:
-        out_payload = _guard_output(args.predict_payload_json)
+        assert out_payload is not None
         material = args.material_type
-        if material is None and args.timeline_json is not None and args.source_id is not None:
-            material = _find_timeline_entry(args.timeline_json, args.source_id).get("material_type")
+        if material is None and entry is not None:
+            material = entry.get("material_type")
         payload = build_predict_payload(frame_paths, frame_timestamps, args.t_end, material_type=material)
         out_payload.parent.mkdir(parents=True, exist_ok=True)
         out_payload.write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
