@@ -1,0 +1,183 @@
+"""Regression cases for the real development cohort, plus synthetic visibility edges."""
+import json
+
+from fastapi.testclient import TestClient
+import pytest
+
+from script.streaming_data.anchors import event_anchors
+from script.streaming_data.derive_labels import derive_streaming_target as target
+from script.streaming_data.extract_prefix import _validate_training_entry, sample_causal_prefix
+from script.streaming_data.generate import main, replay_rows
+from script.streaming_data.timeline_annotator import create_app
+
+
+@pytest.fixture(scope="module")
+def dev(tmp_path_factory):
+    path = tmp_path_factory.mktemp("v2") / "review.json"
+    app = TestClient(create_app(path))
+    entries = {s["source_id"]: s for s in app.get("/api/sources").json()["sources"]}
+    return app, path, entries
+
+
+def test_partial_review_and_unknown_resolution(dev):
+    app, path, entries = dev
+    data = {"qa_status": "reviewed", "anomaly_reviewed": True, "necking_status": "no_visible_necking"}
+    assert app.put("/api/sources/video_0021", json=data).status_code == 422
+    data.update(fracture_range_lower_sec=3, boundary_reviewed=True)
+    r = app.put("/api/sources/video_0021", json=data)
+    assert r.status_code == 200 and r.json()["fracture_range_upper_sec"] is None
+    assert app.put("/api/sources/video_0021", json=data).status_code == 409
+    restart = TestClient(create_app(path))
+    for t, expected in [(3, "未断裂"), (3.04, "无法判断")]:
+        result = restart.get(f"/api/preview_samples/video_0021?t_end={t}").json()
+        assert result["derived_target"]["head_state"] == expected
+    assert entries["video_0096"]["source_video_anomaly_unknown"]
+    data.update(fracture_range_lower_sec=None, delamination_reviewed=True, necking_status="unjudgeable",
+                has_delamination=None if entries["video_0096"]["is_composite"] else False)
+    r = app.put("/api/sources/video_0096", json=data)
+    assert r.status_code == 200, r.text
+    assert not r.json()["source_video_anomaly_unknown"]
+    assert r.json()["video_anomaly_unknown_spans"] == []
+    assert "video_anomaly_unknown" not in r.json()["audit_flags"]
+    assert app.get("/api/timestamps/video_0006").status_code == 403
+
+
+def test_preflight_and_freeze(dev, tmp_path):
+    app, path, entries = dev
+    s = entries["video_0046"]
+    args = ["--timeline", str(path), "--fold", "0", "--source-id", s["source_id"]]
+    dest = tmp_path / "pilot"
+    with pytest.raises(ValueError, match="v2"):
+        main(args + ["--output-dir", str(dest)])
+    assert not dest.exists()
+    with pytest.raises(ValueError, match="authoritative split"):
+        _validate_training_entry(dict(s, fold_assignment={"fold_0": "train"}), fold=0, split="train")
+    valid = dict(qa_status="reviewed", necking_status="has_necking", necking_site="标距内",
+                 anomaly_reviewed=True, t_necking_start=4.8)
+    for bad in (dict(t_necking_start=s["t_frac_post"]), dict(t_necking_start=4.80001),
+                dict(necking_site=None), dict(anomaly_reviewed=False), dict(necking_status="pending")):
+        assert app.put("/api/sources/video_0046", json=valid | bad).status_code == 422
+    assert app.put("/api/sources/video_0046", json=valid).status_code == 200
+    main(args + ["--output-dir", str(dest)])
+    assert json.loads((dest / "schedule.json").read_text())["pilot"]
+    assert (dest / "replay.jsonl").stat().st_size
+    with pytest.raises(FileExistsError):
+        main(args + ["--output-dir", str(dest)])
+
+
+def test_all_dev_schedules_and_preview_clocks(dev):
+    app, _, entries = dev
+    assert len(entries) == 87
+    assert sum(e["historical_necking"] == "是" for e in entries.values()) == 35
+    exact = 0
+    for sid, e in entries.items():
+        pts = app.get("/api/timestamps/" + sid).json()
+        plan, skipped = event_anchors(e, pts)
+        assert plan and all(pts[p["end_frame"]] == p["t_end"] >= 0.6 for p in plan)
+        assert all(b["t_end"] - a["t_end"] >= .25 - 1e-9 for a, b in zip(plan, plan[1:]))
+        if sid == "video_0012":
+            assert any(row["reason"] in ("same_frame", "spacing") for row in skipped)
+        if sid == "video_0069":
+            assert plan[-1]["t_end"] == pts[-1]
+        pre, post = e["t_frac_pre"], e["t_frac_post"]
+        if pre is not None:
+            exact += 1
+            mid = (pre + post) / 2
+            indices, times = sample_causal_prefix(pts, pre)
+            assert sample_causal_prefix(pts, mid) == (indices, times)
+            assert target(e, pre, times) == target(e, mid, times)
+            preview = app.get(f"/api/preview_samples/{sid}?t_end={pre}").json()
+            assert (preview["frame_indices"], preview["frame_timestamps"]) == (indices, times)
+    assert exact == 64
+    preview = app.get("/api/preview_samples/video_0099?t_end=120").json()
+    assert preview["frame_indices"][-1] == 3598
+
+
+def test_severe_occlusion_and_recovery():
+    entry = dict(is_composite=True, t_frac_pre=9, t_frac_post=10, has_delamination=True,
+                 delamination_start_sec=9, video_anomaly_spans=[[10, 12]], state_unjudgeable_spans=[[10, 12]])
+    assert target(entry, 11, [8, 9, 10, 11])["head_state"] == "无法判断"
+    assert target(entry, 11, [10, 11])["aux_mask"] == [1, 0]
+    assert target(entry, 12, [9, 10, 11, 12])["head_state"] == "发生断裂"
+    assert target(dict(entry, state_unjudgeable_spans=[]), 11, [10, 11])["head_state"] == "发生断裂"
+    entry.update(source_state="未断裂", t_frac_pre=None, t_frac_post=None, necking_status="unjudgeable")
+    assert target(entry, 11, [10, 10.1, 10.2, 11])["head_state"] == "无法判断"
+    result = target(entry, 12, [10, 12])
+    assert result["head_state"] == "未断裂" and result["head_mode"] == result["head_site"] == -100
+    assert result["is_pre_fracture_warning"] is None
+
+
+def test_budget_independent_replay_and_input_specific_anomaly(dev):
+    app, _, entries = dev
+    pts = app.get("/api/timestamps/video_0084").json()
+    schedules = [list(replay_rows(entries["video_0084"], pts, .5, k)) for k in (0, 2, 4, 6, 8)]
+    def common(rows):
+        return [(r["source_id"], r["t_end"], r["reference"]) for r in rows]
+    assert all(common(seq) == common(schedules[0]) for seq in schedules)
+    assert all(r["frame_timestamps"][-1] <= r["t_end"] for seq in schedules for r in seq)
+    assert [seq[14]["targets"]["head_aux"][0] for seq in schedules] == [1, 1, 1, 1, 0]
+
+
+def test_replay_metrics_count_episodes_misses_and_latency(dev):
+    from script.jev_cls.eval_metrics import replay_metrics
+
+    app, _, entries = dev
+    rows = []
+    for sid in ("video_0046", "video_0065"):
+        pts = app.get("/api/timestamps/" + sid).json()
+        for row in replay_rows(entries[sid], pts, 0.5, 4):
+            stage = "unfractured"
+            if sid == "video_0046" and row["t_end"] in (0.6, 1.1, 5.6):
+                stage = "fracture_event"
+            rows.append(dict(row, fold=0, recent_k=4, prediction={"stage": stage}))
+    frozen = [{k: v for k, v in row.items() if k != "prediction"} for row in rows]
+    result = replay_metrics(reversed(rows), frozen)
+    assert result["false_alarm_episodes"] == 1
+    assert result["exact"]["eligible"] == 2 and result["exact"]["missed"] == 1
+    assert result["exact"]["delays"] == pytest.approx([5.6 - 5.266667])
+    for partial in (rows[1:], rows[:-2], rows[:1] + rows[2:],
+                    [r for r in rows if r["source_id"] != "video_0046"]):
+        with pytest.raises(ValueError, match="missing"):
+            replay_metrics(partial, frozen)
+    with pytest.raises(ValueError, match="modified"):
+        replay_metrics([dict(rows[0], reference={})] + rows[1:], frozen)
+    masked = [dict(r, reference=dict(r["reference"], warning=None)) for r in frozen[:2]]
+    for stage, count in (("fracture_event", 1), ("pre_fracture_warning", 0)):
+        result = replay_metrics([dict(r, prediction={"stage": stage}) for r in masked], masked)
+        assert result["false_alarm_episodes"] == count and result["scored_pre_seconds"] == 1
+        assert result["false_warning_episodes"] == result["scored_no_warning_seconds"] == 0
+
+
+def test_manual_bounds_must_be_visible(dev):
+    from script.streaming_data.review import check_review
+
+    _, _, entries = dev
+    for sid, boundary, t in (("video_0021", "fracture_range_lower_sec", 1.5),
+                             ("video_0031", "fracture_range_upper_sec", 5.4)):
+        spans = [[t - .1, t + .1]]
+        entry = dict(entries[sid], qa_status="reviewed", necking_status="no_visible_necking",
+                     anomaly_reviewed=True, boundary_reviewed=True, state_unjudgeable_spans=spans,
+                     video_anomaly_spans=spans, **{boundary: t})
+        with pytest.raises(ValueError, match="严重遮挡"):
+            check_review(entry)
+        spans[0][1] = t
+        entry["fracture_window_unjudgeable"] = sid == "video_0031"
+        check_review(entry)
+
+
+def test_stale_authoritative_mode_rejected_before_io(dev, tmp_path):
+    from script.streaming_data import extract_prefix
+
+    _, _, entries = dev
+    entry = dict(entries["video_0046"], qa_status="reviewed", necking_status="no_visible_necking",
+                 anomaly_reviewed=True, authoritative_mode="脆性断裂")
+    path = tmp_path / "stale.json"
+    path.write_text(json.dumps({"sources": [entry]}))
+    output = tmp_path / "out"
+    with pytest.raises(ValueError, match="authoritative_mode"):
+        main(["--timeline", str(path), "--source-id", "video_0046", "--fold", "0", "--output-dir", str(output)])
+    with pytest.raises(ValueError, match="authoritative_mode"):
+        extract_prefix.main(["--timeline-json", str(path), "--source-id", "video_0046",
+                             "--fold", "0", "--split", "val", "--video", "unread.mp4",
+                             "--frames-dir", str(output), "--t-end", "5.5", "--output-jsonl", str(output / "x")])
+    assert not output.exists()

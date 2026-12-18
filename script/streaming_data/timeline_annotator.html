@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Phase 1 原视频事件时间轴标注工具（87 有效开发源）</title>
 <style>
@@ -21,7 +22,7 @@
   .pill.red { background: #441c21; color: #ff8f8f; }
   .pill.orange { background: #422c13; color: #ffbe76; }
   .pill.purple { background: #31204b; color: #cfaeff; }
-  main { flex: 1; display: grid; grid-template-columns: 280px 1fr 370px; min-height: 0; }
+  main { flex: 1; display: grid; grid-template-columns: 240px minmax(0,1fr) 385px; min-height: 0; }
   aside, section { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
   .sidebar { background: var(--panel); border-right: 1px solid var(--border); }
   .filter-bar { padding: 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
@@ -65,6 +66,13 @@
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 6px; }
   .legend span { display: inline-flex; align-items: center; gap: 4px; }
   .dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .center { overflow-y: auto; }
+  .right label, .right small { font-size:12px; line-height:1.55; }
+  .right select { background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:5px; padding:6px; }
+  .right button { white-space:nowrap; }
+  .right .field-row { flex-wrap:wrap; }
+  .right [hidden] { display:none; }
+  #savePathText { max-width:24vw; overflow-wrap:anywhere; }
   .right { background: var(--panel); border-left: 1px solid var(--border); padding: 12px; gap: 10px; overflow-y: auto; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   .card h3 { margin: 0; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
@@ -89,7 +97,7 @@
 <body>
 <header>
   <div class="title">
-    <span>Phase 1 · 原视频事件时间轴标注工具</span>
+    <span>Phase 1 v2 · 原视频事件时间轴标注工具</span>
     <span class="pill">108 条有效真实数据集 · 87 开发源（已屏蔽 test 与近重复源）</span>
   </div>
   <div style="display:flex;align-items:center;gap:12px;">
@@ -105,8 +113,8 @@
       <div class="chips" id="filterChips">
         <button class="chip active" data-filter="all">全部(87)</button>
         <button class="chip" data-filter="pending">待审</button>
-        <button class="chip" data-filter="unlocalized_anomaly">红标异常(3)</button>
-        <button class="chip" data-filter="delamination_pending">分层待标(11)</button>
+        <button class="chip" data-filter="unlocalized_anomaly">待定位异常</button>
+        <button class="chip" data-filter="delamination_pending">分层待标</button>
         <button class="chip" data-filter="val">Fold0 val(29)</button>
         <button class="chip" data-filter="train">Fold0 train(58)</button>
         <button class="chip" data-filter="reviewed">已确认</button>
@@ -173,41 +181,48 @@
       <div id="flagsHint" style="font-size:11px;color:var(--yellow);"></div>
     </div>
 
-    <div class="card">
-      <h3>1. 颈缩前兆起点 <span style="color:var(--orange);font-size:11px;">t_necking_start</span></h3>
+    <div class="card" id="boundsCard">
+      <h3>连通与分离边界</h3>
       <div class="field-row">
-        <input id="inputNecking" type="number" step="0.01" min="0" placeholder="无明显断前颈缩留空" />
-        <button onclick="setNeckingNow()">设为当前 <span class="kbd">N</span></button>
-        <button onclick="clearNecking()">清空</button>
+        <button onclick="mark('fracture_range_lower_sec')">当前帧仍连通</button>
+        <button id="markUpper" onclick="mark('fracture_range_upper_sec')">当前帧已分离</button>
+        <button id="noLower" onclick="setLowerUnknown()">全片不可判</button>
+      </div>
+      <small id="boundsText"></small>
+      <label><input id="boundary" type="checkbox"> 已核实以上边界</label>
+    </div>
+    <div class="card">
+      <h3>颈缩前兆 <small id="history"></small></h3>
+      <div class="field-row">
+        <select id="neck"><option value="pending">待判断</option><option value="has_necking">有颈缩</option><option value="no_visible_necking">确认无可见颈缩</option><option value="unjudgeable">无法判断</option></select>
+        <button onclick="setNeckingNow()">当前帧为起点 <span class="kbd">N</span></button>
+      </div>
+      <div class="field-row" id="neckDetail">
+        <button id="neckTime" onclick="jumpTo(workingState.t_necking_start)"></button>
+        <select id="site"><option value="">选可见颈缩部位</option><option>标距内</option><option>标距外非根部</option><option>夹持根部</option><option>无法判断</option></select>
       </div>
     </div>
-
     <div class="card" id="delamCard">
-      <h3>2. 复材界面分离起点 <span style="color:var(--purple);font-size:11px;">delamination_start_sec</span></h3>
-      <div id="delamNonComp" style="font-size:12px;color:var(--muted);display:none;">非复材，不适用界面分离监督。</div>
-      <div id="delamControls" style="display:flex;flex-direction:column;gap:6px;">
-        <div class="field-row">
-          <input id="inputDelam" type="number" step="0.01" min="0" placeholder="未标 / 无界面分离留空" />
-          <button onclick="setDelamNow()">设为当前 <span class="kbd">D</span></button>
-          <button onclick="markNoDelam()">无界面分离</button>
-        </div>
-        <div id="delamStatusText" style="font-size:11px;color:var(--muted);"></div>
+      <h3>复材界面分离 <small id="delamHint"></small></h3>
+      <div class="field-row">
+        <select id="delam"><option value="pending">待判断</option><option value="yes">有分层</option><option value="no">确认无分层</option><option value="unknown">无法判断</option></select>
+        <button onclick="setDelamNow()">当前帧为起点 <span class="kbd">D</span></button>
+        <button id="delamTime" onclick="jumpTo(workingState.delamination_start_sec)"></button>
       </div>
     </div>
-
     <div class="card">
-      <h3>3. 视频异常区间 <span style="color:var(--yellow);font-size:11px;">video_anomaly_spans</span></h3>
+      <h3>视频异常与遮挡 <small>含起点，不含终点</small></h3>
       <div class="field-row">
-        <button onclick="markAnomStart()">记起点 <span class="kbd">[</span></button>
-        <button onclick="markAnomEnd()">记终点并添加 <span class="kbd">]</span></button>
+        <button onclick="markAnomStart()">起点 [</button>
+        <button onclick="markAnomEnd()">终点 ]</button>
+        <button onclick="markAnomEnd(true)">至片尾</button>
         <button onclick="markFullAnom()">全片异常</button>
+        <button onclick="anomStartDraft=null;syncForm()">取消起点</button>
       </div>
-      <div id="anomPendingText" style="font-size:11px;color:var(--muted);">未记录起点</div>
+      <small id="anomPendingText"></small>
+      <label><input id="severe" type="checkbox"> 新增区间内完全看不清试样状态</label>
       <div class="span-list" id="anomList"></div>
-      <label style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:2px;">
-        <input id="chkUnjudgeable" type="checkbox" />
-        <span>4. 断裂瞬间被异常遮挡导致不可判（fracture_window_unjudgeable）</span>
-      </label>
+      <label><input id="anomaly" type="checkbox"> 已核验全片异常与严重遮挡，消解历史未知标记</label>
     </div>
 
     <div class="card">
@@ -292,95 +307,127 @@ function renderList() {
     badges.push(s.material_type);
     if (s.authoritative_mode) badges.push(s.authoritative_mode);
     if (s.source_video_anomaly_unlocalized) badges.push('<span style="color:var(--red)">待定异常</span>');
-    if (s.is_composite && s.has_delamination !== false && s.delamination_start_sec == null) badges.push('<span style="color:var(--purple)">待标分层</span>');
+    if (s.is_composite && !s.delamination_reviewed) badges.push('<span style="color:var(--purple)">待标分层</span>');
     div.innerHTML = `<div class="row1"><span>${s.source_id}</span><span>${doneMark} ${s.duration_sec.toFixed(1)}s</span></div>
                      <div class="row2">${badges.join(' · ')}</div>`;
     list.appendChild(div);
   }
 }
 
-function selectSource(sid) {
+const el = id => document.getElementById(id);
+let pts = [], saving = false, dirty = false, previewId = 0;
+const fmt = t => t == null ? '未标' : t.toFixed(6) + ' s';
+async function selectSource(sid) {
+  if (saving || (dirty && !confirm('当前修改尚未保存，确定切换视频？'))) return;
+  dirty = false;
+  pts = [];
+  ++previewId;
+  videoEl.pause();
+  videoEl.removeAttribute("src");
+  videoEl.load();
   const entry = allSources.find(s => s.source_id === sid);
   if (!entry) return;
   currentId = sid;
   anomStartDraft = null;
   previewTimestamps = [];
-  workingState = {
-    t_necking_start: entry.t_necking_start,
-    delamination_start_sec: entry.delamination_start_sec,
-    has_delamination: entry.has_delamination,
-    video_anomaly_spans: (entry.video_anomaly_spans || []).map(x => [Number(x[0]), Number(x[1])]),
-    source_video_anomaly_unlocalized: Boolean(entry.source_video_anomaly_unlocalized),
-    fracture_window_unjudgeable: Boolean(entry.fracture_window_unjudgeable),
-    qa_note: entry.qa_note || '',
-  };
-  document.getElementById('curSourceTitle').textContent = sid;
-  document.getElementById('roleBadge').textContent = `Fold 0 · ${entry.fold_assignment.fold_0}`;
-  const fracTxt = entry.t_frac_post != null
-    ? `${entry.t_frac_pre.toFixed(2)}s – ${entry.t_frac_post.toFixed(2)}s`
-    : (entry.fracture_range_lower_sec != null
-        ? `范围 [${entry.fracture_range_lower_sec.toFixed(2)}s, ${entry.fracture_range_upper_sec.toFixed(2)}s]`
-        : '无精确帧');
-  document.getElementById('metaGrid').innerHTML = `
-    <div>材料：<b>${entry.material_type}</b></div>
-    <div>状态：<b>${entry.source_state}</b></div>
-    <div>模式：<b>${entry.authoritative_mode || '无法判断'}</b></div>
-    <div>位置：<b>${entry.authoritative_site || '无法判断'}</b></div>
-    <div style="grid-column:1/3;">断裂时刻：<b>${fracTxt}</b>（${entry.fps.toFixed(2)} fps，共 ${entry.total_frames} 帧）</div>
-  `;
-  const flags = entry.audit_flags || [];
-  document.getElementById('flagsHint').textContent = flags.length ? `审计提示：${flags.join(' / ')}` : '无历史审计冲突';
-  syncFormFromState(entry);
-  loadVideo(sid, currentVariant, 0);
+  const keys = ['t_necking_start','necking_status','necking_site','delamination_start_sec',
+    'delamination_reviewed','has_delamination','video_anomaly_spans','state_unjudgeable_spans',
+    'anomaly_reviewed','fracture_range_lower_sec','fracture_range_upper_sec','boundary_reviewed',
+    'qa_note','qa_updated_at'];
+  workingState = structuredClone(Object.fromEntries(keys.map(k => [k,entry[k]])));
+  el('curSourceTitle').textContent = sid;
+  el('roleBadge').textContent = 'Fold 0 · ' + entry.fold_assignment.fold_0;
+  el('metaGrid').textContent = [entry.material_type,entry.source_state,entry.authoritative_mode,
+    entry.authoritative_site,entry.t_frac_post == null ? null : fmt(entry.t_frac_pre)+' → '+fmt(entry.t_frac_post)].filter(Boolean).join(' · ');
+  el('flagsHint').textContent = [entry.legacy_reviewed && '旧版确认需复核',entry.legacy_hidden && '旧版遮挡需补区间',
+    ...(entry.audit_flags || [])].filter(Boolean).join(' · ');
+  el('history').textContent = '源表颈缩 · ' + entry.historical_necking;
+  el('boundsCard').hidden = entry.t_frac_post != null || entry.source_state === '未断裂';
+  el('markUpper').hidden = entry.source_state !== '发生断裂';
+  el('noLower').hidden = !el('markUpper').hidden;
+  el('delamCard').hidden = !entry.is_composite;
+  el('delamHint').textContent = entry.has_delamination == null ? '' : '已有记录 · '+(entry.has_delamination?'有':'无');
+  el('severe').checked = false;
+  el('inputNote').value = entry.qa_note;
+  el('previewGrid').textContent = '正在读取 ROI 帧时间…';
+  syncForm();
   renderList();
-  renderTrack();
+  const response = await fetch('/api/timestamps/'+sid);
+  if (sid !== currentId) return;
+  if (!response.ok) return toast('读取帧时间失败',true);
+  const times = await response.json();
+  if (sid !== currentId) return;
+  pts = times;
+  loadVideo(sid, 'roi', 0);
+  currentVariant = 'roi';
+  el('btnRoi').className = 'active-tab';
+  el('btnSrc').className = '';
 }
 
-function syncFormFromState(entry) {
-  document.getElementById('inputNecking').value = workingState.t_necking_start != null ? workingState.t_necking_start : '';
-  document.getElementById('chkUnjudgeable').checked = workingState.fracture_window_unjudgeable;
-  document.getElementById('inputNote').value = workingState.qa_note;
-  if (!entry.is_composite) {
-    document.getElementById('delamNonComp').style.display = 'block';
-    document.getElementById('delamControls').style.display = 'none';
-  } else {
-    document.getElementById('delamNonComp').style.display = 'none';
-    document.getElementById('delamControls').style.display = 'flex';
-    document.getElementById('inputDelam').value = workingState.delamination_start_sec != null ? workingState.delamination_start_sec : '';
-    const txt = workingState.delamination_start_sec != null
-      ? `已标界面分离起点：${workingState.delamination_start_sec.toFixed(2)}s`
-      : (workingState.has_delamination === false ? '已确认：无界面分离' : '尚未标注起点（若无界面分离请点右侧按钮）');
-    document.getElementById('delamStatusText').textContent = txt;
+function syncForm() {
+  const w = workingState;
+  el('boundary').checked = w.boundary_reviewed;
+  el('boundary').disabled = w.fracture_range_lower_sec == null && !w.boundary_reviewed;
+  el('boundsText').textContent = w.fracture_range_lower_sec == null && w.boundary_reviewed
+    ? '全片不可判' : '最后连通 '+fmt(w.fracture_range_lower_sec)
+      + (el('markUpper').hidden ? '' : ' · 首次分离 '+fmt(w.fracture_range_upper_sec));
+  el('neck').value = w.necking_status;
+  el('neckDetail').hidden = w.necking_status !== 'has_necking';
+  el('site').value = w.necking_site || '';
+  el('neckTime').textContent = fmt(w.t_necking_start);
+  el('delam').value = !w.delamination_reviewed ? 'pending' : w.has_delamination == null ? 'unknown' : w.has_delamination ? 'yes' : 'no';
+  el('delamTime').hidden = w.delamination_start_sec == null;
+  el('delamTime').textContent = fmt(w.delamination_start_sec);
+  el('anomaly').checked = w.anomaly_reviewed;
+  el('anomPendingText').textContent = anomStartDraft == null ? '' : '起点 '+fmt(anomStartDraft)+'，再按 [ 可重设';
+  el('anomList').replaceChildren();
+  for (const key of ['video_anomaly_spans','state_unjudgeable_spans']) {
+    w[key].forEach(([a,b],i) => {
+      const row = document.createElement('div');
+      row.className = 'span-item';
+      const link = document.createElement('button');
+      link.textContent = (key === 'video_anomaly_spans' ? '异常 ' : '严重 ') + fmt(a)+' – '+fmt(b);
+      link.onclick = () => jumpTo(a);
+      const del = document.createElement('button');
+      del.textContent = '移除';
+      del.onclick = () => { w[key].splice(i,1); w.anomaly_reviewed = false; changed(); };
+      row.append(link,del);
+      el('anomList').append(row);
+    });
   }
-  document.getElementById('anomPendingText').textContent = anomStartDraft != null
-    ? `已记起点 ${anomStartDraft.toFixed(2)}s，请播到异常结束点“记终点并添加”`
-    : '未记录起点';
-  renderAnomList();
   renderTrack();
 }
-
-function renderAnomList() {
-  const el = document.getElementById('anomList');
-  el.innerHTML = '';
-  if (!workingState.video_anomaly_spans.length) {
-    el.innerHTML = '<div style="font-size:12px;color:var(--muted);">当前无视频异常区间</div>';
-    return;
-  }
-  workingState.video_anomaly_spans.forEach((sp, idx) => {
-    const row = document.createElement('div');
-    row.className = 'span-item';
-    row.innerHTML = `<span style="cursor:pointer" onclick="jumpTo(${sp[0]})">[${sp[0].toFixed(2)}s, ${sp[1].toFixed(2)}s)</span>
-                     <button class="danger" style="padding:2px 7px;font-size:11px;" onclick="removeSpan(${idx})">删除</button>`;
-    el.appendChild(row);
-  });
+function changed() {
+  dirty = true;
+  ++previewId;
+  el('previewGrid').textContent = '正在更新…';
+  syncForm();
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(refreshPreview,120);
 }
+el('boundary').onchange = e => { workingState.boundary_reviewed = e.target.checked; changed(); };
+el('anomaly').onchange = e => { workingState.anomaly_reviewed = e.target.checked; changed(); };
+el('site').onchange = e => { workingState.necking_site = e.target.value || null; changed(); };
+el('inputNote').oninput = e => { workingState.qa_note = e.target.value; dirty = true; };
+el('neck').onchange = e => {
+  workingState.necking_status = e.target.value;
+  if (e.target.value !== 'has_necking') Object.assign(workingState,{t_necking_start:null,necking_site:null});
+  changed();
+};
+el('delam').onchange = e => {
+  const choice = e.target.value;
+  workingState.delamination_reviewed = choice !== 'pending';
+  workingState.has_delamination = choice === 'yes' ? true : choice === 'no' ? false : null;
+  if (choice !== 'yes') workingState.delamination_start_sec = null;
+  changed();
+};
 
 function loadVideo(sid, variant, seekSec = 0) {
   const wasPlaying = !videoEl.paused;
   videoEl.src = `/api/video/${encodeURIComponent(sid)}?variant=${variant}`;
   videoEl.onloadedmetadata = () => {
     videoEl.currentTime = Math.min(seekSec, videoEl.duration || seekSec);
-    updateReadout();
+    updateReadout(); refreshPreview();
     if (wasPlaying) videoEl.play().catch(() => {});
   };
 }
@@ -400,72 +447,73 @@ function setRate(r) {
 }
 function jumpTo(t) { videoEl.currentTime = Math.max(0, Math.min(t, videoEl.duration || t)); updateReadout(); }
 function stepTime(dt) { jumpTo((videoEl.currentTime || 0) + dt); }
+function frameIndex() {
+  let lo=0, hi=pts.length;
+  while (lo<hi) {
+    const m=Math.floor((lo+hi)/2);
+    if (pts[m] <= videoEl.currentTime) lo=m+1; else hi=m;
+  }
+  return Math.max(0,lo-1);
+}
+function roiReady() {
+  if (currentVariant==='roi' && pts.length && videoEl.readyState>=2 && !videoEl.seeking) return true;
+  toast('请切回 ROI 视角并等待画面加载后再打点',true);
+  return false;
+}
 function stepFrames(df) {
-  const e = currentEntry();
-  const fps = e ? e.fps : 30;
+  if (!roiReady()) return;
   videoEl.pause();
-  stepTime(df / fps);
+  const i=Math.max(0,Math.min(pts.length-1,frameIndex()+df));
+  jumpTo(pts[i]+Math.min(0.001,((pts[i+1]??currentEntry().duration_sec)-pts[i])/2));
 }
 function jumpFracture() {
   const e = currentEntry();
   if (!e) return;
-  const t = e.t_frac_post ?? e.fracture_range_lower_sec;
+  const t = e.t_frac_post ?? workingState.fracture_range_upper_sec ?? workingState.fracture_range_lower_sec;
   if (t != null) jumpTo(t); else toast('该源无断裂锚点', true);
 }
 function jumpBeforeFracture() {
   const e = currentEntry();
   if (!e) return;
-  const t = e.t_frac_pre ?? e.fracture_range_lower_sec;
+  const t = e.t_frac_pre ?? workingState.fracture_range_lower_sec;
   if (t != null) jumpTo(Math.max(0, t - 3)); else toast('该源无断裂锚点', true);
 }
 
-function setNeckingNow() {
-  workingState.t_necking_start = Number(videoEl.currentTime.toFixed(2));
-  syncFormFromState(currentEntry());
+function mark(key) {
+  if (!roiReady()) return;
+  videoEl.pause();
+  workingState[key] = pts[frameIndex()];
+  if (key.startsWith('fracture_')) workingState.boundary_reviewed = true;
+  if (key==='t_necking_start') workingState.necking_status = 'has_necking';
+  if (key==='delamination_start_sec') Object.assign(workingState,{has_delamination:true,delamination_reviewed:true});
+  changed();
 }
-function clearNecking() {
-  workingState.t_necking_start = null;
-  syncFormFromState(currentEntry());
+function setLowerUnknown() {
+  Object.assign(workingState,{fracture_range_lower_sec:null,boundary_reviewed:true});
+  changed();
 }
-function setDelamNow() {
-  const e = currentEntry();
-  if (!e || !e.is_composite) return;
-  workingState.delamination_start_sec = Number(videoEl.currentTime.toFixed(2));
-  workingState.has_delamination = true;
-  syncFormFromState(e);
-}
-function markNoDelam() {
-  const e = currentEntry();
-  if (!e || !e.is_composite) return;
-  workingState.delamination_start_sec = null;
-  workingState.has_delamination = false;
-  syncFormFromState(e);
-}
+function setNeckingNow() { mark('t_necking_start'); }
+function setDelamNow() { if (currentEntry().is_composite) mark('delamination_start_sec'); }
 function markAnomStart() {
-  anomStartDraft = Number(videoEl.currentTime.toFixed(2));
-  syncFormFromState(currentEntry());
+  if (!roiReady()) return;
+  videoEl.pause();
+  anomStartDraft=pts[frameIndex()];
+  changed();
 }
-function markAnomEnd() {
-  if (anomStartDraft == null) { toast('请先点击“记起点 [”', true); return; }
-  const end = Number(videoEl.currentTime.toFixed(2));
-  if (end <= anomStartDraft) { toast('终点必须晚于起点', true); return; }
-  workingState.video_anomaly_spans.push([anomStartDraft, end]);
-  workingState.source_video_anomaly_unlocalized = false;
-  anomStartDraft = null;
-  syncFormFromState(currentEntry());
+function markAnomEnd(tail=false) {
+  if (!roiReady()) return;
+  videoEl.pause();
+  const end=tail ? currentEntry().duration_sec : pts[frameIndex()];
+  if (anomStartDraft==null || end<=anomStartDraft) return toast('请先记录更早的起点',true);
+  const span=[anomStartDraft,end];
+  workingState.video_anomaly_spans.push(span);
+  if (el('severe').checked) workingState.state_unjudgeable_spans.push(span);
+  el('severe').checked=false;
+  workingState.anomaly_reviewed=false;
+  anomStartDraft=null;
+  changed();
 }
-function markFullAnom() {
-  const e = currentEntry();
-  if (!e) return;
-  workingState.video_anomaly_spans = [[0.0, Number(e.duration_sec.toFixed(2))]];
-  workingState.source_video_anomaly_unlocalized = false;
-  anomStartDraft = null;
-  syncFormFromState(e);
-}
-function removeSpan(idx) {
-  workingState.video_anomaly_spans.splice(idx, 1);
-  syncFormFromState(currentEntry());
-}
+function markFullAnom() { if (roiReady()) { anomStartDraft=0; markAnomEnd(true); } }
 
 function renderTrack() {
   const track = document.getElementById('timelineTrack');
@@ -477,8 +525,11 @@ function renderTrack() {
   for (const [a, b] of workingState.video_anomaly_spans) {
     html += `<div class="track-span" style="left:${pct(a)};width:${Math.max(0.5, ((b - a) / dur) * 100)}%;background:rgba(254,202,87,0.4);"></div>`;
   }
-  if (e.fracture_range_lower_sec != null && e.fracture_range_upper_sec != null) {
-    html += `<div class="track-span" style="left:${pct(e.fracture_range_lower_sec)};width:${Math.max(0.8, ((e.fracture_range_upper_sec - e.fracture_range_lower_sec) / dur) * 100)}%;background:rgba(255,92,92,0.5);"></div>`;
+  for (const [a,b] of workingState.state_unjudgeable_spans) {
+    html += `<div class="track-span" style="left:${pct(a)};width:${Math.max(.5,(b-a)/dur*100)}%;background:#c64669"></div>`;
+  }
+  if (workingState.fracture_range_lower_sec != null) {
+    html += `<div class="track-span" style="left:${pct(workingState.fracture_range_lower_sec)};width:${Math.max(0.8, (((workingState.fracture_range_upper_sec ?? dur) - workingState.fracture_range_lower_sec) / dur) * 100)}%;background:rgba(255,92,92,0.5);"></div>`;
   }
   if (e.t_frac_post != null) {
     html += `<div class="track-marker" style="left:${pct(e.t_frac_post)};background:var(--red);"></div>`;
@@ -508,87 +559,82 @@ function updateReadout() {
   const e = currentEntry();
   const t = videoEl.currentTime || 0;
   const dur = e ? e.duration_sec : (videoEl.duration || 0);
-  const fps = e ? e.fps : 30;
+
   document.getElementById('timeText').textContent = `${t.toFixed(2)}s / ${dur.toFixed(2)}s`;
-  document.getElementById('frameText').textContent = `#${Math.round(t * fps)}`;
+  document.getElementById('frameText').textContent = currentVariant==='roi' ? '#'+frameIndex()+' · '+fmt(pts[frameIndex()]) : '原片仅供参考';
   const ph = document.getElementById('playhead');
   if (ph && dur > 0) ph.style.left = `${Math.max(0, Math.min(100, (t / dur) * 100))}%`;
 }
 
 async function refreshPreview() {
-  if (!currentId) return;
-  const t = Number((videoEl.currentTime || 0).toFixed(3));
-  const res = await fetch(`/api/preview_samples/${encodeURIComponent(currentId)}?t_end=${t}`);
-  if (!res.ok) return;
+  const id = ++previewId;
+  if (!currentId || !pts.length || currentVariant !== 'roi') {
+    el('previewGrid').textContent = '请回到 ROI 视角查看预览';
+    return;
+  }
+  const t = pts[frameIndex()];
+  const res = await fetch('/api/preview_samples/'+currentId+'?t_end='+t, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(workingState)
+  });
   const data = await res.json();
+  if (id !== previewId) return;
+  if (!res.ok) {
+    previewTimestamps=[];
+    renderTrack();
+    el('previewGrid').textContent = data.detail;
+    return;
+  }
   previewTimestamps = data.frame_timestamps || [];
   renderTrack();
   const tg = data.derived_target;
   document.getElementById('previewGrid').innerHTML = `
     <div>t_end：<b>${data.t_end.toFixed(2)}s</b>（${data.frame_indices.length}帧）</div>
-    <div>颈缩预警：<b>${tg.is_pre_fracture_warning ? '是(预警)' : '否'}</b></div>
+    <div>颈缩预警：<b>${tg.is_pre_fracture_warning == null ? '屏蔽' : tg.is_pre_fracture_warning ? '是' : '否'}</b></div>
     <div>状态头：<b>${tg.head_state}</b></div>
-    <div>模式头：<b>${tg.head_mode}</b></div>
-    <div>位置头：<b>${tg.head_site}</b></div>
+    <div>模式头：<b>${tg.head_mode === -100 ? '屏蔽' : tg.head_mode}</b></div>
+    <div>位置头：<b>${tg.head_site === -100 ? '屏蔽' : tg.head_site}</b></div>
     <div>异常/分层：<b>${tg.head_aux[0]}(mask=${tg.aux_mask[0]}) / ${tg.head_aux[1]}(mask=${tg.aux_mask[1]})</b></div>
   `;
 }
 
 async function saveCurrent(status, goNext) {
-  const e = currentEntry();
-  if (!e) return;
-  const neckRaw = document.getElementById('inputNecking').value.trim();
-  workingState.t_necking_start = neckRaw === '' ? null : Number(neckRaw);
-  if (e.is_composite) {
-    const delamRaw = document.getElementById('inputDelam').value.trim();
-    if (delamRaw !== '') {
-      workingState.delamination_start_sec = Number(delamRaw);
-      workingState.has_delamination = true;
-    } else {
-      workingState.delamination_start_sec = null;
-    }
+  if (saving || !currentId) return;
+  if (status === 'reviewed' && !roiReady()) return;
+  if (anomStartDraft != null) return toast('异常区间尚未闭合，请补终点或取消起点',true);
+  const sid=currentId;
+  saving=true;
+  document.querySelector('.right').inert=true;
+  try {
+    const res=await fetch('/api/sources/'+sid,{
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...workingState,qa_status:status})
+    });
+    const data=await res.json();
+    if (!res.ok) return toast('保存失败 · '+data.detail,true);
+    Object.assign(currentEntry(),data);
+    for (const k of Object.keys(workingState)) workingState[k]=structuredClone(data[k]);
+    dirty=false;
+    syncForm();
+    renderList();
+    el('progressText').textContent='已确认 '+allSources.filter(s=>s.qa_status==='reviewed').length+' / '+allSources.length;
+    toast((status==='reviewed'?'已确认 ':'已存草稿 ')+sid);
+    refreshPreview();
+  } catch (err) {
+    return toast('保存失败，请检查服务连接 · '+err,true);
+  } finally {
+    saving=false;
+    document.querySelector('.right').inert=false;
   }
-  workingState.fracture_window_unjudgeable = document.getElementById('chkUnjudgeable').checked;
-  workingState.qa_note = document.getElementById('inputNote').value;
-
-  const body = { ...workingState, qa_status: status };
-  const res = await fetch(`/api/sources/${encodeURIComponent(currentId)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    toast(`保存失败：${err.detail}`, true);
-    return;
-  }
-  const updated = await res.json();
-  const idx = allSources.findIndex(s => s.source_id === currentId);
-  if (idx >= 0) allSources[idx] = { ...allSources[idx], ...updated };
-  const reviewedCount = allSources.filter(s => s.qa_status === 'reviewed').length;
-  document.getElementById('progressText').textContent = `已确认 ${reviewedCount} / ${allSources.length}`;
-  toast(status === 'reviewed' ? `已确认保存 ${currentId}` : `已存草稿 ${currentId}`);
-  renderList();
-  renderTrack();
-  refreshPreview();
   if (goNext) {
-    const visible = getFilteredSources();
-    const curPos = visible.findIndex(s => s.source_id === currentId);
-    const next = visible.slice(curPos + 1).find(s => s.qa_status !== 'reviewed') || visible[curPos + 1];
+    const visible=getFilteredSources();
+    const i=visible.findIndex(s=>s.source_id===sid);
+    const next=[...visible.slice(i+1),...visible.slice(0,i+1)].find(s=>s.qa_status!=='reviewed');
     if (next) selectSource(next.source_id);
   }
 }
-
-document.getElementById('inputNecking').addEventListener('change', () => {
-  const v = document.getElementById('inputNecking').value.trim();
-  workingState.t_necking_start = v === '' ? null : Number(v);
-  renderTrack();
-});
-document.getElementById('inputDelam').addEventListener('change', () => {
-  const v = document.getElementById('inputDelam').value.trim();
-  workingState.delamination_start_sec = v === '' ? null : Number(v);
-  if (v !== '') workingState.has_delamination = true;
-  syncFormFromState(currentEntry());
+window.addEventListener('beforeunload',event=>{ if (dirty) { event.preventDefault(); event.returnValue=''; } });
+videoEl.addEventListener('error', () => {
+  if (videoEl.getAttribute('src')) toast('视频加载失败，请核对文件、清单摘要及浏览器解码支持',true);
 });
 videoEl.addEventListener('timeupdate', () => {
   updateReadout();
@@ -604,7 +650,7 @@ document.getElementById('filterChips').addEventListener('click', ev => {
   renderList();
 });
 document.addEventListener('keydown', ev => {
-  if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (saving || !workingState || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
   if (ev.code === 'Space') { ev.preventDefault(); togglePlay(); }
   else if (ev.key === 'ArrowLeft') { ev.preventDefault(); ev.shiftKey ? stepTime(-1) : stepFrames(-1); }
   else if (ev.key === 'ArrowRight') { ev.preventDefault(); ev.shiftKey ? stepTime(1) : stepFrames(1); }

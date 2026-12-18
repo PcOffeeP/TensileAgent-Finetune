@@ -184,7 +184,7 @@ def build_timeline(data=DATA):
             t_frac_pre=t_pre, t_frac_post=t_post,
             fracture_range_lower_sec=range_lower, fracture_range_upper_sec=range_upper,
             authoritative_mode=mode, authoritative_site=site,
-            is_composite=is_composite, has_delamination=has_delamination,
+            is_composite=is_composite, has_delamination=has_delamination if is_composite else False,
             audit_flags=sorted(flags),
             video_anomaly_spans=merge_spans(anomalies),
             video_anomaly_unknown_spans=merge_spans(unknown_anomalies),

@@ -75,6 +75,7 @@ def _write_manifest(
                 "source_sha256": _sha256(src_video),
                 "roi_path": str(roi_video),
                 "roi_sha256": _sha256(roi_video),
+                "roi_media": {"timestamps": [i / 10 for i in range(20)]},
             }
         )
     cand_rows = [
@@ -103,6 +104,8 @@ def _timeline_entry(source_id: str, fold0_role: str, material: str = "金属") -
         "authoritative_site": "标距内",
         "has_delamination": False,
         "t_necking_start": 1.0,
+        "review_version": 2, "qa_status": "reviewed", "anomaly_reviewed": True,
+        "necking_status": "has_necking", "necking_site": "标距内",
         "delamination_start_sec": None,
         "video_anomaly_spans": [],
         "video_anomaly_unknown_spans": [],
@@ -110,6 +113,12 @@ def _timeline_entry(source_id: str, fold0_role: str, material: str = "金属") -
         "source_video_anomaly_unlocalized": False,
         "audit_flags": [],
     }
+
+
+@pytest.fixture(autouse=True)
+def synthetic_authority(monkeypatch):
+    # Synthetic 10 fps videos have their own source metadata. Real split checks still run.
+    monkeypatch.setattr(ep, "_source_record", lambda sid: _timeline_entry(sid, "train"))
 
 
 def test_probe_sample_extract_and_handoff_to_train_and_serve(tmp_path: Path) -> None:
@@ -155,28 +164,17 @@ def test_probe_sample_extract_and_handoff_to_train_and_serve(tmp_path: Path) -> 
     ])
     assert rc == 0
 
-    # Same source's original video (not just ROI) and single-real-frame training prefix also pass.
-    rc_src = main([
-        "--video", str(src_v3),
-        "--manifest-json", str(manifest_path),
-        "--t-end", "0.05",
-        "--frames-dir", str(frames_dir),
-        "--prefix", "v3_src_single",
-        "--total-k", "16",
-        "--recent-k", "4",
-        "--timeline-json", str(timeline_path),
-        "--source-id", "video_0003",
-        "--fold", "0",
-        "--split", "train",
-        "--output-jsonl", str(out_jsonl),
-        "--append",
-    ])
-    assert rc_src == 0
-
+    # Formal rows require the annotated ROI clock and at least two observed frames.
+    for video, cutoff, reason in [(src_v3, "1.75", "ROI"), (roi_v3, "0.05", "2–16")]:
+        with pytest.raises(ValueError, match=reason):
+            main(["--video", str(video), "--manifest-json", str(manifest_path),
+                  "--t-end", cutoff, "--frames-dir", str(frames_dir),
+                  "--timeline-json", str(timeline_path), "--source-id", "video_0003",
+                  "--fold", "0", "--split", "train", "--output-jsonl", str(out_jsonl), "--append"])
     loaded = load_rows(out_jsonl, fold=0, split="train")
-    assert len(loaded) == 2
+    assert len(loaded) == 1
     assert len(loaded[0]["frames"]) == 16 and loaded[0]["targets"]["state"] == 1
-    assert len(loaded[1]["frames"]) == 1 and loaded[1]["targets"]["state"] == 0
+    assert loaded[0]["t_observed"] == 1.7
 
     # Standalone Mode B without --source-id succeeds for a clean manifest ROI video.
     standalone_payload = tmp_path / "out/standalone_predict.json"

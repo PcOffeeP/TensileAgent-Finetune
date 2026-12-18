@@ -1,11 +1,13 @@
 """Local browser tool for source-video event timeline annotation (87 clean dev sources).
 
 Run with:
-  .venv/bin/python -m script.streaming_data.timeline_annotator --port 8766
+  .venv/bin/python -m script.streaming_data.timeline_annotator --port 8767
 """
 from __future__ import annotations
 
 import argparse
+import csv
+import hashlib
 from datetime import datetime, timezone
 import json
 from math import isfinite
@@ -17,20 +19,22 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from script.checks.output_guard import assert_safe_output_path
 from script.five_label_eval.exclusions import assert_training_ids_allowed, load_dev_exclusions
 
 from .derive_labels import derive_streaming_target
 from .init_timeline import build_timeline
-from .sampler import sample_streaming_frame_indices
+from .extract_prefix import sample_causal_prefix
+from .review import check_review, window_hidden
 from .timeline import merge_spans
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
 DATA_DIR = REPO_ROOT / "data"
-DEFAULT_TIMELINE_PATH = REPO_ROOT / "audits/phase1-timeline/dev-timeline-87.json"
+LEGACY_PATH = REPO_ROOT / "audits/phase1-timeline/dev-timeline-87.json"
+DEFAULT_TIMELINE_PATH = LEGACY_PATH.with_name("dev-timeline-v2.json")
 HTML_PATH = HERE / "timeline_annotator.html"
 
 
@@ -62,8 +66,7 @@ def _priority_group(entry: dict) -> tuple[int, str]:
     role = (entry.get("fold_assignment") or {}).get("fold_0", "")
     if entry.get("source_video_anomaly_unlocalized") or "pending_source_relabel" in flags:
         return 0, "unlocalized_anomaly"
-    if (entry.get("is_composite") and entry.get("has_delamination") is not False
-            and entry.get("delamination_start_sec") is None) or "delamination_start_pending" in flags:
+    if entry.get("is_composite") and not entry.get("delamination_reviewed"):
         return 1, "delamination_pending"
     if role == "val":
         return 2, "fold0_val"
@@ -73,13 +76,21 @@ def _priority_group(entry: dict) -> tuple[int, str]:
 
 
 class TimelineUpdatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    fracture_range_lower_sec: float | None = None
+    fracture_range_upper_sec: float | None = None
+    boundary_reviewed: bool = False
+    necking_status: Literal["pending", "has_necking", "no_visible_necking", "unjudgeable"] = "pending"
+    necking_site: Literal["标距内", "标距外非根部", "夹持根部", "无法判断"] | None = None
     t_necking_start: float | None = None
+    delamination_reviewed: bool = False
+    anomaly_reviewed: bool = False
+    state_unjudgeable_spans: list[tuple[float, float]] = Field(default_factory=list)
+    qa_updated_at: str | None = None
     delamination_start_sec: float | None = None
     has_delamination: bool | None = None
     video_anomaly_spans: list[tuple[float, float]] = Field(default_factory=list)
-    source_video_anomaly_unlocalized: bool | None = None
-    fracture_window_unjudgeable: bool = False
-    qa_status: Literal["pending", "reviewed"] = "reviewed"
+    qa_status: Literal["pending", "reviewed"] = "pending"
     qa_note: str = ""
 
 
@@ -93,7 +104,13 @@ class TimelineStore:
         )
         self.media_root = _resolve_media_root(media_root)
         self._lock = Lock()
+        media = json.loads((self.data_dir / "sub_video/manifest.json").read_text(encoding="utf-8"))
+        self._pts = {s["video_id"]: s["roi_media"]["timestamps"] for s in media["sources"]}
+        self._hashes = {(s["video_id"], kind): s[kind + "_sha256"]
+                        for s in media["sources"] for kind in ("roi", "source")}
+        self._verified_media = {}
         self._doc: dict = self._load_or_initialize()
+        self._digest = hashlib.sha256(self.timeline_path.read_bytes()).digest()
         self._allowed_ids: set[str] = self._compute_allowed_dev_ids()
 
     def _compute_allowed_dev_ids(self) -> set[str]:
@@ -114,17 +131,49 @@ class TimelineStore:
         return allowed
 
     def _load_or_initialize(self) -> dict:
-        if self.timeline_path.is_file():
-            doc = json.loads(self.timeline_path.read_text(encoding="utf-8"))
-        else:
-            doc = build_timeline(self.data_dir)
-        for src in doc.get("sources", ()):
-            src.setdefault("qa_status", "pending")
-            src.setdefault("qa_note", "")
-            src.setdefault("qa_updated_at", None)
-        if not self.timeline_path.is_file():
-            self._write_atomic(doc)
-        return doc
+        path = self.timeline_path
+        if path == LEGACY_PATH:
+            raise ValueError("请使用独立的 v2 时间轴路径，保留旧版草稿")
+        initial = LEGACY_PATH if path == DEFAULT_TIMELINE_PATH and not path.exists() else path
+        base = build_timeline(self.data_dir)
+        doc = json.loads(initial.read_text(encoding="utf-8")) if initial.is_file() else base
+        source_map = {s["source_id"]: s for s in doc["sources"]}
+        if len(source_map) != len(doc["sources"]):
+            raise ValueError("时间轴含重复源")
+        with (self.data_dir / "annotation-table-full.csv").open(encoding="utf-8-sig") as file:
+            historical = {r["id"]: r["现象_颈缩"] for r in csv.DictReader(file)}
+        entries = []
+        for original in base["sources"]:
+            if original["fold_assignment"]["fold_0"] not in ("train", "val"):
+                continue
+            sid = original["source_id"]
+            s = source_map[sid]
+            if any(s.get(k) != original[k] for k in ("fold_assignment", "source_state", "t_frac_pre",
+                    "t_frac_post", "material_type", "duration_sec", "authoritative_site", "authoritative_mode")):
+                raise ValueError(f"{sid} 时间轴与当前源表或划分不符")
+            if s.get("review_version") != 2:
+                if s.get("qa_status") == "reviewed":
+                    s["legacy_reviewed"] = True
+                s.update(review_version=2, qa_status="pending", boundary_reviewed=False,
+                         necking_status="has_necking" if s.get("t_necking_start") is not None else "pending",
+                         necking_site=None, delamination_reviewed=False, anomaly_reviewed=False,
+                         state_unjudgeable_spans=[])
+                if s.get("fracture_window_unjudgeable"):
+                    s["legacy_hidden"] = True
+                    s["fracture_window_unjudgeable"] = False
+                if not s["is_composite"]:
+                    s["has_delamination"] = False
+            s["requires_anomaly_span"] = original["source_video_anomaly_unlocalized"]
+            if s.get("qa_status") == "reviewed":
+                check_review(s, pts=self._pts[sid])
+            s.setdefault("qa_note", "")
+            s.setdefault("qa_updated_at", None)
+            s["historical_necking"] = historical[sid]
+            entries.append(s)
+        result = {"version": 2, "sources": entries}
+        if not path.exists():
+            self._write_atomic(result)
+        return result
 
     def _write_atomic(self, doc: dict) -> None:
         self.timeline_path.parent.mkdir(parents=True, exist_ok=True)
@@ -149,8 +198,16 @@ class TimelineStore:
         rel = Path("data/roi/videos" if variant == "roi" else "data/videos") / f"{source_id}.mp4"
         target = (self.media_root / rel).resolve()
         expected_dir = (self.media_root / rel.parent).resolve()
-        if target.parent != expected_dir or not target.is_file():
+        if target != expected_dir / rel.name or not target.is_file():
             raise HTTPException(404, f"video file missing: {target}")
+        stat = target.stat()
+        key = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+        if self._verified_media.get(target) != key:
+            with target.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if digest != self._hashes[source_id, variant]:
+                raise HTTPException(409, f"{source_id} 的 {variant} 视频与清单不一致")
+            self._verified_media[target] = key
         return target
 
     def list_sources(self) -> dict:
@@ -183,72 +240,56 @@ class TimelineStore:
                 "sources": items,
             }
 
+    def timestamps(self, source_id):
+        self._get_allowed_entry(source_id)
+        return self._pts[source_id]
+
+    def _edit(self, current, payload):
+        changes = payload.model_dump(exclude_unset=True)
+        if changes.pop("qa_updated_at", None) != current.get("qa_updated_at"):
+            raise HTTPException(409, "记录已更新，请刷新页面后重新核对")
+        entry = dict(current, **changes)
+        if payload.qa_status == "reviewed" and current["source_state"] == "无法判断" and (
+                "fracture_range_lower_sec" not in changes and not current["boundary_reviewed"]):
+            raise HTTPException(422, "请显式标出下界，或选择全片不可判")
+        if payload.qa_status == "reviewed" and current["is_composite"] and (
+                "has_delamination" not in changes and not current["delamination_reviewed"]):
+            raise HTTPException(422, "请选择有分层、确认无或无法判断")
+        entry["qa_status"] = payload.qa_status
+        try:
+            severe = merge_spans(entry["state_unjudgeable_spans"])
+            entry["state_unjudgeable_spans"] = severe
+            entry["video_anomaly_spans"] = merge_spans([
+                *map(tuple, entry["video_anomaly_spans"]), *severe])
+            entry["fracture_window_unjudgeable"] = window_hidden(entry)
+            if entry["anomaly_reviewed"]:
+                if entry.get("requires_anomaly_span") and not entry["video_anomaly_spans"]:
+                    raise ValueError("源表已确认异常，请标出实际区间")
+                entry.update(source_video_anomaly_unknown=False, source_video_anomaly_unlocalized=False,
+                             video_anomaly_unknown_spans=[])
+            resolved = set()
+            if entry["anomaly_reviewed"]:
+                resolved.update(("video_anomaly_unknown", "pending_source_relabel"))
+            if entry["delamination_reviewed"]:
+                resolved.add("delamination_start_pending")
+            entry["audit_flags"] = sorted(set(entry["audit_flags"]) - resolved)
+            check_review(entry, pts=self._pts[current["source_id"]],
+                         require_review=payload.qa_status == "reviewed")
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return entry
+
     def update_source(self, source_id: str, payload: TimelineUpdatePayload) -> dict:
         with self._lock:
-            entry = self._get_allowed_entry(source_id)
-            dur = float(entry["duration_sec"])
-            tol = 1e-2
-
-            if payload.t_necking_start is not None:
-                t_n = float(payload.t_necking_start)
-                if not isfinite(t_n) or not 0.0 <= t_n <= dur + tol:
-                    raise HTTPException(422, f"t_necking_start {t_n} outside [0, {dur:.2f}]")
-                t_post = entry.get("t_frac_post")
-                if t_post is not None and t_n > float(t_post) + tol:
-                    raise HTTPException(422, f"t_necking_start ({t_n:.2f}s) cannot be after fracture ({t_post:.2f}s)")
-                t_n = round(min(t_n, dur), 3)
-            else:
-                t_n = None
-
-            is_comp = bool(entry.get("is_composite"))
-            if not is_comp:
-                if payload.delamination_start_sec is not None:
-                    raise HTTPException(422, "delamination_start_sec is only valid for composite (复材) sources")
-                has_delam = False
-                delam_sec = None
-            else:
-                if payload.delamination_start_sec is not None:
-                    d_s = float(payload.delamination_start_sec)
-                    if not isfinite(d_s) or not 0.0 <= d_s <= dur + tol:
-                        raise HTTPException(422, f"delamination_start_sec {d_s} outside [0, {dur:.2f}]")
-                    if payload.has_delamination is False:
-                        raise HTTPException(422, "cannot set delamination_start_sec when has_delamination is false")
-                    delam_sec = round(min(d_s, dur), 3)
-                    has_delam = True
-                else:
-                    delam_sec = None
-                    has_delam = payload.has_delamination
-
-            raw_spans: list[tuple[float, float]] = []
-            for start, stop in payload.video_anomaly_spans:
-                s0, s1 = float(start), float(stop)
-                if not (isfinite(s0) and isfinite(s1)) or not 0.0 <= s0 < s1 <= dur + tol:
-                    raise HTTPException(422, f"invalid anomaly span [{s0}, {s1}) for duration {dur:.2f}s")
-                raw_spans.append((round(max(0.0, s0), 3), round(min(dur, s1), 3)))
-            try:
-                merged = merge_spans(raw_spans)
-            except ValueError as exc:
-                raise HTTPException(422, str(exc)) from exc
-
-            unlocalized = (
-                bool(payload.source_video_anomaly_unlocalized)
-                if payload.source_video_anomaly_unlocalized is not None
-                else bool(entry.get("source_video_anomaly_unlocalized"))
-            )
-            if merged:
-                unlocalized = False
-
-            entry["t_necking_start"] = t_n
-            entry["delamination_start_sec"] = delam_sec
-            entry["has_delamination"] = has_delam
-            entry["video_anomaly_spans"] = [list(span) for span in merged]
-            entry["source_video_anomaly_unlocalized"] = unlocalized
-            entry["fracture_window_unjudgeable"] = bool(payload.fracture_window_unjudgeable)
-            entry["qa_status"] = payload.qa_status
-            entry["qa_note"] = payload.qa_note.strip()
+            current = self._get_allowed_entry(source_id)
+            entry = self._edit(current, payload)
+            if hashlib.sha256(self.timeline_path.read_bytes()).digest() != self._digest:
+                raise HTTPException(409, "时间轴已由其他进程修改，请重新载入服务")
             entry["qa_updated_at"] = datetime.now(timezone.utc).isoformat()
-
-            self._write_atomic(self._doc)
+            doc = dict(self._doc, sources=[entry if s is current else s for s in self._doc["sources"]])
+            self._write_atomic(doc)
+            self._doc = doc
+            self._digest = hashlib.sha256(self.timeline_path.read_bytes()).digest()
             rank, group = _priority_group(entry)
             return {**entry, "priority_rank": rank, "priority_group": group}
 
@@ -260,36 +301,29 @@ class TimelineStore:
         total_k: int = 16,
         recent_k: int = 4,
         recent_window_sec: float = 2.0,
+        payload: TimelineUpdatePayload | None = None,
     ) -> dict:
         with self._lock:
             entry = self._get_allowed_entry(source_id)
-            dur = float(entry["duration_sec"])
-            fps = float(entry["fps"])
-            total_frames = int(entry["total_frames"])
-            if not isfinite(t_end) or t_end < 0:
-                raise HTTPException(422, "t_end must be finite and nonnegative")
-            clamped_t = min(float(t_end), dur)
-            end_frame = min(total_frames - 1, max(0, int(clamped_t * fps)))
+            if payload is not None:
+                entry = self._edit(entry, payload)
+            clamped_t = min(t_end, entry["duration_sec"])
             try:
-                indices = sample_streaming_frame_indices(
-                    end_frame, fps, total_k=total_k, recent_k=recent_k, recent_window_sec=recent_window_sec
-                )
+                indices, timestamps = sample_causal_prefix(
+                    self._pts[source_id], clamped_t, total_k=total_k,
+                    recent_k=recent_k, recent_window_sec=recent_window_sec)
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
-            timestamps = [min(clamped_t, round(i / fps, 6)) for i in indices]
-            # Guarantee strict monotonicity if clamping hits the final frame.
-            if len(timestamps) >= 2 and timestamps[-1] <= timestamps[-2]:
-                timestamps = [round(i / fps, 6) for i in indices]
-                clamped_t = max(clamped_t, timestamps[-1])
             target = derive_streaming_target(entry, clamped_t, timestamps)
             return {
                 "source_id": source_id,
-                "t_end": round(clamped_t, 3),
+                "t_end": clamped_t,
+                "t_observed": timestamps[-1],
                 "total_k": total_k,
                 "recent_k": recent_k,
                 "recent_window_sec": recent_window_sec,
                 "frame_indices": indices,
-                "frame_timestamps": [round(t, 3) for t in timestamps],
+                "frame_timestamps": timestamps,
                 "derived_target": target,
             }
 
@@ -320,6 +354,14 @@ def create_app(
     def update_source(source_id: str, payload: TimelineUpdatePayload):
         return store.update_source(source_id, payload)
 
+    @api.get("/api/timestamps/{source_id}")
+    def timestamps(source_id: str):
+        return store.timestamps(source_id)
+
+    @api.post("/api/preview_samples/{source_id}")
+    def preview_edits(source_id: str, payload: TimelineUpdatePayload, t_end: float = Query(..., ge=0)):
+        return store.preview_streaming_at(source_id, t_end, payload=payload)
+
     @api.get("/api/preview_samples/{source_id}")
     def preview_samples(
         source_id: str,
@@ -340,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeline-path", type=Path, default=DEFAULT_TIMELINE_PATH)
     parser.add_argument("--media-root", type=Path, default=None, help="Root directory containing data/roi/videos and data/videos")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--port", type=int, default=8767)
     args = parser.parse_args(argv)
     if args.host not in ("127.0.0.1", "localhost"):
         parser.error("timeline_annotator only binds to loopback (127.0.0.1 / localhost)")

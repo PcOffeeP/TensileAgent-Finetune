@@ -145,8 +145,108 @@ def aggregate_metrics(rows):
                              "f1": _rate(2 * tp, 2 * tp + fp + fn)["rate"]}}
 
 
+def verified_replay(scored, frozen):
+    """Join by source and cutoff, accepting only complete, unmodified plan rows."""
+    key = lambda row: (row["source_id"], row["t_end"])
+    expected = {}
+    for planned in frozen:
+        if key(planned) in expected:
+            raise ValueError("duplicate frozen replay tick")
+        expected[key(planned)] = planned
+    joined = []
+    for row in scored:
+        planned = expected.pop(key(row), None)
+        if planned is None or any(row.get(k) != v for k, v in planned.items()):
+            raise ValueError("duplicate, unexpected or modified replay tick")
+        if row["prediction"]["stage"] not in ("unfractured", "pre_fracture_warning", "fracture_event", "uncertain"):
+            raise ValueError("invalid replay prediction")
+        joined.append(row)
+    if expected:
+        raise ValueError("missing replay source or tick")
+    return joined
+
+
+def replay_metrics(rows, frozen):
+    """Fixed-cadence decisions, grouped by source. Never score input-specific quality as an event."""
+    sources = defaultdict(list)
+    runs = set()
+    for row in verified_replay(rows, frozen):
+        if row.get("stage") != "replay":
+            raise ValueError("expected replay rows with a decoded prediction")
+        runs.add((row["fold"], row["recent_k"], row["step"]))
+        sources[row["source_id"]].append(row)
+    if len(runs) != 1:
+        raise ValueError("score one nonempty fold, cadence and sampling budget at a time")
+    seconds = warning_seconds = 0.0
+    alarms = warning_alarms = reversals = 0
+    groups = {name: dict(eligible=0, missed=0, no_observation=0, delays=[], leads=[])
+              for name in ("exact", "range")}
+    for seq in sources.values():
+        seq.sort(key=lambda r: r["t_end"])
+        ref = seq[0]["reference"]
+        high = ref["first_separated"]
+        delay = lead = None
+        previously_false = warning_false = detected = opportunity = False
+        for i, row in enumerate(seq):
+            ref = row["reference"]
+            end, step = row["t_end"], row["step"]
+            if not np.isfinite(step) or step <= 0 or not np.isfinite(end) or (
+                    i and abs(end - seq[i - 1]["t_end"] - step) > 1e-8):
+                raise ValueError("duplicate or missing replay tick")
+            stage = row["prediction"]["stage"]
+            if not ref["evaluable"]:
+                previously_false = warning_false = False
+                continue
+            if ref["state"] == "未断裂":
+                seconds += step
+                false = stage == "fracture_event"
+                alarms += int(false and not previously_false)
+                previously_false = false
+                if ref["warning"] is False:
+                    warning_seconds += step
+                    false_warning = stage == "pre_fracture_warning"
+                    warning_alarms += int(false_warning and not warning_false)
+                    warning_false = false_warning
+                else:
+                    warning_false = False
+                if high is not None and lead is None and ref["warning"] and stage == "pre_fracture_warning":
+                    lead = high - end
+                continue
+            opportunity = True
+            if stage == "fracture_event" and delay is None:
+                delay = end - high
+            if detected and stage != "fracture_event":
+                reversals += 1
+            detected = stage == "fracture_event"
+        if high is not None:
+            stats = groups["exact" if ref["exact"] else "range"]
+            if not opportunity:
+                stats["no_observation"] += 1
+            else:
+                stats["eligible"] += 1
+                if delay is None:
+                    stats["missed"] += 1
+                else:
+                    stats["delays"].append(delay)
+            if lead is not None:
+                stats["leads"].append(lead)
+    return dict(sources=len(sources), false_alarm_episodes=alarms, scored_pre_seconds=seconds,
+                false_alarms_per_minute=60 * alarms / seconds if seconds else None,
+                false_warning_episodes=warning_alarms, scored_no_warning_seconds=warning_seconds,
+                false_warnings_per_minute=60 * warning_alarms / warning_seconds if warning_seconds else None,
+                post_detection_reversals=reversals, **groups)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scored_jsonl", type=Path)
-    with parser.parse_args().scored_jsonl.open(encoding="utf-8-sig") as file:
-        print(json.dumps(aggregate_metrics(json.loads(s) for s in file if s.strip()), ensure_ascii=False))
+    parser.add_argument("--replay", type=Path, help="frozen replay.jsonl to check against scored rows")
+    args = parser.parse_args()
+    with args.scored_jsonl.open(encoding="utf-8-sig") as file:
+        rows = (json.loads(s) for s in file if s.strip())
+        if args.replay:
+            with args.replay.open(encoding="utf-8-sig") as frozen:
+                result = replay_metrics(rows, (json.loads(s) for s in frozen if s.strip()))
+        else:
+            result = aggregate_metrics(rows)
+        print(json.dumps(result, ensure_ascii=False))

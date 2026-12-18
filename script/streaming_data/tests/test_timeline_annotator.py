@@ -44,9 +44,9 @@ def test_lists_only_87_clean_dev_sources_and_blocks_test_and_excluded(tmp_path: 
     top3 = {s["source_id"] for s in body["sources"][:3]}
     assert top3 == {"video_0034", "video_0036", "video_0054"}
 
-    # Clean dev source video streams cleanly; test/excluded/unknown are strictly forbidden.
-    assert client.get("/api/video/video_0001?variant=roi").status_code == 200
-    assert client.get("/api/video/video_0001?variant=source").status_code == 200
+    # Even for a dev ID, a stale video with the right filename is rejected.
+    assert client.get("/api/video/video_0001?variant=roi").status_code == 409
+    assert client.get("/api/video/video_0001?variant=source").status_code == 409
     assert client.get("/api/video/video_0001?variant=invalid").status_code == 400
     for forbidden in ("video_0005", "video_0006", "video_0079", "veval_0001"):
         assert client.get(f"/api/video/{forbidden}").status_code == 403
@@ -62,10 +62,11 @@ def test_update_validation_persistence_and_streaming_preview(tmp_path: Path) -> 
         "/api/sources/video_0004",
         json={
             "t_necking_start": 170.5,
-            "delamination_start_sec": 175.25,
+            "delamination_start_sec": 175.2,
             "has_delamination": True,
             "video_anomaly_spans": [[10.0, 12.0], [11.5, 14.0]],
-            "fracture_window_unjudgeable": False,
+            "necking_status": "has_necking", "necking_site": "标距内",
+            "delamination_reviewed": True, "anomaly_reviewed": True,
             "qa_status": "reviewed",
             "qa_note": "先轻度颈缩再分层",
         },
@@ -73,7 +74,7 @@ def test_update_validation_persistence_and_streaming_preview(tmp_path: Path) -> 
     assert r4.status_code == 200
     updated4 = r4.json()
     assert updated4["t_necking_start"] == 170.5
-    assert updated4["delamination_start_sec"] == 175.25
+    assert updated4["delamination_start_sec"] == 175.2
     assert updated4["video_anomaly_spans"] == [[10.0, 14.0]]  # overlapping spans merged
     assert updated4["qa_status"] == "reviewed"
 
@@ -81,7 +82,10 @@ def test_update_validation_persistence_and_streaming_preview(tmp_path: Path) -> 
         "/api/sources/video_0034",
         json={
             "video_anomaly_spans": [[0.0, 20.0]],
-            "fracture_window_unjudgeable": True,
+            "state_unjudgeable_spans": [[0.0, 20.0]],
+            "boundary_reviewed": True, "anomaly_reviewed": True,
+            "fracture_range_lower_sec": None, "has_delamination": False,
+            "necking_status": "unjudgeable", "delamination_reviewed": True,
             "qa_status": "reviewed",
         },
     )
@@ -93,7 +97,7 @@ def test_update_validation_persistence_and_streaming_preview(tmp_path: Path) -> 
     listing = reloaded.get("/api/sources").json()
     assert listing["reviewed_count"] == 2
     by_id = {s["source_id"]: s for s in listing["sources"]}
-    assert by_id["video_0004"]["delamination_start_sec"] == 175.25
+    assert by_id["video_0004"]["delamination_start_sec"] == 175.2
     assert by_id["video_0034"]["source_video_anomaly_unlocalized"] is False
 
     # 3. Live 12+4 streaming preview reflects the saved timeline anchors.
@@ -102,7 +106,7 @@ def test_update_validation_persistence_and_streaming_preview(tmp_path: Path) -> 
     assert prev_warn["frame_timestamps"][-1] <= 176.0
     assert prev_warn["derived_target"]["head_state"] == "未断裂"
     assert prev_warn["derived_target"]["is_pre_fracture_warning"] is True
-    assert prev_warn["derived_target"]["head_aux"][1] == 1  # delamination active at 176.0 >= 175.25
+    assert prev_warn["derived_target"]["head_aux"][1] == 1  # delamination active at 176.0 >= 175.2
 
     # 4. Invalid updates return 422 without corrupting saved JSON.
     # Necking after fracture on video_0001 (metal, frac ~38.83s).
@@ -114,12 +118,12 @@ def test_update_validation_persistence_and_streaming_preview(tmp_path: Path) -> 
     # Contradictory has_delamination=False with delamination_start_sec on composite source.
     assert reloaded.put(
         "/api/sources/video_0004",
-        json={"delamination_start_sec": 10.0, "has_delamination": False},
+        json={"delamination_start_sec": 10.0, "has_delamination": False, "qa_updated_at": updated4["qa_updated_at"]},
     ).status_code == 422
 
-    # Ensure persisted file stays valid JSON and preserves full 110-source compatibility.
+    # Ensure persisted file stays valid JSON and contains only allowed development records.
     saved_doc = json.loads(timeline_path.read_text(encoding="utf-8"))
-    assert len(saved_doc["sources"]) == 110
+    assert len(saved_doc["sources"]) == 87
 
 
 def test_refuses_writing_timeline_inside_controlled_data_dir(tmp_path: Path) -> None:
