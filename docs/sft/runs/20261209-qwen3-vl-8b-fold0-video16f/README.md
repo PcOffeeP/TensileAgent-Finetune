@@ -18,7 +18,7 @@
 
 ## 2. 训练前 L4 帧血缘与运行时验真摘要
 
-- **纯 CPU 运行时输入验真（`script.five_label_sft.verify_runtime_input`）**：
+- **纯 CPU 运行时输入验真（`script.five_label.five_label_sft.verify_runtime_input`）**：
   - 样本通过：**886 / 886**（`failed_sample_count = 0`）
   - 对齐守卫：`grid_mismatch_count = 0`、`truncation_count = 0`、`pad_mismatch_count = 0`、`timestamp_mismatch_count = 0`
   - 真实 `input_ids` 长度范围：**805 ~ 7,574**（上限 `cutoff_len = 8192`）

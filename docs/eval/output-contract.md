@@ -1,8 +1,8 @@
 # 输出契约：11 个叶字段 · 5 个顶层键 · 边界样例
 
-**失效条件：** `script/five_label_eval/score.py` 的 `VERSION`／`SINGLES`／`MULTIS`／`FIELDS`／`STATUS` 常量或 `allowed()`／`truth_cell()`／`_extract()`／`prepare()`／`field_metrics()` 的判定行改变（本文末「代码同步状态」已按 `VERSION = "five-label-score/3"` 核对，上述常量或判定行一旦改动须重新核对）；`predictions.jsonl` 必填项改变；`docs/label.md` 的标签定义或 `docs/design-test.md` 的评分口径改变。以上任一发生，本文须重新核对后才能用于新批次。
+**失效条件：** `script/five_label/five_label_eval/score.py` 的 `VERSION`／`SINGLES`／`MULTIS`／`FIELDS`／`STATUS` 常量或 `allowed()`／`truth_cell()`／`_extract()`／`prepare()`／`field_metrics()` 的判定行改变（本文末「代码同步状态」已按 `VERSION = "five-label-score/3"` 核对，上述常量或判定行一旦改动须重新核对）；`predictions.jsonl` 必填项改变；`docs/label.md` 的标签定义或 `docs/design-test.md` 的评分口径改变。以上任一发生，本文须重新核对后才能用于新批次。
 
-行号指 `script/five_label_eval/score.py`（下称 `score.py`）现行版本。评分口径（分母定义、精确率口径）不在本文，见 `docs/design-test.md`。
+行号指 `script/five_label/five_label_eval/score.py`（下称 `score.py`）现行版本。评分口径（分母定义、精确率口径）不在本文，见 `docs/design-test.md`。
 
 ## 1. 字段与取值
 
@@ -22,7 +22,7 @@
 | `断裂现象.界面分离` | 是 / 否 / 无法判断 | 同上 |
 | `断裂现象.断后脱夹` | 是 / 否 / 无法判断 | 同上 |
 
-**取值顺序以 `script/five_label_eval/score.py` 的 `SINGLES` 为准**（上表仅按该常量顺序抄录，不自行排序）；多选叶项的 `是`／`否`／`无法判断` 同理由 `allowed()` 给出。
+**取值顺序以 `script/five_label/five_label_eval/score.py` 的 `SINGLES` 为准**（上表仅按该常量顺序抄录，不自行排序）；多选叶项的 `是`／`否`／`无法判断` 同理由 `allowed()` 给出。
 
 **5 个顶层键（`_extract()` 196 行的 `expected`）**
 
@@ -93,7 +93,7 @@
 
 模型的「无法判断」与人工的「无法判断」是两件事，勿混读：**真值侧没有语义分叉**（上表第一行，11 个字段同一规则）；模型侧仍有一条只对多选叶项生效的失败归类——人工为「是」或「否」时，模型答 `无法判断` 计入 `explicit_uncertain` 单列（388–389 行）。这是**模型侧口径**，不是把真值侧的多选「无法判断」降级为未知；人工同为「无法判断」时它是正确回答，不入该单列。为防止「一律答无法判断」刷准确率，8 个多选叶项另出 `over_uncertain_rate`（420–427 行），与下面保留的顶层指标并存但含义不同。
 
-344 行与 373–374 行**性质不同，不要混读**：344 行是输入审核侧守卫 `cell["label"] not in (None, "", "无法确定", "无法判断")`——证据为 `insufficient`／`unknown` 时不允许断言确定标签，否则抛 `InputError`；它**不把 `无法确定` 变成显式不确定**，该 label 通过本行校验后仍由 `truth_cell`（119–120 行）判 `invalid`。373–374 行才是真正的 `explicit_uncertain` 计数（`pstatus == "valid"` 且 `pred["value"] in ("无法确定", "无法判断")` 时 `pred_counts["explicit_uncertain"] += 1`），覆盖全部 11 个叶字段、计在 `prediction_counts` 里；它的分母是**全部行**（含人工未标的行；未处理与提取失败因 `pstatus != "valid"` 不会命中），与 `uncertain_rate.model`（分母 = 已尝试且该字段人工 `valid` 的片段）不同。两处的旧字面量均为历史兼容残留，不属于本契约现行取值：`无法确定` 在 373 行受 `pstatus == "valid"` 约束、而 `allowed()` 已不含该值，故**现行值域下该分支的 `无法确定` 一侧不可达**，只有 `无法判断` 能命中；`无法识别` 评分器**完全不识别**（`grep -c 无法识别 script/five_label_eval/score.py` = 0），写进任一字段即 `invalid`。两处的旧字面量由本分支提交 `8cf19b4` 引入，术语统一提交 `045536c` 未改动。
+344 行与 373–374 行**性质不同，不要混读**：344 行是输入审核侧守卫 `cell["label"] not in (None, "", "无法确定", "无法判断")`——证据为 `insufficient`／`unknown` 时不允许断言确定标签，否则抛 `InputError`；它**不把 `无法确定` 变成显式不确定**，该 label 通过本行校验后仍由 `truth_cell`（119–120 行）判 `invalid`。373–374 行才是真正的 `explicit_uncertain` 计数（`pstatus == "valid"` 且 `pred["value"] in ("无法确定", "无法判断")` 时 `pred_counts["explicit_uncertain"] += 1`），覆盖全部 11 个叶字段、计在 `prediction_counts` 里；它的分母是**全部行**（含人工未标的行；未处理与提取失败因 `pstatus != "valid"` 不会命中），与 `uncertain_rate.model`（分母 = 已尝试且该字段人工 `valid` 的片段）不同。两处的旧字面量均为历史兼容残留，不属于本契约现行取值：`无法确定` 在 373 行受 `pstatus == "valid"` 约束、而 `allowed()` 已不含该值，故**现行值域下该分支的 `无法确定` 一侧不可达**，只有 `无法判断` 能命中；`无法识别` 评分器**完全不识别**（`grep -c 无法识别 script/five_label/five_label_eval/score.py` = 0），写进任一字段即 `invalid`。两处的旧字面量由本分支提交 `8cf19b4` 引入，术语统一提交 `045536c` 未改动。
 
 多选的顶层指标口径本轮未变，与新加的 `classes` 并存：`TP/FN/FP/TN` 只由人工明确「是」／「否」和模型明确「是」／「否」产生（396–402、423 行）；`recall`（识别比例）= TP ÷ 人工为「是」的已尝试数（425 行）；`precision` = TP ÷ (TP + FP)（425 行）；`false_positive_rate_explicit_only` = FP ÷ (FP + TN)（426 行）。因此同一场景下 `classes.是.precision` 与 `precision` **不相等是正常的**：前者分母含「人工为无法判断、模型报是」的样本，后者只含模型明确报「是」相对人工明确「否」的 FP。报告层同时打印两组值，不得相互替代。
 
@@ -114,7 +114,7 @@
 | 375–381、390–394 行 | `prediction_status == "unprocessed"` 或真值非 `valid` 即 `continue`，随后 `attempted += 1` | accuracy 分母取真值 `valid` 且已尝试；模式／位置还须状态为发生断裂或已断裂；人工 `无法判断` 因记 `valid` 留在分母内，未处理不经分母 |
 | `aggregate`（431–447 行）与 `all_five_correct_supplement`（446 行） | 计算逻辑未改：`eligible`（432–433 行）= 已尝试且 11 个叶字段真值全 `valid`；`joint`（437–438 行）= 其中 11 项全对的片段数 | **派生变更**：因 `truth_cell` 一律判 `valid`，含「多选人工无法判断」的片段现进入本比率分母（434–435 行为该说明的代码注释）；旧口径下这类片段被排除 |
 
-**结论：现行不确定取值只有一个字面量 `无法判断`**（单值三类与 8 个多选叶项相同），且真值侧 11 个叶字段同语义、一律 `valid`。两个历史写法在评分器里的处境不同：`无法确定` 在 344 行（输入审核侧断言禁令）与 373–374 行（预测侧 `explicit_uncertain` 计数）作为历史兼容字面量出现；`无法识别` 评分器**完全不识别**（`grep -c 无法识别 script/five_label_eval/score.py` = 0），写进任一字段即 `invalid`。评分器之外的上游兼优点见 §5.1（数据切分、标注页面、归档生成旧路径、审核工作台显示层），本文不穷举。
+**结论：现行不确定取值只有一个字面量 `无法判断`**（单值三类与 8 个多选叶项相同），且真值侧 11 个叶字段同语义、一律 `valid`。两个历史写法在评分器里的处境不同：`无法确定` 在 344 行（输入审核侧断言禁令）与 373–374 行（预测侧 `explicit_uncertain` 计数）作为历史兼容字面量出现；`无法识别` 评分器**完全不识别**（`grep -c 无法识别 script/five_label/five_label_eval/score.py` = 0），写进任一字段即 `invalid`。评分器之外的上游兼优点见 §5.1（数据切分、标注页面、归档生成旧路径、审核工作台显示层），本文不穷举。
 
 ### 5.1 需要历史兼容时怎么做
 
@@ -126,9 +126,9 @@
 | 同上 `:50` | `UNCERTAIN = {"无", "无法确定", "无法判断"}`：分层加权（196、200 行）与「确定值」判定（351 行）把旧词与新词同等当作不确定值 |
 | 旧标注页面 `script/annotation/review_annotation.js:94–95` | `legacyUncertainLabels`：三列登记 `无法确定`、`断裂模式` 另加 `无法识别`；`annotationLabel()`（429–431 行）显示时统一为 `无法判断`，原值经 `data-legacy` 选项保留（433–436 行） |
 | 现行标注台 `script/roi/label_fields.py:65–70` | `_LEGACY_DISPLAY`：四组历史写法显示为 `无法判断（原值：…）`，不改写已存记录；规则出处见 `docs/label.md` §8「固定组合」中的「已有标注」条（102 行） |
-| 归档生成旧路径 `script/subvideo_generation/_legacy/core/generate.py:30` | `UNCERTAIN_INPUTS = (UNCERTAIN, "无法确定")`：旧批次输入判定同时接受 `无法判断` 与 `无法确定`，以保持旧批次可复现 |
+| 归档生成旧路径 `script/five_label/subvideo_generation/_legacy/core/generate.py:30` | `UNCERTAIN_INPUTS = (UNCERTAIN, "无法确定")`：旧批次输入判定同时接受 `无法判断` 与 `无法确定`，以保持旧批次可复现 |
 | 同文件 `:31`、`:42–44` | `LEGACY_UNCERTAIN = ("无法确定", "无法识别")` + `_unified_uncertain()`：派生输出统一为 `无法判断`，源值原样透传不改写 |
-| 审核工作台显示层 `script/subvideo_review/static/app.js:10–15` | `legacyUncertain` 映射 + `unifiedTerm()`：`无法确定`／`无法识别` 只在显示时统一为 `无法判断`，已存记录与源标注字节不改写 |
+| 审核工作台显示层 `script/five_label/subvideo_review/static/app.js:10–15` | `legacyUncertain` 映射 + `unifiedTerm()`：`无法确定`／`无法识别` 只在显示时统一为 `无法判断`，已存记录与源标注字节不改写 |
 | 既有历史 CSV 直接喂评分器 | 不归一就落到 `truth_cell` 的 `invalid` 分支（119–120 行），该字段不进 accuracy 分母，只记 `invalid` 计数 |
 
 历史批次若需与旧口径可比，做法是在上游产出一份归一后的输入文件单独保存，而不是修改评分器或放宽 `allowed()`；评分器只认现行字面量。

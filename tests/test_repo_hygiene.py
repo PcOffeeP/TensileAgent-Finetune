@@ -4,7 +4,7 @@
 1. 仓库内不得跟踪备份目录或备份文件（仅扫 `git ls-files`，附合法命名反例）；
 2. `AGENTS.md` 字节预算（≤ 2,500 B）且禁止恢复冷启动强制通读全仓台账指令；
 3. 高频失败模式 #1：`assert_safe_output_path` 无论目标是否存在均拦截 `data/` 写入与软链接；
-4. 高频失败模式 #3：锁定 `script/frame_correspondence/loader.py` 核心校验函数符号防意外破坏性重命名。
+4. 高频失败模式 #3：锁定 `script/five_label/frame_correspondence/loader.py` 核心校验函数符号防意外破坏性重命名。
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import subprocess
 import pytest
 
 from script.checks.output_guard import UnsafeOutputPathError, assert_safe_output_path
-from script.frame_correspondence import loader as fc_loader
+from script.five_label.frame_correspondence import loader as fc_loader
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 AGENTS_MD_MAX_BYTES = 2500
@@ -125,5 +125,27 @@ def test_output_guard_blocks_both_new_and_existing_files_under_data_and_symlinks
 
 def test_frame_correspondence_loader_validator_symbol_remains_stable() -> None:
     assert callable(getattr(fc_loader, "_validate_v3_record_strict", None)), (
-        "script/frame_correspondence/loader.py 的 _validate_v3_record_strict 不得被顺手破坏性重命名"
+        "script/five_label/frame_correspondence/loader.py 的 _validate_v3_record_strict 不得被顺手破坏性重命名"
     )
+
+
+def test_flattened_local_artifacts_are_ignored_by_git() -> None:
+    """训练等本地产物、数据视频和 ROI 运行锁不得进入 Git。"""
+    not_ignored = [
+        path
+        for path in (
+            "mlflow/probe",
+            "audits/probe",
+            "base-models/probe",
+            "trains/probe",
+            "data/videos/probe.mp4",
+            "data/roi/.roi.lock",
+        )
+        if subprocess.run(
+            ["git", "check-ignore", "-q", path],
+            cwd=REPO_ROOT,
+            check=False,
+        ).returncode
+        != 0
+    ]
+    assert not_ignored == [], f".gitignore 未覆盖这些本地产物路径：{not_ignored}"

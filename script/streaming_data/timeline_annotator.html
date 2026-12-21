@@ -1774,11 +1774,7 @@ function renderSourceReference(entry) {
   }
   el('metaGrid').innerHTML = tags.join('');
 
-  const flags = [
-    entry.legacy_reviewed && '旧版确认需复核',
-    entry.legacy_hidden && '旧版遮挡需补区间',
-    ...(entry.audit_flags || [])
-  ].filter(Boolean);
+  const flags = [...(entry.audit_flags || [])].filter(Boolean);
   const flagsEl = el('flagsHint');
   if (flags.length) {
     flagsEl.textContent = '审计提示：' + flags.join(' · ');

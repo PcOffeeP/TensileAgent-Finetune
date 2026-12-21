@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from script.subvideo_review.server import ReviewApp
+from script.five_label.subvideo_review.server import ReviewApp
 
 from .derive_labels import MODE_LABELS, SITE_LABELS
 from .timeline import SourceTimeline, merge_spans

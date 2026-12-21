@@ -6,7 +6,7 @@
 
 ## 1. 模块定位与文件分工
 
-本模块是 [DEC-009](../../docs/decisions/0009-streaming-4head-jev-route-b.md) 确立的新主线模型与服务层（旧离线生成式 QLoRA 见 [`script/five_label_sft/README.md`](../five_label_sft/README.md)，已封存为 Ch3 对照组）：
+本模块是 [DEC-009](../../docs/decisions/0009-streaming-4head-jev-route-b.md) 确立的新主线模型与服务层（旧离线生成式 QLoRA 见 [`script/five_label/five_label_sft/README.md`](../five_label_sft/README.md)，已封存为 Ch3 对照组）：
 
 | 文件 | 核心职责 |
 | :--- | :--- |

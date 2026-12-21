@@ -207,7 +207,7 @@
 
 已确认五类标签输出使用中文顶层字段“断裂状态”“断裂模式”“断裂位置”“异常情况”“断裂现象”；前三类为单值，异常情况为三项、断裂现象为五项的逐项“是／否／无法判断”。不使用省略项目的列表推导“否”。严格检查格式、类型和允许取值；固定提取规则在测评前冻结，只提取模型明确表达的内容，不借助人工答案补答，也不依据固定组合自动纠正模型原回答。保留原文、逐项评分，并单列跨字段冲突；本轮不把这些结果接入自动晋级或发布。诊断题具体格式仍待协议设计，人工诊断另报，不能算自动成功。
 
-片段审核的独立记录、版本追踪及执行边界见[子视频审核与评价衔接](subvideo-review-workflow.md)。[审核工作台](../script/subvideo_review/README.md)和[五类评分器](../script/five_label_eval/README.md)已实现。当前测试规模：五类评分器单测 220 项（`script/five_label_eval/tests`）；默认收集的集成与全量测试 302 passed、2 skipped；子视频生成规则套件 253 项（`script/subvideo_generation/tests`），默认 `testpaths` 不含该目录，须单独运行。三组数量互不包含：评分器单测、集成与全量测试都不含子视频生成规则，生成规则套件也不含评分器。以上是当前测试规模，不表示本轮重跑过这些测试。
+片段审核的独立记录、版本追踪及执行边界见[子视频审核与评价衔接](subvideo-review-workflow.md)。[审核工作台](../script/five_label/subvideo_review/README.md)和[五类评分器](../script/five_label/five_label_eval/README.md)已实现。当前测试规模：五类评分器单测 220 项（`script/five_label/five_label_eval/tests`）；默认收集的集成与全量测试 302 passed、2 skipped；子视频生成规则套件 253 项（`script/five_label/subvideo_generation/tests`），默认 `testpaths` 不含该目录，须单独运行。三组数量互不包含：评分器单测、集成与全量测试都不含子视频生成规则，生成规则套件也不含评分器。以上是当前测试规模，不表示本轮重跑过这些测试。
 
 工作台另经合成界面复验：原约 1,100 px 视频覆盖参考区的问题已修复；独立 reviewer 使用纯色编号合成视频，在 1051、1100、1200、1201、1225、1250、1275、1280、1281、1300、1440、820、390 px 共 13 种离散宽度复验，均无覆盖或横向溢出，粘性工具条和长 SHA 显示正常；Node 合成 DOM 测试与 JavaScript 语法检查通过。这些都是合成验证结果：不证明所有连续宽度、真实媒体、测评数据或模型效果已验证，运行日志与临时目录产物是记录、不是备份。真实片段人工审核、实际模型输入检查和模型运行均未执行。
 
@@ -276,7 +276,7 @@ F–I 的边界按本轮已确认口径执行，与原文表述不同处依决�
 - 发布验收只核对媒体与来源可用、无漏项、无跨集合冲突；数据完整性验收与模型效果评价分别报告（DF-006）。发布不自动授权正式测评、模型运行或训练。
 
 **2026-12-08 落地状态对齐说明：**
-- **离线评测与离线 SFT 已代码化落实上述「发布三问」**：评测侧已冻结 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json) 与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json) 并在 `script/five_label_eval/` 正式评测主流程（转换、清单构建、抽帧、推理、评分）默认执行 `DEC-007` 排除守卫；训练侧已通过 [`script/five_label_sft/`](../script/five_label_sft/README.md)（`build_dataset.py`、`render_config.py`、`verify_runtime_input.py`、`contact_sheet.py`）将三折隔离断言、`ReviewApp.matches` 审核身份核验、帧血缘 `frame_lineage.jsonl` 与受控封签 `sft_adapter_provenance.json` 固化进代码。因此，**无需等待单独的全量数据发布前置流程即可推进 Fold 0 离线微调**（正式开训仍须遵循 [DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md) 的分阶段确认授权与三折隔离红线）。
+- **离线评测与离线 SFT 已代码化落实上述「发布三问」**：评测侧已冻结 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json) 与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json) 并在 `script/five_label/five_label_eval/` 正式评测主流程（转换、清单构建、抽帧、推理、评分）默认执行 `DEC-007` 排除守卫；训练侧已通过 [`script/five_label/five_label_sft/`](../script/five_label/five_label_sft/README.md)（`build_dataset.py`、`render_config.py`、`verify_runtime_input.py`、`contact_sheet.py`）将三折隔离断言、`ReviewApp.matches` 审核身份核验、帧血缘 `frame_lineage.jsonl` 与受控封签 `sft_adapter_provenance.json` 固化进代码。因此，**无需等待单独的全量数据发布前置流程即可推进 Fold 0 离线微调**（正式开训仍须遵循 [DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md) 的分阶段确认授权与三折隔离红线）。
 - **「全量数据发布」收口定位**：原 E 阶段面向全量与跨仓的独立数据发布包收口为三折开发集审核全部完成、或进入 J 阶段向 `TensileAgent` 跨仓交付时的只读冻结发布包与校验摘要，不作为当前离线微调的前置阻塞项。
 
 **本节失效条件：** 上游阶段方案（标签与 Prompt 方案、训练方案、测评方案、Agent 跨仓交付契约）确认或变化时，重新核对本节对应阶段；原大纲恢复或另有文档承担 F–J 阶段衔接时，本节整体重核。

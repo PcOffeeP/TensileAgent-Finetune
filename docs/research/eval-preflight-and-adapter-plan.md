@@ -9,18 +9,18 @@
 **基准与边界声明：**
 
 - **仓内核对基线**：`feat/tensileagent-finetune` 提交 `07d9c8e6030f62ac604a186b777ab1b7dc280e42`（稀疏检出工作树，不含 `pipeline/`、`versioning/`）。
-- **只规划、不改码、不启测**：本文不修改 `script/five_label_eval/` 或 `config/eval_paths.json`，不授权启动真实模型评测或训练。
+- **只规划、不改码、不启测**：本文不修改 `script/five_label/five_label_eval/` 或 `config/eval_paths.json`，不授权启动真实模型评测或训练。
 - **证据分级纪律**：代码行号与关键文件 SHA-256 均为 `07d9c8e` 本机实读实算；训练机尚未现场核验项一律标注 **`待训练机实测核对`**，单条耗时估算一律标注 **`[推测/待训练机实测核对]`**。
 
 ---
 
 ## 1. 现状代码与契约缺口分析
 
-本节逐项核对 `07d9c8e` 工作树中 [infer.py](../../script/five_label_eval/infer.py)、[frames.py](../../script/five_label_eval/frames.py)、[paths.py](../../script/five_label_eval/paths.py)、[eval_paths.json](../../config/eval_paths.json) 与 [inference-entry.md](../eval/inference-entry.md)、[input-record.md](../eval/input-record.md)、[output-contract.md](../eval/output-contract.md)、[prompt.md](../eval/prompt.md) 之间的接口缺口。
+本节逐项核对 `07d9c8e` 工作树中 [infer.py](../../script/five_label/five_label_eval/infer.py)、[frames.py](../../script/five_label/five_label_eval/frames.py)、[paths.py](../../script/five_label/five_label_eval/paths.py)、[eval_paths.json](../../config/eval_paths.json) 与 [inference-entry.md](../eval/inference-entry.md)、[input-record.md](../eval/input-record.md)、[output-contract.md](../eval/output-contract.md)、[prompt.md](../eval/prompt.md) 之间的接口缺口。
 
 > 注：经实读核对，[inference-entry.md](../eval/inference-entry.md) §1–§2 引用 `infer.py` 行号（如 `main` 74 行、`--backend` 84 行）较当前工作树偏移 2 行（实际为 76 行、86 行）；下文均以 `07d9c8e` 实测行号为准。
 
-### 1.1 `script/five_label_eval/infer.py` 与 `inference-entry.md` 缺口
+### 1.1 `script/five_label/five_label_eval/infer.py` 与 `inference-entry.md` 缺口
 
 | 维度 | 现状（`07d9c8e` 实读） | 契约/方案要求 | 缺口与影响 |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@
 | `model_id` 身份与防 `fake` 混入 | `infer.py:91–92` 仅在 `fake` 时强制 `--model-id fake`；非 `fake` 时无校验；跨模型报告拦截 `fake` 未实现（`DF-037`） | [inference-entry.md](../eval/inference-entry.md) §4 要求 `model_id` 含基础权重 + adapter/合并版本 + 权重摘要，不得只写模型名；`DF-037` 要求跨模型比较拦截 `fake` | 缺少 `model_id` 规范守卫与运行侧元信息落盘（记录推理引擎、解码参数、权重快照摘要与单条耗时） |
 | 独占写与崩溃恢复 | `infer.py:112` 先全量构造列表再一次性 `open("x")` 写入 | [base-model-eval-plan.md](../eval/base-model-eval-plan.md) §8.1 要求无中断崩溃且未处理数明确；[inference-entry.md](../eval/inference-entry.md) §6 禁止覆盖或原地追加 | 若 314 条评测在第 200 条崩溃，内存列表全部丢失；应采用启动即独占创建 `open("x")` + 逐条写入 `flush`，中断后换新 `run_id` 重跑 |
 
-### 1.2 `script/five_label_eval/frames.py` 与 `config/eval_paths.json` 缺口
+### 1.2 `script/five_label/five_label_eval/frames.py` 与 `config/eval_paths.json` 缺口
 
 | 维度 | 现状（`07d9c8e` 实读） | 契约/决策要求 | 缺口与影响 |
 | --- | --- | --- | --- |
@@ -52,7 +52,7 @@
 
 | 核对类别 | 仓内已有记录（不可代替现场复核） | 本轮尚未核验（`待训练机实测核对`） |
 | --- | --- | --- |
-| 入口与工作区 | `ssh liuyang@100.70.83.68`（必须显式写用户名，主机名 `dell-Precision-3660` 不可省略用户名）；项目落点 `/home/liuyang/文档/TensileAgent-Finetune`（非 git 仓库），见 `DF-046` 与 [training-machine-review-runbook.md](../training-machine-review-runbook.md) §2 | 当前工作区 `script/five_label_eval/`、`docs/`、`data/sub_video/manifest.json`、`data/subvideo-review/reviews.json`、`data/splits/three-fold/test.json` 是否已与本机最新提交一致 |
+| 入口与工作区 | `ssh liuyang@100.70.83.68`（必须显式写用户名，主机名 `dell-Precision-3660` 不可省略用户名）；项目落点 `/home/liuyang/文档/TensileAgent-Finetune`（非 git 仓库），见 `DF-046` 与 [training-machine-review-runbook.md](../training-machine-review-runbook.md) §2 | 当前工作区 `script/five_label/five_label_eval/`、`docs/`、`data/sub_video/manifest.json`、`data/subvideo-review/reviews.json`、`data/splits/three-fold/test.json` 是否已与本机最新提交一致 |
 | CPU / 内存 / 磁盘 / 媒体工具 | 32 核、可用内存约 122 GB、`~/文档` 所在分区可用 536 GB、`ffmpeg`/`ffprobe` 4.4.2、`/home/liuyang/miniconda3/envs/agent/bin/python3.11`（3.11.15），见 [training-machine-review-runbook.md](../training-machine-review-runbook.md) §2.1 | 当前实时磁盘余量（每套 8B–9B BF16 权重约需 16–20 GB `[外部文档/待训练机核实]`） |
 | GPU 与驱动 | 仅在 `DF-044` / `DEC-003` 中提到「受 4090 显存限制」，**无本轮 `nvidia-smi` 实测记录** | GPU 确切型号、卡数、总显存、当前空闲显存、占用进程、驱动版本与支持的最高 CUDA 版本 |
 | 推理框架与依赖 | 仅确认 `agent` 环境 Python 3.11.15 | 全部 conda/venv 环境列表；CUDA Toolkit、PyTorch（含 `torch.cuda.is_bf16_supported()`）、`transformers`、`vllm`、`sglang`、`accelerate`、`bitsandbytes`、`flash-attn`、`decord`、`av`、`qwen-vl-utils`、`httpx`、`pillow`、`opencv-python` 实际版本 |
@@ -184,7 +184,7 @@ sha256sum \
   data/splits/three-fold/test.json \
   data/splits/three-fold/*.json \
   docs/label.md \
-  script/five_label_eval/prompts/five_label_v2.txt 2>/dev/null || true
+  script/five_label/five_label_eval/prompts/five_label_v2.txt 2>/dev/null || true
 
 echo "=== EVAL_PATHS CURRENT ==="
 cat config/eval_paths.json 2>/dev/null || echo "config/eval_paths.json missing"
@@ -198,7 +198,7 @@ cat config/eval_paths.json 2>/dev/null || echo "config/eval_paths.json missing"
   - `data/sub_video/manifest.json`: `c70686630c8fa0277305cc25a09821bc04ab853f6ce8a6ac3ca795998c08ac0f`
   - `data/subvideo-review/reviews.json`（`review_store`）: `c2a0ab5df72023de2527a3bf0a35ade758ffd3da994eac5563d4a21bb38cb3c8`
   - `data/splits/three-fold/test.json`（固定 test 划分）: `26fc3070662b8ac2c8683a50bd8dea9c78a96162ad5e4c0e83a6afc454c7d8dc`（其余 6 份三折划分及 `manifest.json` 须与本机逐行一致）
-  - `script/five_label_eval/prompts/five_label_v2.txt`: `cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`（[prompt.md](../eval/prompt.md) §5）
+  - `script/five_label/five_label_eval/prompts/five_label_v2.txt`: `cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`（[prompt.md](../eval/prompt.md) §5）
 - **媒体文件完整性红线（必读）**：
   - 上方 `find ... | wc -l`（期望 `110 / 110 / 1,633`）**仅为目录数量初筛，绝不能替代逐文件 SHA-256 核对**。
   - 在启动正式评测抽帧前，须对照可信清单（[data/sub_video/manifest.json](../../data/sub_video/manifest.json) 中 `sources[].source_sha256`、`sources[].roi_sha256`、`candidates[].output.sha256` 及 `data/roi/manifest.json`）对训练机上的 `data/videos/*.mp4`、`data/roi/videos/*.mp4` 与 `data/sub_video/videos/*.mp4` 做**全量逐文件 `sha256sum` 核对**（严格只读，零缺失、零不符方可通过）。
@@ -228,7 +228,7 @@ cat config/eval_paths.json 2>/dev/null || echo "config/eval_paths.json missing"
 3. **重依赖隔离**：`infer.py` 主框架与 `http` backend 仅依赖标准库 + `httpx`（已在 [pyproject.toml](../../pyproject.toml) 开发依赖中）；`transformers` backend 采用惰性导入（仅在 `--backend transformers` 时导入），保证本机 Mac 与 CI 全量 `pytest` 无 GPU/无 `torch` 负担。
 
 ```text
-script/five_label_eval/
+script/five_label/five_label_eval/
 ├── frames.py                  # [小幅补齐] 对齐默认 8 帧、记录抽帧口径参数与 L3 PNG 宽高/SHA-256
 ├── infer.py                   # [扩展] 保留 main(argv=None) -> int；新增 --backend http、--frames-dir、超时与逐条落盘
 └── backends/                  # [新增薄目录]
@@ -275,7 +275,7 @@ script/five_label_eval/
 
 ## 4. 来源与失效条件
 
-- **仓内依据**：[docs/TODO.md](../TODO.md)、[DEC-003](../decisions/0003-five-label-eval-scope.md)、[DEC-005](../decisions/0005-frame-correspondence-evidence.md)、[docs/facts.yaml](../facts.yaml)（`DF-037`、`DF-044`、`DF-046`、`DF-051`、`DF-052`）、[docs/training-machine-review-runbook.md](../training-machine-review-runbook.md)、[docs/design-test.md](../design-test.md)、[docs/eval/base-model-eval-plan.md](../eval/base-model-eval-plan.md)、[docs/eval/inference-entry.md](../eval/inference-entry.md)、[docs/eval/input-record.md](../eval/input-record.md)、[docs/eval/output-contract.md](../eval/output-contract.md)、[docs/eval/prompt.md](../eval/prompt.md)、[docs/eval/agent-handoff-contract-draft.md](../eval/agent-handoff-contract-draft.md)、[docs/research/minicpm-video-loading.md](minicpm-video-loading.md)、[script/five_label_eval/infer.py](../../script/five_label_eval/infer.py)、[script/five_label_eval/frames.py](../../script/five_label_eval/frames.py)、[script/five_label_eval/paths.py](../../script/five_label_eval/paths.py)、[config/eval_paths.json](../../config/eval_paths.json)、[pyproject.toml](../../pyproject.toml)。
+- **仓内依据**：[docs/TODO.md](../TODO.md)、[DEC-003](../decisions/0003-five-label-eval-scope.md)、[DEC-005](../decisions/0005-frame-correspondence-evidence.md)、[docs/facts.yaml](../facts.yaml)（`DF-037`、`DF-044`、`DF-046`、`DF-051`、`DF-052`）、[docs/training-machine-review-runbook.md](../training-machine-review-runbook.md)、[docs/design-test.md](../design-test.md)、[docs/eval/base-model-eval-plan.md](../eval/base-model-eval-plan.md)、[docs/eval/inference-entry.md](../eval/inference-entry.md)、[docs/eval/input-record.md](../eval/input-record.md)、[docs/eval/output-contract.md](../eval/output-contract.md)、[docs/eval/prompt.md](../eval/prompt.md)、[docs/eval/agent-handoff-contract-draft.md](../eval/agent-handoff-contract-draft.md)、[docs/research/minicpm-video-loading.md](minicpm-video-loading.md)、[script/five_label/five_label_eval/infer.py](../../script/five_label/five_label_eval/infer.py)、[script/five_label/five_label_eval/frames.py](../../script/five_label/five_label_eval/frames.py)、[script/five_label/five_label_eval/paths.py](../../script/five_label/five_label_eval/paths.py)、[config/eval_paths.json](../../config/eval_paths.json)、[pyproject.toml](../../pyproject.toml)。
 - **同系列关联专题**：[vlm-8b-9b-model-comparison.md](vlm-8b-9b-model-comparison.md) · [model-input-frame-sampling-options.md](model-input-frame-sampling-options.md)。
 
-**失效条件：**当 `script/five_label_eval/infer.py`、`frames.py` 或 `paths.py` 的 CLI 参数、行号、校验逻辑或 `five-label-input-record/3` schema 发生变更；当训练机完成 §2.2 体检并更新 `config/eval_paths.json` 的 `gpu-train` 配置；当训练机入口、解释器路径、模型权重路径或第 2 批关键文件（`manifest.json`、`reviews.json`、`test.json`、`five_label_v2.txt`）摘要发生变化；或当任一真实推理 backend 落地实现时，本文受影响的缺口分析、只读体检命令与规划条目须重新核对。本文仅作前置核对与实施规划，不构成评测或实施授权。
+**失效条件：**当 `script/five_label/five_label_eval/infer.py`、`frames.py` 或 `paths.py` 的 CLI 参数、行号、校验逻辑或 `five-label-input-record/3` schema 发生变更；当训练机完成 §2.2 体检并更新 `config/eval_paths.json` 的 `gpu-train` 配置；当训练机入口、解释器路径、模型权重路径或第 2 批关键文件（`manifest.json`、`reviews.json`、`test.json`、`five_label_v2.txt`）摘要发生变化；或当任一真实推理 backend 落地实现时，本文受影响的缺口分析、只读体检命令与规划条目须重新核对。本文仅作前置核对与实施规划，不构成评测或实施授权。

@@ -1,12 +1,12 @@
 # prompt：正文位置 · 约束项与评分器行为 · 版本与冻结
 
-**失效条件：** v1 或 v2 正文文件被改动或换版本号；`prompt_id` 形态改变；现行 v2 正文取值字面量与 `script/five_label_eval/score.py` 的 `SINGLES`／`MULTIS` 不一致；`script/five_label_eval/score.py` 的 `_extract()`／`allowed()`／`truth_cell()` 判定行改变；冻结入口 `versioning/prompts.py` 落地本仓库或改变产物形态。以上任一发生，本文的约束项对照表与版本策略都须重新核对。
+**失效条件：** v1 或 v2 正文文件被改动或换版本号；`prompt_id` 形态改变；现行 v2 正文取值字面量与 `script/five_label/five_label_eval/score.py` 的 `SINGLES`／`MULTIS` 不一致；`script/five_label/five_label_eval/score.py` 的 `_extract()`／`allowed()`／`truth_cell()` 判定行改变；冻结入口 `versioning/prompts.py` 落地本仓库或改变产物形态。以上任一发生，本文的约束项对照表与版本策略都须重新核对。
 
 ## 1. 现行 v2 正文的位置
 
 | 项 | 值 |
 | --- | --- |
-| 路径 | `script/five_label_eval/prompts/five_label_v2.txt` |
+| 路径 | `script/five_label/five_label_eval/prompts/five_label_v2.txt` |
 | 本分支落地状态 | **已落地**。v2 为现行正文；v1 留作历史身份 |
 | 规模 | 19 行 |
 | 现行版本号 | v2 |
@@ -32,7 +32,7 @@
 ## 3. 版本策略
 
 - **改一个字即新版本号**：不改字面量、只改措辞也换版本，因为身份按文件字节计算，任何字节变化都会改变 `prompt_id`。
-- **身份形态**：`prompt@sha256:<摘要>`，前缀常量 `PROMPT_ID_PREFIX = "prompt@sha256:"`，函数 `prompt_id_for_bytes`（见 `script/five_label_eval/prompt_id.py`）。`load_prompt` 返回「原文（不 strip）+ 身份」，即送模型的文本与算摘要的字节是同一份。
+- **身份形态**：`prompt@sha256:<摘要>`，前缀常量 `PROMPT_ID_PREFIX = "prompt@sha256:"`，函数 `prompt_id_for_bytes`（见 `script/five_label/five_label_eval/prompt_id.py`）。`load_prompt` 返回「原文（不 strip）+ 身份」，即送模型的文本与算摘要的字节是同一份。
 - **版本号与摘要双记**：批次记录里既写人可读版本 `v2`（历史批次为 `v1`），也写 `prompt_id`；`score.py` 只校验一批内 `prompt_id` 唯一（288–291 行），不解析版本语义。
 - **不允许同名改动**：已用于批次的版本号不得再改内容，只能新增版本并留下历史正文文件。
 
@@ -50,11 +50,11 @@
 
 ## 5. 术语同步现状与版本标签处置
 
-**术语同步（第一条实例，现已完成）**：v1 正文已随评测切片合入本分支，单值三类的不确定值为 `无法判断`；v1 的模式／位置取值清单现已过时。按当前字节重算的 `prompt_id` 为 `prompt@sha256:4066d161c757131d9398db76e8a4eef0399fc73a73480b20dace53d9bc2ee794`（由 `script/five_label_eval/prompt_id.py` 的 `load_prompt` 算出，与 `shasum -a 256 script/five_label_eval/prompts/five_label_v1.txt` 一致）。
+**术语同步（第一条实例，现已完成）**：v1 正文已随评测切片合入本分支，单值三类的不确定值为 `无法判断`；v1 的模式／位置取值清单现已过时。按当前字节重算的 `prompt_id` 为 `prompt@sha256:4066d161c757131d9398db76e8a4eef0399fc73a73480b20dace53d9bc2ee794`（由 `script/five_label/five_label_eval/prompt_id.py` 的 `load_prompt` 算出，与 `shasum -a 256 script/five_label/five_label_eval/prompts/five_label_v1.txt` 一致）。
 
-**版本标签处置**：历史文件名与历史批次人可读版本标签仍为 `v1`，现行为 `v2`。旧字面量 `无法确定` 的字节确实进过本分支，但只存在于同一次 squash 合并的中间提交 `2baf363`（该版正文 sha256 `4d01a48ee1fe0015bfdde6dc40ada1549ef5991a70a6afab9592bdd9514ecb27`，`git show 2baf363:script/five_label_eval/prompts/five_label_v1.txt | grep -c 无法确定` 为 5），当日提交 `29a7688` 即订正为当时的字面量（`4066d161c757131d9398db76e8a4eef0399fc73a73480b20dace53d9bc2ee794`，见上段）；本分支从未推送（`codeup`／`github` 的 `git ls-remote --heads` 只列出 `main` 与各自一条备份／重构分支，没有 `feat/tensileagent-finetune`），也没有任何批次或评测记录引用过旧摘要（全仓 `grep -rn 4d01a48e` 无命中），因此不存在需要区分的「旧 v1」。保持 `v1` 标签的理由不是「字节从未变过」，而是旧字节无任何引用者、当时尚未获升 v2 的授权。此后正文任何字节变化都换新 `prompt_id`，且须同步更新引用 v1 的评测记录说明。
+**版本标签处置**：历史文件名与历史批次人可读版本标签仍为 `v1`，现行为 `v2`。旧字面量 `无法确定` 的字节确实进过本分支，但只存在于同一次 squash 合并的中间提交 `2baf363`（该版正文 sha256 `4d01a48ee1fe0015bfdde6dc40ada1549ef5991a70a6afab9592bdd9514ecb27`，`git show 2baf363:script/five_label/five_label_eval/prompts/five_label_v1.txt | grep -c 无法确定` 为 5），当日提交 `29a7688` 即订正为当时的字面量（`4066d161c757131d9398db76e8a4eef0399fc73a73480b20dace53d9bc2ee794`，见上段）；本分支从未推送（`codeup`／`github` 的 `git ls-remote --heads` 只列出 `main` 与各自一条备份／重构分支，没有 `feat/tensileagent-finetune`），也没有任何批次或评测记录引用过旧摘要（全仓 `grep -rn 4d01a48e` 无命中），因此不存在需要区分的「旧 v1」。保持 `v1` 标签的理由不是「字节从未变过」，而是旧字节无任何引用者、当时尚未获升 v2 的授权。此后正文任何字节变化都换新 `prompt_id`，且须同步更新引用 v1 的评测记录说明。
 
-**v2 版本记录（2026-11-16）**：用户已授权升 v2。文件 `script/five_label_eval/prompts/five_label_v2.txt` 的 sha256 为 `cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`，`prompt_id` 为 `prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`。相对 v1，模式／位置取值清单删除「无」；未断裂／未夹紧时按可见证据作答、证据不足答「无法判断」。v1 文件保留且字节未变，sha256 为 `4066d161c757131d9398db76e8a4eef0399fc73a73480b20dace53d9bc2ee794`。批量评测须在新 prompt 版本下重跑，旧批次 `prompt_id` 不可混用。
+**v2 版本记录（2026-11-16）**：用户已授权升 v2。文件 `script/five_label/five_label_eval/prompts/five_label_v2.txt` 的 sha256 为 `cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`，`prompt_id` 为 `prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`。相对 v1，模式／位置取值清单删除「无」；未断裂／未夹紧时按可见证据作答、证据不足答「无法判断」。v1 文件保留且字节未变，sha256 为 `4066d161c757131d9398db76e8a4eef0399fc73a73480b20dace53d9bc2ee794`。批量评测须在新 prompt 版本下重跑，旧批次 `prompt_id` 不可混用。
 
 ## 6. 不在 v1 范围、列为待决
 

@@ -55,7 +55,7 @@
 1. **画幅两极分化且小图占比高**：第 2 批 1,633 条候选中 `w_le_200`（宽 ≤ 200，最小 60×80）占 **881 条（53.9%）**、`w_200_400` 占 **448 条（27.4%）**、`w_gt_400`（最大 924×1232）占 **304 条（18.6%）**；
 2. **细粒度局部与时序并重**：需同时辨认全局状态跃迁（`未断裂 / 发生断裂 / 已断裂`）、夹具相对位置（`标距内 / 标距外非根部 / 夹持根部`）与微小局部现象（`颈缩 / 开裂 / 界面分离 / 断后脱夹 / 未夹紧`）；
 3. **固定 8 帧 + 强血缘绑定**：按 `DF-044` 统一 8 帧，且为满足 [DEC-005](../decisions/0005-frame-correspondence-evidence.md) 按次抽帧取证，**必须优先将 `frames.py` 预抽好的 8 张 L3 PNG 列表送入模型**（绑定 `five-label-input-record/3` 的 `clip_to_model_input`），避免把 MP4 交给服务端二次抽帧导致帧号漂移；
-4. **严格中文嵌套 JSON 契约**：现行 [five_label_v2.txt](../../script/five_label_eval/prompts/five_label_v2.txt) 要求只输出单个 5 顶层键、11 叶字段中文 JSON，禁止围栏与前后缀解释，[score.py](../../script/five_label_eval/score.py) 不做字面量归一化（[output-contract.md](../eval/output-contract.md) §1–§2）。
+4. **严格中文嵌套 JSON 契约**：现行 [five_label_v2.txt](../../script/five_label/five_label_eval/prompts/five_label_v2.txt) 要求只输出单个 5 顶层键、11 叶字段中文 JSON，禁止围栏与前后缀解释，[score.py](../../script/five_label/five_label_eval/score.py) 不做字面量归一化（[output-contract.md](../eval/output-contract.md) §1–§2）。
 
 ### 3.1 七家族视频输入机制与场景适配对照表
 
@@ -74,7 +74,7 @@
 ### 3.2 跨模型评测的关键方法论注意事项
 
 1. **Thinking 模型与严格单 JSON 契约的冲突处置**：
-   - 现行 [score.py](../../script/five_label_eval/score.py) 与 [output-contract.md](../eval/output-contract.md) §2 要求 `raw_output` 只能包含一个干净 JSON 对象；一旦模型在正文前输出 `<think>...</think>`，即使末尾给出合法 JSON，也会触发 `surrounding_text_or_fence` 令 `strict_format_valid=False`，而如果 `<think>` 内部举例写出第二个 `{...}` 片段，整条样本会直接判 `extraction_failed`。
+   - 现行 [score.py](../../script/five_label/five_label_eval/score.py) 与 [output-contract.md](../eval/output-contract.md) §2 要求 `raw_output` 只能包含一个干净 JSON 对象；一旦模型在正文前输出 `<think>...</think>`，即使末尾给出合法 JSON，也会触发 `surrounding_text_or_fence` 令 `strict_format_valid=False`，而如果 `<think>` 内部举例写出第二个 `{...}` 片段，整条样本会直接判 `extraction_failed`。
    - **处置纪律**：首轮基座摸底优先选用 **非思考 / Instruct 模式**（如 `Qwen3-VL-8B-Instruct`、`InternVL3-8B`、`MiniCPM-V-4.5`、`Ovis2.5-9B(enable_thinking=False)`）；若评测 `Qwen3-VL-8B-Thinking`、`GLM-4.1V-9B-Thinking` 等思考型变体，必须明确是否启用服务端 `--reasoning-parser` 仅把最终 `message.content` 写入 `raw_output`（并将思考过程另存 `run_meta`），且须与无 parser 的直出模式拆分为不同 `run_id`、并在报告中如实披露（不得把服务端剥离后的结果冒充模型原生无前后缀遵循能力）。
    - **特别针对 `GLM-4.1V-9B-Thinking` 的 `<answer>...</answer>` 剩余冲突**：因 vLLM `glm45` parser 仍保留 `<answer>...</answer>`（非 special token，`skip_special_tokens=True` 不移除），开启 `glm45` 后送入 `score.extract` 仍会命中 `surrounding_text_or_fence` 并令 `strict_format_valid=False` `[外部文档/待训练机核实]`。评测该模型前须二选一拍板：**（默认）保留原生格式罚分**，维持全部候选模型在同一套五类严格单 JSON 契约下公平打分；或**（须经批准）新增独立标明身份的 `<answer>` 解包模式**（独立 `run_id` 并在报告显式披露，绝不静默解包，也不得把开启 `glm45` 写成已实现严格 JSON 兼容）。
 2. **受控约束解码（`guided_json` / `response_format`）边界**：
@@ -82,7 +82,7 @@
 3. **「多图 `image_url`」与「原生视频张量」通道差异**：
    - 对 MiniCPM-V-4.5（3D-Resampler + `temporal_ids`）、Qwen3-VL（Interleaved-MRoPE）与 Keye-VL-1.5（Slow-Fast），同一组 8 张 L3 PNG 经标准 OpenAI `image_url` 多图接口 vs 原生视频张量接口，其视觉编码路径可能不等价 `[外部文档/待训练机核实]`。必须将输入通道类型（`multi_image_png` vs `video_frames_tensor`）写入运行身份，按 [design-test.md](../design-test.md) §4.1 明确跨模型对比反映的是「模型 + 对应输入配置」的整体表现。
 4. **时间戳提示与画幅三档红线**：
-   - [five_label_v2.txt](../../script/five_label_eval/prompts/five_label_v2.txt) 第 1 行允许模型看到帧图像、帧顺序与每帧相对时间戳，但**严禁传入文件名、路径、`candidate_id` 或原视频绝对时间**；未来 3b 顺序对照须移除或重写时间戳与 `temporal_ids` 防泄露（见 [minicpm-video-loading.md](minicpm-video-loading.md) §6 第 5 条）。
+   - [five_label_v2.txt](../../script/five_label/five_label_eval/prompts/five_label_v2.txt) 第 1 行允许模型看到帧图像、帧顺序与每帧相对时间戳，但**严禁传入文件名、路径、`candidate_id` 或原视频绝对时间**；未来 3b 顺序对照须移除或重写时间戳与 `temporal_ids` 防泄露（见 [minicpm-video-loading.md](minicpm-video-loading.md) §6 第 5 条）。
    - 无论模型内部是否将小画幅插值到 448×448，评测报告均须严格按 [eval-subset.md](../eval/eval-subset.md) §3 的 L2 原始宽度三档（`w_le_200` / `w_200_400` / `w_gt_400`）分列输出，不得跨档合并。
 
 ---
@@ -108,7 +108,7 @@
 ### 5.1 仓内已核实证据
 
 - [docs/TODO.md](../TODO.md)（§2 `EVAL-DESIGN` 后续前置工作）、[docs/decisions/0003-five-label-eval-scope.md](../decisions/0003-five-label-eval-scope.md)（`DEC-003`）、[docs/decisions/0005-frame-correspondence-evidence.md](../decisions/0005-frame-correspondence-evidence.md)（`DEC-005`）、[docs/facts.yaml](../facts.yaml)（`DF-016`、`DF-043`、`DF-044`、`DF-051`、`DF-052`）。
-- [docs/research/minicpm-video-loading.md](minicpm-video-loading.md)、[docs/design-test.md](../design-test.md)、[docs/eval/base-model-eval-plan.md](../eval/base-model-eval-plan.md)、[docs/eval/inference-entry.md](../eval/inference-entry.md)、[docs/eval/output-contract.md](../eval/output-contract.md)、[docs/eval/eval-subset.md](../eval/eval-subset.md)、[script/five_label_eval/score.py](../../script/five_label_eval/score.py)、[script/five_label_eval/prompts/five_label_v2.txt](../../script/five_label_eval/prompts/five_label_v2.txt)、[data/sub_video/manifest.json](../../data/sub_video/manifest.json)。
+- [docs/research/minicpm-video-loading.md](minicpm-video-loading.md)、[docs/design-test.md](../design-test.md)、[docs/eval/base-model-eval-plan.md](../eval/base-model-eval-plan.md)、[docs/eval/inference-entry.md](../eval/inference-entry.md)、[docs/eval/output-contract.md](../eval/output-contract.md)、[docs/eval/eval-subset.md](../eval/eval-subset.md)、[script/five_label/five_label_eval/score.py](../../script/five_label/five_label_eval/score.py)、[script/five_label/five_label_eval/prompts/five_label_v2.txt](../../script/five_label/five_label_eval/prompts/five_label_v2.txt)、[data/sub_video/manifest.json](../../data/sub_video/manifest.json)。
 - 同系列关联专题：[model-input-frame-sampling-options.md](model-input-frame-sampling-options.md) · [eval-preflight-and-adapter-plan.md](eval-preflight-and-adapter-plan.md)。
 
 ### 5.2 外部参考边界（均标记 `[外部文档/待训练机核实]`）

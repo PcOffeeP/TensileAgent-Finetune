@@ -21,7 +21,7 @@
    - **`v2_ep2_fullres`（中画幅 `断裂状态` 与误报收敛最好）**：`w_200_400` `断裂状态` 升至五方最高 **`68.18% (15/22)`**（较 v1 Ep3 `+4.55 pp`，`未断裂` 误报收窄至 2 条），但 `w_le_200` `断裂状态` 回落至 `48.48% (16/33)`、`w_gt_400` `五类全对` 回落至 `21.43% (3/14)`。
    - **`v2_ep3_fullres`（现象项改善，窄画幅状态与中画幅模式小幅回落）**：相对 `v1_ep3_fullres`，改善项包括 `w_le_200` `断裂模式`（`+10.53 pp` 至 `36.84%`）、`伸长`（`+9.09 pp` 至 `51.52%`）、`颈缩`（`+9.09 pp` 至 `96.97%`）、`界面分离`（`+6.06 pp` 至 `96.97%`）与 `w_200_400` `伸长`/`颈缩`（`+9.09 pp / +4.55 pp`）；回落项包括 `w_le_200` `断裂状态` 少判对 2 条（`17/33 → 15/33`，`-6.06 pp`）、`断裂位置` 少判对 2 条（`7/19 → 5/19`，`-10.53 pp`）、`w_200_400` `断裂模式` 少判对 1 条（`4/7 → 3/7`，`-14.29 pp`）及 `w_gt_400` `五类全对` 少 1 条（`5/14 → 4/14`，`-7.14 pp`），而 `w_200_400` / `w_gt_400` `断裂状态` 与 v1 Ep3 持平（`63.64%` / `71.43%`）。
 3. **Ep3 探索性五模式时序探针（`images/16f`，345/345 = 100% 严格 JSON；非正式 `temporal_probe compare` 验收口径）**：
-   - **口径边界声明**：该组 5 模式多图探针在推理时未显式传 `--max-pixels`，5 份 `meta/tp_*_predictions.jsonl.meta.json` 均记录 `max_pixels=null` 与 `http_server_default_unverified`，**未通过 `script/five_label_eval/temporal_probe.py` 的正式 `compare` 像素上限校验**（`effective max_pixels is unverified`），因此仅由 `width_band_report.py` 汇总作为**探索性观测记录**，不作为正式机器校验的时序对照证明；如需正式对照，须按 [`fold0-val-69-baseline-and-eval-checklist.md`](../fold0-val-69-baseline-and-eval-checklist.md) 显式指定多图 `max_pixels` 重跑并运行 `temporal_probe compare`。
+   - **口径边界声明**：该组 5 模式多图探针在推理时未显式传 `--max-pixels`，5 份 `meta/tp_*_predictions.jsonl.meta.json` 均记录 `max_pixels=null` 与 `http_server_default_unverified`，**未通过 `script/five_label/five_label_eval/temporal_probe.py` 的正式 `compare` 像素上限校验**（`effective max_pixels is unverified`），因此仅由 `width_band_report.py` 汇总作为**探索性观测记录**，不作为正式机器校验的时序对照证明；如需正式对照，须按 [`fold0-val-69-baseline-and-eval-checklist.md`](../fold0-val-69-baseline-and-eval-checklist.md) 显式指定多图 `max_pixels` 重跑并运行 `temporal_probe compare`。
    - **探索性观测现象**：`repeat_first`（静帧重复）下，`w_le_200` 与 `w_gt_400` 的 `断裂状态` 较 `tp_original` 分别下降 **`-27.27 pp`**（`54.55% → 27.27%`）和 **`-21.43 pp`**（`71.43% → 50.00%`），`w_200_400` 上升 **`+4.55 pp`**（`59.09% → 63.64%`，`13/22 → 14/22`），同时三档 `断裂模式`/`断裂位置` 均大幅回落；`reverse`（倒序）三档 `断裂状态` 均下降（`-6.06 pp / -4.55 pp / -14.29 pp`），`w_gt_400` `断裂模式` 下降 `-50.00 pp`；`single_mid`（单中帧）在 `w_le_200` 触发 `81.82% (27/33)` 主动拒答（`断裂状态 -45.45 pp`）。
 4. **遗留短板（明确下一步 Fold 0 v3 与 B3 方向）**：
    - **`已断裂` 仍受类别极端稀疏制约**：Fold 0 训练集仅 61/950 条（6.4%，`w_le_200` 49 条 / `w_200_400` 8 条 / `w_gt_400` 4 条），`val69` 中仅 4 条 `已断裂`（三档 2/1/1），已规划 Fold 0 v3 轻量 2× 上采样对照（PR #20）并结合后续人工复核 B3 解锁 Fold 1/2 扩充真实来源。
@@ -33,7 +33,7 @@
 
 - **评测主机与引擎**：`ibgua05`（单卡 `NVIDIA A40 48 GB`，`GPU 0`），独立 `vlm-eval` 环境（`vLLM 0.35.0`，纯系统 `PATH` 隔离，评测完成后已停服核实显存归零）。
 - **推理契约与 Token 逐条对齐核验**：
-  - Prompt：`prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`（`script/five_label_eval/prompts/five_label_v2.txt`），`temperature=0.0, max_tokens=512`。
+  - Prompt：`prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`（`script/five_label/five_label_eval/prompts/five_label_v2.txt`），`temperature=0.0, max_tokens=512`。
   - Run A `<video>` 16 帧全部省略 `--max-pixels`（`max_pixels=null`）。经逐条比对 `meta/runa_ep{1,2,3}_predictions.jsonl.meta.json` 与 `20261209-qwen3-vl-8b-fold0-video16f-fullres-val69/meta/{base,sft_ep3}_fullres_predictions.jsonl.meta.json`：**全部 3 个 Epoch 的 69 条 `input_id` 与 `prompt_tokens` 与 `base_fullres` 及 `v1_ep3_fullres` 均 `0` 差异**（`w_le_200`: `[838, 1062]`、`w_200_400`: `[1182, 2214]`、`w_gt_400`: `[2446, 6198]`）。
   - 所有 Run A（3×69）、Run B（3×69）、坏视频校验（3×12）与 5 模式时序探针（5×69=345）请求均 **`0` 失败、`0` 超时、100.00% 严格单 JSON 合法**。
 
@@ -109,7 +109,7 @@
 
 ## 5. Ep3 探索性五模式时序探针（`images/16f`，345/345 严格单 JSON；未过 `temporal_probe compare` 正式像素上限校验）
 
-> **边界提示**：本节 5 模式多图请求均未显式传 `--max-pixels`（`meta/tp_*_predictions.jsonl.meta.json` 记录 `max_pixels=null`、`effective_image_processor=http_server_default_unverified`），因而不满足 `script/five_label_eval/temporal_probe.py` `compare` 子命令的显式 `max_pixels` 校验门槛。下表由通用分档工具 [`paired_5mode_tp_ep3.md`](paired_5mode_tp_ep3.md)（结构化 JSON 见 [`paired_5mode_tp_ep3.json`](paired_5mode_tp_ep3.json)）生成，**仅作探索性观测归档**；正式时序对照须按 [`fold0-val-69-baseline-and-eval-checklist.md`](../fold0-val-69-baseline-and-eval-checklist.md) 显式指定多图 `max_pixels` 重跑并经 `temporal_probe compare` 验收。
+> **边界提示**：本节 5 模式多图请求均未显式传 `--max-pixels`（`meta/tp_*_predictions.jsonl.meta.json` 记录 `max_pixels=null`、`effective_image_processor=http_server_default_unverified`），因而不满足 `script/five_label/five_label_eval/temporal_probe.py` `compare` 子命令的显式 `max_pixels` 校验门槛。下表由通用分档工具 [`paired_5mode_tp_ep3.md`](paired_5mode_tp_ep3.md)（结构化 JSON 见 [`paired_5mode_tp_ep3.json`](paired_5mode_tp_ep3.json)）生成，**仅作探索性观测归档**；正式时序对照须按 [`fold0-val-69-baseline-and-eval-checklist.md`](../fold0-val-69-baseline-and-eval-checklist.md) 显式指定多图 `max_pixels` 重跑并经 `temporal_probe compare` 验收。
 
 | 探针模式（`qwen3vl-fold0-v2-ep3`） | `w_le_200` `断裂状态`（`unc` / 相对 `orig` Δ） | `w_200_400` `断裂状态`（`unc` / 相对 `orig` Δ） | `w_gt_400` `断裂状态`（`unc` / 相对 `orig` Δ） | `断裂模式`（三档） |
 | --- | --- | --- | --- | --- |

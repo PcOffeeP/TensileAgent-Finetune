@@ -94,21 +94,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Detect changes under script/subvideo_generation/
+      - name: Detect changes under script/five_label/subvideo_generation/
         id: changes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           git diff --name-status --no-renames -z "$BASE_SHA...HEAD" > /tmp/pr_changed_files.z
           set +e
-          python3 -m script.checks.pr_policy --check-prefix script/subvideo_generation/ --name-status-z-from /tmp/pr_changed_files.z
+          python3 -m script.checks.pr_policy --check-prefix script/five_label/subvideo_generation/ --name-status-z-from /tmp/pr_changed_files.z
           rc=$?
           set -e
           if [ "$rc" -eq 0 ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           elif [ "$rc" -eq 1 ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "No changes under script/subvideo_generation/; skipping subvideo generation suite cleanly."
+            echo "No changes under script/five_label/subvideo_generation/; skipping subvideo generation suite cleanly."
           else
             echo "❌ Prefix detection failed with exit code $rc (must not silently skip)." >&2
             exit "$rc"
@@ -129,8 +129,8 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: uv sync --frozen --no-install-project
 
-      - name: Run script/subvideo_generation/tests
+      - name: Run script/five_label/subvideo_generation/tests
         if: steps.changes.outputs.run == 'true'
         run: |
           PYTHONDONTWRITEBYTECODE=1 uv run --no-project pytest -q -p no:cacheprovider \
-            script/subvideo_generation/tests
+            script/five_label/subvideo_generation/tests

@@ -10,7 +10,7 @@
 
 - **仓内核对基线**：`feat/tensileagent-finetune` 提交 `07d9c8e6030f62ac604a186b777ab1b7dc280e42`；当前生效第 2 批子视频清单 [data/sub_video/manifest.json](../../data/sub_video/manifest.json)（SHA-256 `c70686630c8fa0277305cc25a09821bc04ab853f6ce8a6ac3ca795998c08ac0f`，共 1,633 条候选 = 开发集 1,319 条 + 固定 test 314 条）。
 - **固定 test 隔离红线**：固定 test（314 条候选、200 个锚点）**严禁参与任何抽帧口径选型或参数调优**；下文所有方案对比与决策依据均严格限定在开发集（1,319 条候选、955 个锚点）内计算。
-- **只给方案、不代拍板**：本文不修改 `script/five_label_eval/frames.py` 或输入记录 schema，须经用户确认 §5 待决项后再落地。
+- **只给方案、不代拍板**：本文不修改 `script/five_label/five_label_eval/frames.py` 或输入记录 schema，须经用户确认 §5 待决项后再落地。
 
 ---
 
@@ -23,7 +23,7 @@
 根据 `five-label-input-record/3`（[input-record.md](../eval/input-record.md) §1、§10）与 `DF-044`（受 4090 显存限制统一单请求 8 帧），整条四层血缘链（`L0 原始源视频 ← L1 ROI 视频 ← L2 子视频 → L3 模型输入帧`）成立的前提是：**L3 模型输入帧与 L2 子视频之间由确定性的 `clip_to_model_input`（0 基可解码帧号 `clip_frame_index`）绑定**。
 
 - **禁止在主评测中把 `.mp4` 交给推理服务二次抽帧**：不同模型与推理引擎（vLLM、Decord、PyAV、OpenCV、`qwen-vl-utils`）对容器头时长、可变帧率及异常帧计数的处理并不一致（参见 [minicpm-video-loading.md](minicpm-video-loading.md) §2 与 `video_0093` 文件头 771 帧 vs 实解码 733 帧案例，`DF-028`）。一旦由服务端内部再采样，就无法确定模型实际看到的是哪 8 帧，会直接破坏 `DEC-005` 的按次抽帧取证锚点。
-- **主评测首选输入协议**：先由本仓确定性抽帧脚本（[frames.py](../../script/five_label_eval/frames.py)）按统一落纸口径产出 `records.jsonl`（`five-label-input-record/3`）与每候选 8 张 L3 PNG，再把同一组有序 8 帧送入各候选模型。若未来确需对照某模型「原生 `video_url` 端到端加载」，须登记独立 `input_id` 与独立 `run_id`，并在报告中明示不具备 `DEC-005` 逐帧锚点绑定（[design-test.md](../design-test.md) §2.1、§4.1）。
+- **主评测首选输入协议**：先由本仓确定性抽帧脚本（[frames.py](../../script/five_label/five_label_eval/frames.py)）按统一落纸口径产出 `records.jsonl`（`five-label-input-record/3`）与每候选 8 张 L3 PNG，再把同一组有序 8 帧送入各候选模型。若未来确需对照某模型「原生 `video_url` 端到端加载」，须登记独立 `input_id` 与独立 `run_id`，并在报告中明示不具备 `DEC-005` 逐帧锚点绑定（[design-test.md](../design-test.md) §2.1、§4.1）。
 
 ---
 
@@ -61,7 +61,7 @@
 
 ## 4. `clip_to_model_input` 与 `input_id` 参数表示草案
 
-当前 [frames.py](../../script/five_label_eval/frames.py)（56–57、714–725 行）已将 `selection_rule: "evenly_spaced_inclusive"` 与 `clips_per_record` 纳入 `input_id` 哈希，但 `frames[].frame_index_mapping.clip_to_model_input` 仍是无参数的静态常量：
+当前 [frames.py](../../script/five_label/five_label_eval/frames.py)（56–57、714–725 行）已将 `selection_rule: "evenly_spaced_inclusive"` 与 `clips_per_record` 纳入 `input_id` 哈希，但 `frames[].frame_index_mapping.clip_to_model_input` 仍是无参数的静态常量：
 
 ```json
 {
@@ -100,7 +100,7 @@
 
 ## 6. 来源与失效条件
 
-- **仓内依据**：[docs/frame-correspondence-evidence.md](../frame-correspondence-evidence.md)、[DEC-005](../decisions/0005-frame-correspondence-evidence.md)、[DEC-003](../decisions/0003-five-label-eval-scope.md)、[docs/facts.yaml](../facts.yaml)（`DF-028`、`DF-044`、`DF-051`、`DF-052`）、[docs/eval/input-record.md](../eval/input-record.md)、[docs/eval/eval-subset.md](../eval/eval-subset.md)、[docs/eval/prompt.md](../eval/prompt.md)、[docs/design-test.md](../design-test.md)、[docs/research/minicpm-video-loading.md](minicpm-video-loading.md)、[script/five_label_eval/frames.py](../../script/five_label_eval/frames.py)、[data/sub_video/manifest.json](../../data/sub_video/manifest.json)。
+- **仓内依据**：[docs/frame-correspondence-evidence.md](../frame-correspondence-evidence.md)、[DEC-005](../decisions/0005-frame-correspondence-evidence.md)、[DEC-003](../decisions/0003-five-label-eval-scope.md)、[docs/facts.yaml](../facts.yaml)（`DF-028`、`DF-044`、`DF-051`、`DF-052`）、[docs/eval/input-record.md](../eval/input-record.md)、[docs/eval/eval-subset.md](../eval/eval-subset.md)、[docs/eval/prompt.md](../eval/prompt.md)、[docs/design-test.md](../design-test.md)、[docs/research/minicpm-video-loading.md](minicpm-video-loading.md)、[script/five_label/five_label_eval/frames.py](../../script/five_label/five_label_eval/frames.py)、[data/sub_video/manifest.json](../../data/sub_video/manifest.json)。
 - **同系列关联专题**：[vlm-8b-9b-model-comparison.md](vlm-8b-9b-model-comparison.md) · [eval-preflight-and-adapter-plan.md](eval-preflight-and-adapter-plan.md)。
 
-**失效条件：**当用户正式拍板 §5 四个边界问题并落地到 `script/five_label_eval/frames.py` 与 `five-label-input-record/*` 新版本；当第 2 批子视频清单（1,633 条，开发集 1,319 条）被新批次取代；或当单请求 8 帧上限（`DF-044`）发生变更时，本文的分布统计、方案对比与草案参数须重新核对。本文仅作决策输入，不构成代码改动或正式评测授权。
+**失效条件：**当用户正式拍板 §5 四个边界问题并落地到 `script/five_label/five_label_eval/frames.py` 与 `five-label-input-record/*` 新版本；当第 2 批子视频清单（1,633 条，开发集 1,319 条）被新批次取代；或当单请求 8 帧上限（`DF-044`）发生变更时，本文的分布统计、方案对比与草案参数须重新核对。本文仅作决策输入，不构成代码改动或正式评测授权。

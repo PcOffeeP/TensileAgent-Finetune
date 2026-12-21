@@ -19,7 +19,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 from script.checks.output_guard import assert_safe_output_path
-from script.five_label_eval.exclusions import assert_training_ids_allowed, load_dev_exclusions
+from script.data_split.exclusions import assert_training_ids_allowed, load_dev_exclusions
 
 from .derive_labels import derive_streaming_target
 from .sampler import StreamingFrameBuffer

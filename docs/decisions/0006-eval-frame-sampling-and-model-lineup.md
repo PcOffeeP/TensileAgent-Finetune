@@ -3,18 +3,18 @@
 - **决策状态：已确认。** 用户已于 2026-11-25 确认以下 6 项决定。
 - **记录日期：2026-11-25。**
 - **适用范围：** **旧离线五类标签**基座模型摸底测评（`eval-dev-v1`）与已封存 Fold 0 对照组的 L3 抽帧口径、短片边界、首轮 8B–9B 基座名单与格式处置（2026-12-11 起，新主线在线因果 12+4 流式采样与四头分类见 [DEC-009](0009-streaming-4head-jev-route-b.md)）。
-- **实施状态：** 决策已定案；`script/five_label_eval/frames.py` 与 `infer.py` 的代码适配、训练机前置只读体检及真实评测尚未完成。登记本决定不构成启动真实模型评测、下载权重或训练的授权。
+- **实施状态：** 决策已定案；`script/five_label/five_label_eval/frames.py` 与 `infer.py` 的代码适配、训练机前置只读体检及真实评测尚未完成。登记本决定不构成启动真实模型评测、下载权重或训练的授权。
 - **验证状态：** 本记录不提供真实模型评测结果或训练机实测显存结论。
 
 ## 背景
 
-[DEC-005 帧对应抽帧取证](0005-frame-correspondence-evidence.md)（独立取证 CLI 已于 2026-11-24 随 PR #21 落地于 `script/frame_correspondence/`）要求「模型输入抽帧口径须先落纸」作为前置条件 1；同时，PR #20 产出的三篇调研文档（[8 帧抽帧口径方案](../research/model-input-frame-sampling-options.md)、[8B/9B 模型选型对比](../research/vlm-8b-9b-model-comparison.md)、[训练机前置体检与适配器规划](../research/eval-preflight-and-adapter-plan.md)）梳理出 6 项须在代码适配与首轮基座摸底前拍板的边界问题。
+[DEC-005 帧对应抽帧取证](0005-frame-correspondence-evidence.md)（独立取证 CLI 已于 2026-11-24 随 PR #21 落地于 `script/five_label/frame_correspondence/`）要求「模型输入抽帧口径须先落纸」作为前置条件 1；同时，PR #20 产出的三篇调研文档（[8 帧抽帧口径方案](../research/model-input-frame-sampling-options.md)、[8B/9B 模型选型对比](../research/vlm-8b-9b-model-comparison.md)、[训练机前置体检与适配器规划](../research/eval-preflight-and-adapter-plan.md)）梳理出 6 项须在代码适配与首轮基座摸底前拍板的边界问题。
 
 ## 决定
 
 1. **8 帧抽帧公式（DEC-005 前置条件 1）：采用方案 A（`evenly_spaced_inclusive`，固定 8 帧）**
    - 对任意 `total_frames >= 8` 的 L2 子视频，按 0 基可解码帧序全片均匀含首尾抽取固定 8 帧：`idx[i] = round(i * (total_frames - 1) / 7)`（`i = 0..7`），必含首帧 `0` 与末帧 `total_frames - 1`。
-   - `script/five_label_eval/frames.py` 的默认抽帧数由 `3` 对齐为 `8`（承接 `DF-044` 单请求 8 帧约束）。
+   - `script/five_label/five_label_eval/frames.py` 的默认抽帧数由 `3` 对齐为 `8`（承接 `DF-044` 单请求 8 帧约束）。
    - 主评测严禁将 `.mp4` 交给推理服务二次抽帧，统一消费 `frames.py` 预抽落盘的 8 张 L3 PNG 与 `five-label-input-record/3` 输入记录。
 
 2. **极短片段（`total_frames < 8`）策略：采用 `fail_closed`**

@@ -23,7 +23,7 @@
 
 **11 个可编辑字段默认按候选标签预填、确认前为草稿：** 断裂状态、断裂模式、断裂位置三个单选字段，以及三项异常、五项现象。单选取值与固定组合依[标签说明](label.md)；异常和现象逐项填写“是／否／无法判断”。空白表示未标，不能当“否”。旧清单初值的模式／位置“无”仅在展示和预填时映射为“无法判断”并提示；实测 10 个候选的最新修订含旧固定值“无”（历史共 11 条修订；`reviews.json` 当前工作树快照，统计于 2026-11-16），相关旧值作废，最新含旧值的候选须按新规则重审，记录字节不改写。预填值来自生成阶段候选标签，用户须逐项核对或修改后才确认；源标签仍只作另列参考，不参与预填，旧结论也不自动继承。
 
-审核记录独立保存，不改原标注表。每条决定须能追溯到候选 ID、来源身份、片段媒体摘要、生成版本及所用标签规则；保存草稿、修改、退回和确认的版本关系。媒体、生成身份或标签规则变化时，历史决定保留为历史，本轮须重新确认，不能仅凭同名文件套用。实际启动、独立记录路径、保存和导出操作见[审核工作台说明](../script/subvideo_review/README.md)；使用时仍须核对本页列出的验证范围与限制。该记录文件 `data/subvideo-review/reviews.json` 纳入版本控制，审核后随提交保存；视频、本地锁文件与临时文件不进入版本库。
+审核记录独立保存，不改原标注表。每条决定须能追溯到候选 ID、来源身份、片段媒体摘要、生成版本及所用标签规则；保存草稿、修改、退回和确认的版本关系。媒体、生成身份或标签规则变化时，历史决定保留为历史，本轮须重新确认，不能仅凭同名文件套用。实际启动、独立记录路径、保存和导出操作见[审核工作台说明](../script/five_label/subvideo_review/README.md)；使用时仍须核对本页列出的验证范围与限制。该记录文件 `data/subvideo-review/reviews.json` 纳入版本控制，审核后随提交保存；视频、本地锁文件与临时文件不进入版本库。
 
 若用户认为参考值与画面不符，以本轮片段判断另记决定与理由。需要修改源标注或改变标签定义时，单独提出，不由片段审核回写。多人独立标注的一致性尚未验证，不能把本轮用户审核当作该项证据。
 
@@ -36,11 +36,11 @@
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider \
   --basetemp=/tmp/tensile-subvideo-synthetic-baseline \
-  script/subvideo_generation/tests \
-  script/subvideo_review/tests
+  script/five_label/subvideo_generation/tests \
+  script/five_label/subvideo_review/tests
 ```
 
-对应入口分别为生成子视频的 `script/subvideo_generation/generate.py` 与视频审查的 `script/subvideo_review/server.py`。当前检查与测试口径以 `.github/workflows/pr-checks.yml`、`pyproject.toml` 与 [整体模型测评设计第 6 节](design-test.md)为准。
+对应入口分别为生成子视频的 `script/five_label/subvideo_generation/generate.py` 与视频审查的 `script/five_label/subvideo_review/server.py`。当前检查与测试口径以 `.github/workflows/pr-checks.yml`、`pyproject.toml` 与 [整体模型测评设计第 6 节](design-test.md)为准。
 
 ## 4. 真实事件与虚拟事件分别追踪
 
@@ -63,7 +63,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider \
 - **证据不足：** 没有正例或没有负例时，说明相应证据不足，不给出虚假比例。逐片段和逐来源分别呈现，真实与虚拟分开；精确率已确认按模型明确报某标签且人工可比较者计算报对比例；多选误报率已确认为 FP／（FP + TN），只覆盖人工明确否且模型明确是／否者，失败、缺失及模型无法判断另列。五类全对已确认使用人工各项可比较且请求已尝试者为分母；单选与多选人工“无法判断”都是有效可比较标签，模型同值可算正确，含多选人工“无法判断”的片段自 `five-label-score/2` 起进入分母；任一字段人工未标或无效时片段不纳入，模型失败不能全对；分母为零仍报证据不足，不用于自动晋级。来源汇总方法、权重、其他未列明的补充统计和阈值尚未定，不自行给加权总分。
 - **跨字段冲突：** 保留模型原文，各项按实际输出评分，另列冲突；不按固定组合自动改正，也不接入自动晋级或发布。
 
-[五类评分工具](../script/five_label_eval/README.md)已提供 `build_manifest`：用户显式给出候选 ID 后，从最新审核导出复制身份与修订，生成 `identity_snapshot_not_frozen` 身份快照草稿。它不自动扩选候选、不编造标签，未审、草稿、退回和疑问项仍保留原状态；即使全部已确认，也不自动正式冻结或批准数据用途。清单草稿入口使用最新导出，不接收全量历史来猜选修订。
+[五类评分工具](../script/five_label/five_label_eval/README.md)已提供 `build_manifest`：用户显式给出候选 ID 后，从最新审核导出复制身份与修订，生成 `identity_snapshot_not_frozen` 身份快照草稿。它不自动扩选候选、不编造标签，未审、草稿、退回和疑问项仍保留原状态；即使全部已确认，也不自动正式冻结或批准数据用途。清单草稿入口使用最新导出，不接收全量历史来猜选修订。
 
 评分器读取清单显式锁定的 `review_id`。重现旧人工修订时，须由审核工具 `export --all-revisions` 导出完整历史供评分器读取；最新导出只含当前身份的最新决定，可能不含被锁定的旧修订。实际模型输入仍需单独绑定请求、输入身份和人工证据记录，不能从片段审核或生成参数补造。
 

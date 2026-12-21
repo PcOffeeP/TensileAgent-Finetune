@@ -1,22 +1,22 @@
 # B3 分层覆盖率看板、`pre` 队列推荐与防漂移抽检工具
 
-**失效条件：** `data/sub_video/manifest.json` 候选结构、`data/subvideo-review/reviews.json` 修订协议（`tensile-subvideo-human-review/2`）、`docs/label.md` 五类 11 项标签体系、`data/splits/dev-exclusions.json`（DEC-007）、`data/splits/three-fold/*.json` 三折划分、`data/eval-subsets/eval-test-v1.json` 冻结终测集、`script/five_label_eval/frames.py:size_bucket` 画幅三档判据，或 `docs/eval/eval-subset.md` §3 小样本禁报比例规则任一发生变化时，本文档与 [`script/subvideo_review/b3_coverage.py`](../script/subvideo_review/b3_coverage.py) 的口径须同步复核。
+**失效条件：** `data/sub_video/manifest.json` 候选结构、`data/subvideo-review/reviews.json` 修订协议（`tensile-subvideo-human-review/2`）、`docs/label.md` 五类 11 项标签体系、`data/splits/dev-exclusions.json`（DEC-007）、`data/splits/three-fold/*.json` 三折划分、`data/eval-subsets/eval-test-v1.json` 冻结终测集、`script/five_label/five_label_eval/frames.py:size_bucket` 画幅三档判据，或 `docs/eval/eval-subset.md` §3 小样本禁报比例规则任一发生变化时，本文档与 [`script/five_label/subvideo_review/b3_coverage.py`](../script/five_label/subvideo_review/b3_coverage.py) 的口径须同步复核。
 
 ---
 
 ## 1. 定位与硬性隔离边界
 
-[`script/subvideo_review/b3_coverage.py`](../script/subvideo_review/b3_coverage.py) 是面向 B3 人工审核推进阶段的**严格只读**分析与队列辅助 CLI，承接 [`docs/TODO.md`](TODO.md) §6 的分层覆盖监控、`pre` 片段分层审核排期与「建立防漂移抽检记录」需求。
+[`script/five_label/subvideo_review/b3_coverage.py`](../script/five_label/subvideo_review/b3_coverage.py) 是面向 B3 人工审核推进阶段的**严格只读**分析与队列辅助 CLI，承接 [`docs/TODO.md`](TODO.md) §6 的分层覆盖监控、`pre` 片段分层审核排期与「建立防漂移抽检记录」需求。
 
 - **严格只读 `data/`**：单次字节读取计算摘要与解析（防并发替换导致摘要与统计错位），不写任何锁文件、不改写 `reviews.json` / `manifest.json` / 划分文件 / `docs/label.md`。输出守卫默认拒绝：
   - 写入项目 `data/` 目录（含相对/绝对路径解析）；
   - 含 `..` 路径回溯分量、符号链接目标或符号链接祖先目录；
   - 覆盖任一已读取输入文件或与其共享 inode 的硬链接（即使传入 `--overwrite` 也拒绝）；
   - 未传 `--overwrite` 时覆盖已存在文件（启用 `--overwrite` 时在已验证目录内经原子临时文件 `os.replace` 替换，不原地 `O_TRUNC` 截断）。
-- **权威身份复用**：直接复用 [`script/subvideo_review/server.py`](../script/subvideo_review/server.py) 的 `ReviewApp` 与 `ReviewApp.matches()`（联合核验 `revision_sha256`、`review_subject_sha256`、`manifest_sha256`、`clip_sha256`、`source_id`、`source_type`、`split_identity_sha256`、`label_rules_sha256`），明确分列 `confirmed` / `unreviewed` / `draft` / `question` / `returned`，将历史批次或身份不符的修订单列隔离、绝不计入有效进度。
-- **DEC-007 零双计**：通过 [`script/five_label_eval/exclusions.py`](../script/five_label_eval/exclusions.py) 的 `load_dev_exclusions()` 加载 `data/splits/dev-exclusions.json`，严格将排除源（`video_0006`、`video_0079` 及其 20 条衍生子视频）与干净开发集分离统计，确保 `clean_dev + dec007_excluded_dev + sealed_test == all_manifest_active`。
+- **权威身份复用**：直接复用 [`script/five_label/subvideo_review/server.py`](../script/five_label/subvideo_review/server.py) 的 `ReviewApp` 与 `ReviewApp.matches()`（联合核验 `revision_sha256`、`review_subject_sha256`、`manifest_sha256`、`clip_sha256`、`source_id`、`source_type`、`split_identity_sha256`、`label_rules_sha256`），明确分列 `confirmed` / `unreviewed` / `draft` / `question` / `returned`，将历史批次或身份不符的修订单列隔离、绝不计入有效进度。
+- **DEC-007 零双计**：通过 [`script/five_label/five_label_eval/exclusions.py`](../script/five_label/five_label_eval/exclusions.py) 的 `load_dev_exclusions()` 加载 `data/splits/dev-exclusions.json`，严格将排除源（`video_0006`、`video_0079` 及其 20 条衍生子视频）与干净开发集分离统计，确保 `clean_dev + dec007_excluded_dev + sealed_test == all_manifest_active`。
 - **封存测试集隔离**：加载 `data/splits/three-fold/*.json` 与 `data/eval-subsets/eval-test-v1.json`，确保固定封存测试集（`test` / `eval-test-v1`）绝不混入开发覆盖率统计或 `recommend-pre` 训练队列推荐。
-- **画幅三档与小样本规则同源**：画幅分档直接复用 `script.five_label_eval.frames.size_bucket`（`w_le_200`: 宽 ≤ 200；`w_200_400`: 200 < 宽 < 400；`w_gt_400`: 宽 ≥ 400）；11 个叶字段复用 `script.five_label_eval.score`（`FIELDS`、`flatten`、`allowed`）；严格执行 [`docs/eval/eval-subset.md`](eval/eval-subset.md) §3（来源数 `< 3` 或片段数为 `0` 时，JSON 比率字段置 `null`，Markdown 只报计数与个案、不出现百分比/比率）。
+- **画幅三档与小样本规则同源**：画幅分档直接复用 `script.five_label.five_label_eval.frames.size_bucket`（`w_le_200`: 宽 ≤ 200；`w_200_400`: 200 < 宽 < 400；`w_gt_400`: 宽 ≥ 400）；11 个叶字段复用 `script.five_label.five_label_eval.score`（`FIELDS`、`flatten`、`allowed`）；严格执行 [`docs/eval/eval-subset.md`](eval/eval-subset.md) §3（来源数 `< 3` 或片段数为 `0` 时，JSON 比率字段置 `null`，Markdown 只报计数与个案、不出现百分比/比率）。
 
 ---
 
@@ -30,17 +30,17 @@
 
 ```bash
 # 默认查看 fold_0_train（干净 58 源 vs DEC-007 排除 1 源）
-.venv/bin/python -m script.subvideo_review.b3_coverage coverage \
+.venv/bin/python -m script.five_label.subvideo_review.b3_coverage coverage \
   --fold 0 --split train \
   --output-dir /tmp/b3_dashboard
 
 # 查看全部干净开发集（87 干净源 vs 2 排除源）
-.venv/bin/python -m script.subvideo_review.b3_coverage coverage \
+.venv/bin/python -m script.five_label.subvideo_review.b3_coverage coverage \
   --scope all_clean_dev \
   --output-dir /tmp/b3_dashboard
 
 # 只读检查外部 reviews.json 快照（绝不修改原文件）
-.venv/bin/python -m script.subvideo_review.b3_coverage coverage \
+.venv/bin/python -m script.five_label.subvideo_review.b3_coverage coverage \
   --fold 0 --split train \
   --reviews /path/to/reviews.json \
   --output-dir /tmp/b3_dashboard
@@ -57,12 +57,12 @@
 
 ```bash
 # 将 fold_0_train 干净 pre 补到目标总量 200 条（默认 --seed 20261201）
-.venv/bin/python -m script.subvideo_review.b3_coverage recommend-pre \
+.venv/bin/python -m script.five_label.subvideo_review.b3_coverage recommend-pre \
   --fold 0 --target-pre-total 200 \
   --output-dir /tmp/b3_dashboard
 
 # 或按增量条数抽取，并限制每源（已确认 + 推荐）最多 4 条 pre
-.venv/bin/python -m script.subvideo_review.b3_coverage recommend-pre \
+.venv/bin/python -m script.five_label.subvideo_review.b3_coverage recommend-pre \
   --fold 0 --add-count 60 --max-per-source 4 --seed 20261201 \
   --output-dir /tmp/b3_dashboard
 ```
@@ -78,12 +78,12 @@
 
 ```bash
 # 1. 生成 24 条 fold_0_train 盲审防漂移抽检清单（隐藏原标签）
-.venv/bin/python -m script.subvideo_review.b3_coverage drift-sample \
+.venv/bin/python -m script.five_label.subvideo_review.b3_coverage drift-sample \
   --scope fold_0_train --count 24 --seed 20261201 --blind \
   --output-dir /tmp/b3_drift
 
 # 2. 复核完成后对比差异（支持完整 reviews.json 或轻量 JSON）
-.venv/bin/python -m script.subvideo_review.b3_coverage drift-diff \
+.venv/bin/python -m script.five_label.subvideo_review.b3_coverage drift-diff \
   --sample /tmp/b3_drift/drift_sample.json \
   --baseline-reviews /path/to/baseline_reviews.json \
   --rereview-json /path/to/rereview.json \

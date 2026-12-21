@@ -20,5 +20,6 @@ refs: docs/label-position-calibration\.md files: docs/label-calibration/README\.
 refs: docs/migration-review-outline\.md files: docs/design-test\.md
 refs: data/roi/imports/(?:media-manifest|roi_decisions)\.legacy\.json files: script/roi/README\.md
 
-# 4. 虚拟补充测评设计方案中的远期计划产物与兄弟仓（BlenderTensileVideo）路径
-refs: (?:data/eval-subsets/eval-virtual-v1\.json|data/splits/virtual-eval-registry\.json|docs/DESIGN\.md|docs/decisions/0009-virtual-eval-parallel-track\.md|docs/eval-virtual-v1-spec\.md|docs/video-generation-parameters\.md|docs/virtual-eval-supplement-design\.md|script/five_label_eval/freeze_virtual_subset\.py) files: docs/research/virtual-eval-supplement-design\.md
+# 4. 历史审计记录中的旧路径追溯（冻结产物不回改）
+refs: (?:data/virtual/video-V1/(?:labels\.csv|manifest\.json)|script/checks/virtual_dataset\.py|script/five_label/subvideo_generation/virtual\.py) files: docs/research/source-video-dedup-audit\.md
+refs: docs/eval/agent-handoff-contract-draft\.md files: docs/research/eval-preflight-and-adapter-plan\.md

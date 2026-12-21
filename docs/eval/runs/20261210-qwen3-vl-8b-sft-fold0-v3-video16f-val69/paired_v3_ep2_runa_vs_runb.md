@@ -1,8 +1,8 @@
 # 三画幅档完整必报项分档报告
 
-> 本报告由 `script/five_label_eval/width_band_report.py` 自动生成，严格遵循 `docs/eval/eval-subset.md` §1、§3、§4 契约：按三画幅档（`w_le_200` / `w_200_400` / `w_gt_400`）与来源类型（`real` / `virtual`）独立调用 `script.five_label_eval.score.aggregate` 汇总，**绝不跨档合并任何标签指标**；某档来源数 < 3 或片段数为 0 时只报计数与个案、不报比例。
+> 本报告由 `script/five_label/five_label_eval/width_band_report.py` 自动生成，严格遵循 `docs/eval/eval-subset.md` §1、§3、§4 契约：按三画幅档（`w_le_200` / `w_200_400` / `w_gt_400`）与来源类型（`real` / `virtual`）独立调用 `script.five_label.five_label_eval.score.aggregate` 汇总，**绝不跨档合并任何标签指标**；某档来源数 < 3 或片段数为 0 时只报计数与个案、不报比例。
 
-**失效条件：** 当评测子集成员、`script/five_label_eval/score.py`、三画幅档判据（`width_rule_le200_lt400`：`width <= 200` / `200 < width < 400` / `width >= 400`）或输入归档 `results.json` 变更时，须重新生成本报告。
+**失效条件：** 当评测子集成员、`script/five_label/five_label_eval/score.py`、三画幅档判据（`width_rule_le200_lt400`：`width <= 200` / `200 < width < 400` / `width >= 400`）或输入归档 `results.json` 变更时，须重新生成本报告。
 
 ## v3_ep2_runb（`v3_ep2`）
 

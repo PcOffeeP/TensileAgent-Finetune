@@ -35,7 +35,7 @@
   - LoRA 适配器：`qwen3vl-fold0-video-16f=/home/liuyang/workspace/code/TensileAgent-Finetune/trains/sft-fold0-video16f/adapter`（启动前已通过 `render_config.py --verify-serve-commands-json --expected-fold 0` 核验）
   - 多模态配置：`--limit-mm-per-prompt '{"video": 1, "image": 0}'`、`--media-io-kwargs '{"video": {"num_frames": -1, "fps": 2.0}}'`、`--mm-processor-kwargs '{"videos_kwargs": {"do_sample_frames": false, "cap_pixels_per_frame": false}}'`；推理脚本省略 `--max-pixels`（无请求级覆盖）。
 - **Prompt 与输入身份**：
-  - `prompt_id`: `prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`（`script/five_label_eval/prompts/five_label_v2.txt`）
+  - `prompt_id`: `prompt@sha256:cf299d672281e12ea5f3964bb08ffbe2d237e1dfad3503861e7e21a5872cc4cf`（`script/five_label/five_label_eval/prompts/five_label_v2.txt`）
   - 解码参数：`temperature=0.0, max_tokens=512, top_p=null, seed=null`
   - 逐档视觉 `prompt_tokens` 核验（`base_zeroshot_fullres` 与 `sft_ep3_fullres` 逐条完全一致）：
 

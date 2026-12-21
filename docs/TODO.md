@@ -10,8 +10,8 @@
 - **评测与微调前准备进展（2026-11-26 ~ 2026-12-07）**：
   - **共归档 14 组标准 Run + 1 组 5 模式时序敏感度探针就位**：在 [正式评测结果总入口](eval/runs/README.md) 与 [三画幅档完整必报项分档报告](eval/runs/width-band-breakdown.md) 共归档 `eval-dev-v1`（210 条 / 87 源）**14 组标准 Run** 与 **1 组时序敏感度探针**（含 2026-12-07 新归档的 `Qwen3-VL-8B-Instruct` 原生 `<video>` 8f/16f 基线及自动配对报告、`Qwen3-VL-8B-Instruct` 5 模式 1,050 请求时序探针，以及补齐静态快照/processor 逐帧像素上限核验并完成严格配对 Run B 的 `MiniCPM-V-4.5` 正式主榜）；`config/eval_paths.json` 已并列维护当前 Fold 0 训练集群 `gpu-cluster`（`ibgua05` / `10.64.199.65`，4× NVIDIA A40 46 GB）与备用训练机 `gpu-train`（`dell-Precision-3660` / `100.70.83.68`，1× RTX 4090 24 GB）真实路径，并已登记后续迁移目标集群 `liuyang@10.64.199.70`（待配免密并实探路径后补 profile）。
   - **旧离线生成式 SFT 主基座与 Fold 0 v1–v3 已封存归档（[DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md) → [DEC-009](decisions/0009-streaming-4head-jev-route-b.md)）**：主基座 **`Qwen3-VL-8B-Instruct`**、`vlm-sft` 环境（`transformers==4.57.6`）与三折隔离红线继续沿用；Fold 0 满编 886 条 16 帧离线生成式 SFT（v1/v2/v3）已于 2026-12-09 ~ 2026-12-10 在训练机完成并在 `eval-dev-v1 ∩ fold_0_val`（69 条）上归档于 [正式评测结果总入口](eval/runs/README.md)，现按 `DEC-009` **封存为论文 Ch3 对照组，不再启动旧 Fold 1/2 离线训练**。
-  - **SFT 数据管线、评测扩展与质量护栏工具链已合入主线（PR #33–#34、PR #1–#6）**：双通道三折隔离 SFT 数据准备、三层帧血缘审计与 Colab 套件（[`script/five_label_sft/`](../script/five_label_sft/README.md)，PR #33 / #34 / #1）、时序敏感度与防捷径探针（[`temporal_probe.py`](../script/five_label_eval/temporal_probe.py)，PR #3，已完成零样本 1,050 请求实跑归档）、`8f/16f <video>` 评测链路与自动三画幅档分档报告（[`width_band_report.py`](../script/five_label_eval/width_band_report.py)，PR #4，已完成零样本 8f/16f 实跑归档）、B3 分层覆盖率看板/`pre` 推荐/防漂移盲审工具（[`b3_coverage.py`](../script/subvideo_review/b3_coverage.py) 与 [说明](subvideo-b3-coverage-and-drift.md)，PR #5）以及虚拟数据集交接契约强校验与离线集成测试（[`virtual_dataset.py`](../script/checks/virtual_dataset.py)，PR #6）均已合入 `main`。
-  - **独立虚拟补充测评设计已落盘**：[独立虚拟补充测评集设计方案](research/virtual-eval-supplement-design.md) 已归档，正式虚拟测评视频制作交回 Codex（配合 Blender MCP），Antigravity Phase 0 的 6 条 EEVEE PBR 对照试片归档于 `BlenderTensileVideo/review/phase0-eval-comparison-20261126/` 作视觉对照参考。
+  - **SFT 数据管线、评测扩展与质量护栏工具链已合入主线（PR #33–#34、PR #1–#5）**：双通道三折隔离 SFT 数据准备、三层帧血缘审计与 Colab 套件（[`script/five_label/five_label_sft/`](../script/five_label/five_label_sft/README.md)，PR #33 / #34 / #1）、时序敏感度与防捷径探针（[`temporal_probe.py`](../script/five_label/five_label_eval/temporal_probe.py)，PR #3，已完成零样本 1,050 请求实跑归档）、`8f/16f <video>` 评测链路与自动三画幅档分档报告（[`width_band_report.py`](../script/five_label/five_label_eval/width_band_report.py)，PR #4，已完成零样本 8f/16f 实跑归档）、B3 分层覆盖率看板/`pre` 推荐/防漂移盲审工具（[`b3_coverage.py`](../script/five_label/subvideo_review/b3_coverage.py) 与 [说明](subvideo-b3-coverage-and-drift.md)，PR #5）均已归整入 `script/five_label/`；旧版 `video-V1` 虚拟数据集与初代交接契约已清退。
+  - **虚拟视频路线更新**：旧版 `video-V1` 与初代虚拟补充测评设计方案已清退；上游虚拟视频待完成 3:4 画幅调整后再按新主线另行对齐跨仓契约。
 - **尚未启动项与最新路线切换（[DEC-009](decisions/0009-streaming-4head-jev-route-b.md)）**：旧离线生成式 Fold 0 v1/v2/v3 已封存为论文 Ch3 对照基线，**正式取消旧 Fold 1/2 离线训练与 `fold_0_val` 223 条旧切片续审**；新主线 **在线因果流式（12+4）+ Route B 四头 Jev 线性分类** 代码框架已通过 PR #23、#24、#25 合入 `main`，下一步进入 `§9` 的 Phase 1（110 源时间轴冻结与 ZPD 抽检）与 Phase 2（`cub20` Route B Fold 0 首轮训练）；固定封存测试集 `eval-test-v1` 终测与旧 `versioning` 晋级接入均**未执行**；`§8 SOURCE-RELABEL` 登记的 10 源 13 处源标注勘误已于 2026-12-11 按「四不动」原地修订结项（新 SHA-256 `b4c687ba…9a57d93e`）。
 
 | 编号与代号 | 任务名称 | 当前状态 | 当前关键进展／下一步 |
@@ -20,10 +20,10 @@
 | [2. EVAL-DESIGN](#2-eval-design--设计并确认评价体系) | 设计并确认评价体系 | 已封存对照（2026-12-11） | 旧离线五类 11 字段基线（14 组 `eval-dev-v1` Run + 5 模式时序探针 + Fold 0 离线 SFT v1/v2/v3，见 [正式评测结果总入口](eval/runs/README.md)）均已归档留作 Ch3 对照组；新流式四头评价体系（`script/jev_cls/eval_metrics.py`）转由 [§9](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线) 承接 |
 | [3. EVAL-VERSIONING](#3-eval-versioning--按新评价设计更新-versioning-评价与晋级门槛) | 更新 `versioning` 评价与晋级门槛 | 暂缓（转由 §9 承接） | 旧 `versioning/` 已随 `mVllm_2` 归档；新主线四头校准阈值与跨仓交付门禁随 [§9](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线) Phase 2/3 确定 |
 | [4. DATA-HANDOFF](#4-data-handoff--梳理新标注到数据生成的衔接方案) | 梳理新标注到数据生成的衔接方案 | 进行中 | 1,633 条新批次已回传核验；审核进度移交 `§6`，选项 A 排除清单 `data/splits/dev-exclusions.json` 及 PR #6 虚拟数据集交接契约强校验与离线集成测试已落地，待定虚拟视频切分策略与发布衔接 |
-| [5. EVAL-SUBSET](#5-eval-subset--从新批次候选子视频构建测评候选子集) | 构建测评候选子集 | 已冻结（2026-11-25） | 已按方案 A 冻结 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json)（210 条 / 87 源，严格排除 `DEC-007` 近重复源）与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json)（314 条 / 21 源，封存终测），并在 `script/five_label_eval/` 落地 `DEC-007` 代码防漏网守卫；登记见 [eval-subset.md](eval/eval-subset.md) §6.1 |
+| [5. EVAL-SUBSET](#5-eval-subset--从新批次候选子视频构建测评候选子集) | 构建测评候选子集 | 已冻结（2026-11-25） | 已按方案 A 冻结 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json)（210 条 / 87 源，严格排除 `DEC-007` 近重复源）与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json)（314 条 / 21 源，封存终测），并在 `script/five_label/five_label_eval/` 落地 `DEC-007` 代码防漏网守卫；登记见 [eval-subset.md](eval/eval-subset.md) §6.1 |
 | [6. SUBVIDEO-HUMAN-REVIEW](#6-subvideo-human-review--人工审核新批次候选片段) | 人工审核新批次候选片段 | 已封存（2026-12-11） | B0/B1/B2、`fold_0_train` 干净全量 886/886 均已完成（有效确认 **1,393/1,633**）；按 [DEC-009](decisions/0009-streaming-4head-jev-route-b.md) 取消旧 `fold_0_val` 223 条逐片续审，全部转为 `§9` 源时间轴跳审提示 |
 | [7. MAPPING-NODE-RENAME](#7-mapping-node-rename--重命名映射节点消除-source_to_media-的方向误读) | 重命名映射节点 | 已解决（2026-11-24） | 已改用 `clip_to_model_input`／`clip_to_roi`／`roi_to_original`（`five-label-input-record/3`，显式拒绝旧 v2），见 `DF-052` |
-| [8. SOURCE-RELABEL](#8-source-relabel--源标注待改清单与集中修正) | 源标注待改清单与集中修正 | 已解决（2026-12-11） | 10 源 13 处（7 test + 3 开发集）已获逐项拍板并按「四不动」原地修订完成，新 SHA-256 `b4c687ba…9a57d93e`，见 [变更单](changes/2026-12-11-source-relabel-annotation-table-full.md) |
+| [8. SOURCE-RELABEL](#8-source-relabel--源标注待改清单与集中修正) | 源标注待改清单与集中修正 | 已解决（2026-12-11） | 10 源 13 处（7 test + 3 开发集）已获逐项拍板并按「四不动」原地修订完成，新 SHA-256 `b4c687ba…9a57d93e`（7 天期满变更单已按规清理） |
 | [1. LABEL-ANNOTATION](#1-label-annotation--确认标签基准并进行人工标注) | 确认标签基准并进行人工标注 | 已解决（2026-11-07） | 110 条源标注与材料类型补全已完成；后续修正由 `§8` 跟踪 |
 
 ---
@@ -39,10 +39,10 @@
 ### 当前进展
 
 - **评价设计与决策已成型**：[整体模型测评设计](design-test.md)已记录质量及性能、五类标签分母与失败处理、多模型及三组数据对照、测试安排与记录方式；[DEC-003](decisions/0003-five-label-eval-scope.md)（DF-043）已确认 11 项核心口径，含源级「无法判读」样本进入训练与评价（作为「无法判断」能力类别）、多选 8 叶项与 `over_uncertain_rate`、本轮只报数不设正式阈值与性能门槛、诊断题不纳入本轮主评价、虚拟视频仅做试制与链路检查。
-- **评测输入契约与方案文件已拆分归位**：2026-11-14 将原单文件索引 `docs/eval-input-contract.md` 拆分为 `docs/eval/` 专题文件（`output-contract.md`、`prompt.md`、`inference-entry.md`、`input-record.md`、`eval-subset.md`；冗余中转目录页已于 2026-12-08 盲测消融 0/18 打开后移除）；另已形成 [基座模型测评方案](eval/base-model-eval-plan.md)、[帧对应抽帧取证](frame-correspondence-evidence.md)（[DEC-005](decisions/0005-frame-correspondence-evidence.md)）及未冻结的 [Agent 视觉与交付契约草案](eval/agent-handoff-contract-draft.md)。
-- **评分工具完成合成验证**：用户已确认五类逐项输出、准确率与召回分母、失败与未知分列、冲突逐项评分，以及精确率、误报率和五类全对的补充口径（DF-030）。[本地评分工具](../script/five_label_eval/README.md)与身份清单草稿工具已通过人工构造的合成数据核验；完整片段与实际输入的人审分开，真实与虚拟分开。标签名称同步的浏览器核验亦基于合成 CSV，不代表真实标注或真实模型评价已验证。
+- **评测输入契约与方案文件已拆分归位**：2026-11-14 将原单文件索引 `docs/eval-input-contract.md` 拆分为 `docs/eval/` 专题文件（`output-contract.md`、`prompt.md`、`inference-entry.md`、`input-record.md`、`eval-subset.md`；冗余中转目录页已于 2026-12-08 盲测消融 0/18 打开后移除）；另已形成 [基座模型测评方案](eval/base-model-eval-plan.md) 与 [帧对应抽帧取证](frame-correspondence-evidence.md)（[DEC-005](decisions/0005-frame-correspondence-evidence.md)）；旧版未冻结 `tensile-vlm/v5` 交接草案已清退。
+- **评分工具完成合成验证**：用户已确认五类逐项输出、准确率与召回分母、失败与未知分列、冲突逐项评分，以及精确率、误报率和五类全对的补充口径（DF-030）。[本地评分工具](../script/five_label/five_label_eval/README.md)与身份清单草稿工具已通过人工构造的合成数据核验；完整片段与实际输入的人审分开，真实与虚拟分开。标签名称同步的浏览器核验亦基于合成 CSV，不代表真实标注或真实模型评价已验证。
 - **位置校准规则已降级收敛**：按 [DEC-003](decisions/0003-five-label-eval-scope.md) 第 7 条，以 [位置校准样例集](label-calibration/README.md) 现存 9 例样例与 [标签说明](label.md) 第 5 节「断裂位置」规则为准，不再整批重标。
-- **多模型调研与独立抽帧取证 CLI 已落地（2026-11-24）**：PR #20 已合入三篇专项调研（[8B/9B 模型选型对比](research/vlm-8b-9b-model-comparison.md)、[8 帧抽帧口径方案](research/model-input-frame-sampling-options.md)、[训练机前置体检与推理适配器规划](research/eval-preflight-and-adapter-plan.md)）；PR #21 已合入 `DEC-005` 独立帧对应抽帧取证 CLI（[script/frame_correspondence/README.md](../script/frame_correspondence/README.md)，已于 2026-12-09 在训练机真实 8f 评测与 16f SFT 产物上完成首次实跑核验，见 [Fold 0 验证基线与执行清单](eval/runs/fold0-val-69-baseline-and-eval-checklist.md) §4）。
+- **多模型调研与独立抽帧取证 CLI 已落地（2026-11-24）**：PR #20 已合入三篇专项调研（[8B/9B 模型选型对比](research/vlm-8b-9b-model-comparison.md)、[8 帧抽帧口径方案](research/model-input-frame-sampling-options.md)、[训练机前置体检与推理适配器规划](research/eval-preflight-and-adapter-plan.md)）；PR #21 已合入 `DEC-005` 独立帧对应抽帧取证 CLI（[script/five_label/frame_correspondence/README.md](../script/five_label/frame_correspondence/README.md)，已于 2026-12-09 在训练机真实 8f 评测与 16f SFT 产物上完成首次实跑核验，见 [Fold 0 验证基线与执行清单](eval/runs/fold0-val-69-baseline-and-eval-checklist.md) §4）。
 - **评测 8 帧抽帧口径与首轮基座名单已拍板（2026-11-25，[DEC-006](decisions/0006-eval-frame-sampling-and-model-lineup.md) / `DF-053`）**：
   1. 8 帧抽帧公式（关闭 `DEC-005` 前置条件 1）：采用方案 A（`evenly_spaced_inclusive`，全片均匀含首尾，固定 8 帧），`frames.py` 默认帧数由 `3` 对齐为 `8`；
   2. 短片（`total_frames < 8`）策略：采用 `fail_closed` 报错拒接，不静默减帧或重复补帧；
@@ -54,19 +54,19 @@
   - 2026-11-25 已归档 `MiniCPM-V-4.5` 在冻结开发集 `eval-dev-v1`（210 条 / 87 源）的三次运行（Run A `transformers` DEC-006 方向、`vLLM` 对照、Run B 描述性纯文本先验对照）；因两个视觉 Run 尚未核实模型 processor 实际生效的像素上限，当前标为历史初步观测（补齐运行身份前不入正式跨模型主榜）。
   - 2026-11-26 已合入 PR #29（`infer.py --no-image`），在训练机将非 HF InternVL 权重替换为 LlamaFactory 兼容 HF 版（`InternVL3-8B-hf` / `InternVL3_5-8B-HF`），完成并原样归档共 **11 组** Run（含既有 6 组及新增 `Qwen3-VL-8B-Instruct` 严格配对 Run B 与两款 InternVL-HF 配对 Run A/B，新增 Run 均 210/210 请求成功、0 组合冲突、完整 `run_meta.json` 与 `snapshot_identity.json` 落盘；其中 `MiniCPM-V-4.5` 两组视觉 Run 仍标为历史初步观测、暂未纳入跨模型正式主榜），汇总于 [正式评测结果总入口](eval/runs/README.md) 与 [三画幅档完整必报项分档报告](eval/runs/width-band-breakdown.md)；并同步 `config/eval_paths.json` 训练机 `gpu-train` 真实路径。
   - **首轮 SFT 主基座与配方锁定（[DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md)）**：基于配对 Run A/B（`Qwen3-VL-8B-Instruct` 盲测 100% 诚实 `无法判断` 且高画幅 `w_gt_400` `伸长` `+50.00 pp` vs `InternVL3-8B-hf` 盲测 210/210 恒定幻觉 `发生断裂`）与 4 款模型 4090 `vlm-sft` QLoRA 冒烟（含 `InternVLPlugin` `max_patches: 12` 硬编码限制实证），锁定 **`Qwen3-VL-8B-Instruct`** 黄金 8 帧全分辨率对齐 4-bit QLoRA 配方（峰值 `22,525 MiB`、已验通 `vLLM --enable-lora`）及严格三折隔离红线。
-  - **独立虚拟补充测评设计已落盘**：[独立虚拟补充测评集设计方案](research/virtual-eval-supplement-design.md) 已归档，正式虚拟测评视频生成交回 Codex（配合 Blender MCP），Antigravity Phase 0 6 条 EEVEE PBR 对照试片留档于 `BlenderTensileVideo/review/phase0-eval-comparison-20261126/`。
+  - **虚拟视频路线更新**：旧版独立虚拟补充测评草案已清退，后续待上游虚拟视频完成 3:4 画幅调整后再按流式主线对齐跨仓契约。
 - **评测扩展、零样本补跑与 Fold 0 SFT 预演自检完成（2026-11-28 ~ 2026-12-07）**：
-  - 双通道 SFT 数据管线、三层帧血缘审计与 Colab 训练/评测套件（[`script/five_label_sft/README.md`](../script/five_label_sft/README.md)，PR #33 / #34 / #1）已就位；2026-12-07 已在训练机针对当时 520 条已确认 `fold_0_train` 干净片段跑通 16 帧 `<video>` 预抽帧（8,320 张无损 PNG）、`build_dataset.py`（520 样本 / 58 源，0 泄漏）、`render_config.py`、CPU 侧 `verify_runtime_input.py`（520/520 通过，最大 token `7,574 / 8,192`）与 `contact_sheet.py`（6 样本 96 帧 `alerts=0`），**未启动正式训练**；
+  - 双通道 SFT 数据管线、三层帧血缘审计与 Colab 训练/评测套件（[`script/five_label/five_label_sft/README.md`](../script/five_label/five_label_sft/README.md)，PR #33 / #34 / #1）已就位；2026-12-07 已在训练机针对当时 520 条已确认 `fold_0_train` 干净片段跑通 16 帧 `<video>` 预抽帧（8,320 张无损 PNG）、`build_dataset.py`（520 样本 / 58 源，0 泄漏）、`render_config.py`、CPU 侧 `verify_runtime_input.py`（520/520 通过，最大 token `7,574 / 8,192`）与 `contact_sheet.py`（6 样本 96 帧 `alerts=0`），**未启动正式训练**；
   - `Qwen3-VL-8B-Instruct` `8f/16f <video>` 零样本基线（PR #4）与自动三画幅档配对报告（[`qwen3-vl-video-channel-comparison.md`](eval/runs/qwen3-vl-video-channel-comparison.md)）已归档，其中 `video_16f` 在 `w_gt_400` 档取得 `伸长 66.07%`、`颈缩 89.29%`、`五类全对 25.00%`（较 `images_8f` `+7.14 pp`）；
   - `Qwen3-VL-8B-Instruct` 5 模式时序敏感度探针（PR #3，[`20261207-qwen3-vl-8b-vllm-temporal-probe-dev-v1/compare/report.md`](eval/runs/20261207-qwen3-vl-8b-vllm-temporal-probe-dev-v1/compare/report.md)）已完成 `1,050/1,050` 请求实跑并归档（实测确认 `vLLM 0.34.0` 透传 `mm_processor_kwargs` 须加 `--trust-request-mm-kwargs`）；
   - `MiniCPM-V-4.5` 已补齐静态权重快照与 `tf`（单块 `203,056 px`）/ `vLLM`（三档 `1 / ≤3 / ≤7` 块，`203k / 601k / 1,403k px`）processor 实测身份，并完成 2026-12-07 严格配对 Run B（[`minicpm-v45-paired-ab-comparison.md`](eval/runs/minicpm-v45-paired-ab-comparison.md)），正式纳入第一梯队跨模型主榜。
-- **旧路线封存收口（2026-12-11）**：Fold 0 离线生成式 SFT v1/v2/v3 已于 2026-12-09 ~ 2026-12-10 归档至 `docs/eval/runs/`，按 [DEC-009](decisions/0009-streaming-4head-jev-route-b.md) 封存为 Ch3 对照组；新主线四头流式评价与阈值定案统一转入 [§9](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线)，本节旧五类离线门槛草案（[pre-sft-eval-gates-draft.md](eval/pre-sft-eval-gates-draft.md)）仅留档参考，不再继续推进。
+- **旧路线封存收口（2026-12-11）**：Fold 0 离线生成式 SFT v1/v2/v3 已于 2026-12-09 ~ 2026-12-10 归档至 `docs/eval/runs/`，按 [DEC-009](decisions/0009-streaming-4head-jev-route-b.md) 封存为 Ch3 对照组；新主线四头流式评价与阈值定案统一转入 [§9](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线)，旧五类离线门槛草案已清退。
 
 ### 下一步（已转由 §9 承接）
 
 - [x] 位置视觉规则校准：已按 [DEC-003](decisions/0003-five-label-eval-scope.md) 第 7 条降级为以 [样例集](label-calibration/README.md) 现存 9 例样例与 [标签说明](label.md) 第 5 节为准，不再整批重标。
 - [x] 整理并确认本轮评价标准及其适用范围：已于 2026-11-14 确认，结论见 [DEC-003](decisions/0003-five-label-eval-scope.md)（DF-043）。
-- [x] 旧离线五类 11 字段基线与 Fold 0 v1/v2/v3 对照组均已完成归档并按 [DEC-009](decisions/0009-streaming-4head-jev-route-b.md) 封存；新流式四头评价指标、温度校准与门槛统一转入 [§9 STREAMING-JEV-ROUTE-B](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线)（旧 [pre-sft-eval-gates-draft.md](eval/pre-sft-eval-gates-draft.md) 归档为历史草案）。
+- [x] 旧离线五类 11 字段基线与 Fold 0 v1/v2/v3 对照组均已完成归档并按 [DEC-009](decisions/0009-streaming-4head-jev-route-b.md) 封存；新流式四头评价指标、温度校准与门槛统一转入 [§9 STREAMING-JEV-ROUTE-B](#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线)（旧离线门槛草案已清退）。
 
 ### 完成标准
 
@@ -96,7 +96,7 @@
 ### 限制与关联
 
 - 本条不构成真实模型评测、使用固定 test 跑模型或其他实施授权；评价协议与晋级衔接由 [§3 EVAL-VERSIONING](#3-eval-versioning--按新评价设计更新-versioning-评价与晋级门槛) 承接。
-- **生成规则改动验收约束**：凡涉及子视频生成规则改动，验收时必须单独运行 `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider --basetemp=/private/tmp/subvideo-tests script/subvideo_generation/tests`（默认 `testpaths` 不含该目录，耗时约 5–6 分钟，不能被默认全量 `pytest` 替代）。
+- **生成规则改动验收约束**：凡涉及子视频生成规则改动，验收时必须单独运行 `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider --basetemp=/private/tmp/subvideo-tests script/five_label/subvideo_generation/tests`（默认 `testpaths` 不含该目录，耗时约 5–6 分钟，不能被默认全量 `pytest` 替代）。
 
 ---
 
@@ -149,11 +149,11 @@
   - 子视频生成在训练机执行（入口 `ssh liuyang@100.70.83.68`，主机名 `dell-Precision-3660`，训练机落点 `~/文档/TensileAgent-Finetune`，现作为与 `10.64.199.65`/`10.64.199.70` 并列的**备用训练机** / 现存媒体与 886 条 Fold 0 备料驻留节点，profile `gpu-train`）；媒体产物默认留在训练机，需在本机审查时按 [跨机审查运行手册](training-machine-review-runbook.md) §5.1 单向同步（训练机→本机、逐文件 `rsync` 禁 `--delete`、按 `output.sha256` 全量核对，DF-048）。
   - 清单与人工审查记录回传 Mac 并提交 Git；人工审查服务以 HTTP 提供、经 SSH 隧道访问，服务本身仍只监听回环。
   - 2026-11-14 决策曾记「Mac 侧旧批次作废：`data/sub_video/videos` 待删除」，原旧批次三个 JSON 已于 2026-11-19 删除，2026-11-20 新批次媒体回传并完成 `1,633/1,633` 核对后已全面替代旧批次。
-- **当前生效批次（第 2 批，2026-11-20 生成，PR #2 合并）**：通过 [统一入口](../script/subvideo_generation/generate.py) 先跑 `--verification basic --output-dir data/sub_video`，再跑 `--audit-only --write-audit --output-dir data/sub_video` 产出 `audit.json`（该批重生成与训练机同步历史变更单已于 2026-11-25 经用户授权清理）。共 **1,633 个候选**（开发集 1,319、固定 test 314；媒体 191,625,749 B 不入库，本机逐条核对 `output.sha256` `1,633/1,633` 一致）：
+- **当前生效批次（第 2 批，2026-11-20 生成，PR #2 合并）**：通过 [统一入口](../script/five_label/subvideo_generation/generate.py) 先跑 `--verification basic --output-dir data/sub_video`，再跑 `--audit-only --write-audit --output-dir data/sub_video` 产出 `audit.json`（该批重生成与训练机同步历史变更单已于 2026-11-25 经用户授权清理）。共 **1,633 个候选**（开发集 1,319、固定 test 314；媒体 191,625,749 B 不入库，本机逐条核对 `output.sha256` `1,633/1,633` 一致）：
   - 角色计数：`pre` 825、`fracture` 576、`post` 127、`coverage`（93）、`no_fracture` 9、`unclamped` 3；`excluded_windows=54`（pre 越下界保护 28、post 余量不足 2 秒 18、过渡未覆盖完整事件 6、未夹紧素材不足 2）。
   - 较历史 1,621 个候选新增的 12 个全部来自 `video_0040`（断裂模式由脆性改为半脆半韧，`pre` 由 3 增至 15）；其余 109 个来源逐源逐角色一致。
   - 审计记录 `candidates_needing_attention=63`（63 条均含「未断裂片段的断后脱夹需复核」，其中 15 条兼有「未断裂与爆炸性断裂互斥」）；`manifest_sha256` 与 `run_summary_sha256` 核对一致。按 [生成逻辑 §8](subvideo-current-logic.md)，`basic`／`none` 不提供任何帧对应证明。
-- **审核工具与专题文档已接入导航**：[独立审核工具](../script/subvideo_review/README.md)与 [审核与评分衔接](subvideo-review-workflow.md) 已接入第 2 批清单并完成 B0（32/32）与 B1（314/314）真实人工审核（详见 [§6](#6-subvideo-human-review--人工审核新批次候选片段)）；`docs/subvideo-current-logic.md`、`docs/subvideo-review-workflow.md` 与 `docs/training-machine-review-runbook.md` 均已于 PR #12 纳入 [项目导航](guide.md)「子视频生成、审核与跨机运行」节。
+- **审核工具与专题文档已接入导航**：[独立审核工具](../script/five_label/subvideo_review/README.md)与 [审核与评分衔接](subvideo-review-workflow.md) 已接入第 2 批清单并完成 B0（32/32）与 B1（314/314）真实人工审核（详见 [§6](#6-subvideo-human-review--人工审核新批次候选片段)）；`docs/subvideo-current-logic.md`、`docs/subvideo-review-workflow.md` 与 `docs/training-machine-review-runbook.md` 均已于 PR #12 纳入 [项目导航](guide.md)「子视频生成、审核与跨机运行」节。
 - **历史已删除／已退役批次摘要（仅作追溯，不再作为可用产物）**：
   - 2026-11-09 开发集初裁批（67 源 / 1,123 片段，两段严格重放通过）：已于 2026-11-11 按用户要求删除，删除前未审核、未发布。
   - 2026-11-11 统一第 1 批：本轮重新编码 1,621 个候选（开发集 1,307、固定测试集 314），通过源到 ROI、ROI 到片段严格重放与完整解码检查；该批次已退役，其清单、摘要和核验记录已删除，训练机仓外暂存副本亦已于 2026-11-20 核对后删除（历史变更单已于 2026-11-25 经用户授权清理）。
@@ -166,7 +166,7 @@
 - [x] 重生成后按新批次身份完成 B0 校准批（32/32，2026-11-23）与 B1 固定 test 批（314/314，2026-11-24）；旧批次 37 条修订按历史保留、不改写不删除。
 - [x] 清理 4 条既有 `facts.yaml` 原文消失条目（DF-022、DF-027、DF-047×2）：已于 PR #9（2026-11-21）归零（`gone = 0`）。
 - [ ] 结合人工审核反馈归纳重复问题；如确需调整规则或重生成真实／虚拟媒体，先提交方案并取得用户明确授权。
-- [ ] 确认虚拟视频（110 条真实源之外）的窗口切分策略与 schema 去留：当前 [`script/subvideo_generation/virtual.py`](../script/subvideo_generation/virtual.py) 仅采用暂定滑窗（20 秒窗、15 秒步长，`role=window`，单一策略点 `plan_virtual_windows`，换策略不可 `--resume`）；目录约定为 `data/virtual/<版本>/`（见 [虚拟数据集交接契约](virtual-dataset-handoff-contract.md)，首批 `video-V1` 已迁入，PR #6 已在 [`script/checks/virtual_dataset.py`](../script/checks/virtual_dataset.py) 与 [`script/integration_tests/test_virtual_handoff_contract_integration.py`](../script/integration_tests/test_virtual_handoff_contract_integration.py) 补齐交接契约强校验与离线集成测试），独立 schema `tensile-virtual-sub-video/1` 是否长期保留一并待定。按 [DEC-003](decisions/0003-five-label-eval-scope.md) 第 6 条，虚拟视频不纳入本轮主评价，当前暂缓推进。
+- [x] 旧版 `video-V1` 虚拟视频滑窗脚本与 `tensile-virtual-dataset/1` 初代交接契约已清退；上游虚拟视频待完成 3:4 画幅改造后按 `DEC-009` 流式主线另行制定跨仓契约。
 - [ ] 明确仅有断裂时间点（无帧号）时的源帧定位办法，以及人工审核完成后的数据发布接口。
 
 ### 完成标准
@@ -192,7 +192,7 @@
 
 ## 5. EVAL-SUBSET — 从新批次候选子视频构建测评候选子集
 
-**状态：** 已冻结（2026-11-25）。用户已于 2026-11-25 拍板采用方案 A 正式冻结两份测评子集：开发评测集 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json)（`dev_all_clean`，210 条 / 87 源，SHA-256 `96ea3a4826dc9307389fee9579dfd0c01842516dad152707c884e4b2dd34fac7`）与固定封存终测集 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json)（`test_B1`，314 条 / 21 源，SHA-256 `df45cdf3fa771f8532f96d248622eeb91cebcf9472a1403e7237fae63a58bbd7`），完整登记见 [评测子集专题](eval/eval-subset.md) §6.1；原 [子视频候选分层与 B2 抽样草稿](subvideo-eval-subset-draft.md) 保留作抽样过程留档。同步已在 `script/five_label_eval/` 全入口落地 [DEC-007](decisions/0007-dev-test-dedup-exclusion.md) 代码防漏网守卫（`exclusions.py`）与离线回归测试。
+**状态：** 已冻结（2026-11-25）。用户已于 2026-11-25 拍板采用方案 A 正式冻结两份测评子集：开发评测集 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json)（`dev_all_clean`，210 条 / 87 源，SHA-256 `96ea3a4826dc9307389fee9579dfd0c01842516dad152707c884e4b2dd34fac7`）与固定封存终测集 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json)（`test_B1`，314 条 / 21 源，SHA-256 `df45cdf3fa771f8532f96d248622eeb91cebcf9472a1403e7237fae63a58bbd7`），完整登记见 [评测子集专题](eval/eval-subset.md) §6.1；原 [子视频候选分层与 B2 抽样草稿](subvideo-eval-subset-draft.md) 保留作抽样过程留档。同步已在 `script/five_label/five_label_eval/` 全入口落地 [DEC-007](decisions/0007-dev-test-dedup-exclusion.md) 代码防漏网守卫（`exclusions.py`）与离线回归测试。
 
 ### 目标
 
@@ -200,10 +200,10 @@
 
 ### 当前进展
 
-- **正式冻结子集已落盘并可复现核验（2026-11-25，方案 A）**：由 [`script/five_label_eval/freeze_subsets.py`](../script/five_label_eval/freeze_subsets.py) 确定性生成并支持 `--verify` 逐字节复核，登记见 [eval-subset.md](eval/eval-subset.md) §6.1 与 `docs/facts.yaml`（`DF-055`）：
+- **正式冻结子集已落盘并可复现核验（2026-11-25，方案 A）**：由 [`script/five_label/five_label_eval/freeze_subsets.py`](../script/five_label/five_label_eval/freeze_subsets.py) 确定性生成并支持 `--verify` 逐字节复核，登记见 [eval-subset.md](eval/eval-subset.md) §6.1 与 `docs/facts.yaml`（`DF-055`）：
   - `eval-dev-v1`（[`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json)，SHA-256 `96ea3a4826dc9307389fee9579dfd0c01842516dad152707c884e4b2dd34fac7`）：`dev_all_clean` 全部 **210 条 / 87 源**（B0 32 + 试审 1 + 干净 B2 177；严格排除 `data/splits/dev-exclusions.json` 里的 `video_0006`/`video_0079` 及其 B2 已审的 `video_0006_pre_06`、`video_0006_pre_13`、`video_0079_fracture_01`）；三画幅档 `w_le_200` 112/48 源、`w_200_400` 42/20 源、`w_gt_400` 56/19 源；三折 val 分别为 69/29、73/29、68/29 源。
   - `eval-test-v1`（[`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json)，SHA-256 `df45cdf3fa771f8532f96d248622eeb91cebcf9472a1403e7237fae63a58bbd7`）：`test_B1` 全部 **314 条 / 21 源**（固定封存终测集，严禁用于调参或选 Prompt）；三画幅档 `w_le_200` 90/7 源、`w_200_400` 140/8 源、`w_gt_400` 84/6 源。
-- **DEC-007 代码防漏网守卫已落地（2026-11-25）**：新增 [`script/five_label_eval/exclusions.py`](../script/five_label_eval/exclusions.py)，并在 `manifest_convert`、`build_manifest`、`frames`、`infer`、`score` 全入口强制加载 `data/splits/dev-exclusions.json`（显式选中排除源/片段或隔离虚拟视频时 fail-closed 报错，全量转换/抽帧时自动过滤），同时支持 `--candidate-ids` 直接传入 `tensile-eval-subset/1` 冻结子集 JSON；离线回归测试见 `script/five_label_eval/tests/test_eval_subsets_and_exclusions.py`。
+- **DEC-007 代码防漏网守卫已落地（2026-11-25）**：新增 [`script/five_label/five_label_eval/exclusions.py`](../script/five_label/five_label_eval/exclusions.py)，并在 `manifest_convert`、`build_manifest`、`frames`、`infer`、`score` 全入口强制加载 `data/splits/dev-exclusions.json`（显式选中排除源/片段或隔离虚拟视频时 fail-closed 报错，全量转换/抽帧时自动过滤），同时支持 `--candidate-ids` 直接传入 `tensile-eval-subset/1` 冻结子集 JSON；离线回归测试见 `script/five_label/five_label_eval/tests/test_eval_subsets_and_exclusions.py`。
 - **全量 1,633 条分层统计草稿（2026-11-24，现作抽样过程留档）**：见 [subvideo-eval-subset-draft.md](subvideo-eval-subset-draft.md)。开发集 1,319 条、固定 test 314 条；三个画幅档在全部（`881/448/304`，`55/29/26` 源）、开发集（`791/308/220`，`48/21/20` 源）与固定 test（`90/140/84`，`7/8/6` 源）下均有样本且来源数均 ≥ 6；仅 `no_fracture`（2 源）与 `unclamped`（1 源）< 3 源，已标明仅报个案与计数。核验记录 `data/sub_video/audit.json` 的 **63 条**待关注候选均已完成人工确认（B1 23 + B0 3 + B2 37）。
 - **已退役批次历史对照（仅追溯）**：已退役批次的清单与摘要已删除，历史角色计数为 `pre` 813、`fracture` 576、`post` 127、`coverage` 93、`no_fracture` 9、`unclamped` 3；已退役批次已删除的核验记录曾标记 `candidates_needing_attention: 54` 的候选优先纳入并优先核验。
 
@@ -213,7 +213,7 @@
 - [x] 按画幅三档统计候选分布，确认每档都有样本；来源数 < 3 的层（`no_fracture` 2 源、`unclamped` 1 源）已明示只报个案与计数。
 - [x] 按当前批次 `data/sub_video/audit.json`（63 条待关注候选）列出优先核验清单（见 [subvideo-eval-subset-draft.md](subvideo-eval-subset-draft.md) §3）。
 - [x] 产出候选清单草稿（含生成方式、来源、清单 SHA-256 与 B2 180 条抽样名单），明确标注「非冻结集」。
-- [x] 按用户确认方案 A 冻结正式测评子集 `eval-dev-v1`（210/87 源）与 `eval-test-v1`（314/21 源）并在 `script/five_label_eval/` 落地 DEC-007 代码防漏网守卫（2026-11-25）。
+- [x] 按用户确认方案 A 冻结正式测评子集 `eval-dev-v1`（210/87 源）与 `eval-test-v1`（314/21 源）并在 `script/five_label/five_label_eval/` 落地 DEC-007 代码防漏网守卫（2026-11-25）。
 
 ### 完成标准
 
@@ -245,9 +245,9 @@
 ### 当前进展
 
 - **实测数字口径（2026-12-08）**：以 [reviews.json](../data/subvideo-review/reviews.json)（SHA-256 `8c93a8278a51fe7b432f2eeaf3eb2b452caa9a0f1231854680e783b320ad5869`，最新时间戳 `2026-12-08T06:50:14.938016+00:00`）及当前批次清单（`manifest_sha256` = `c70686630c8fa0277305cc25a09821bc04ab853f6ce8a6ac3ca795998c08ac0f`）为准：不可变修订总数 **1,446** 条 = 本批次身份 **1,409** 条（对应 **1,393** 条有效确认候选：B0 32 + B1 314 + B2 180 + 试审 1 + B3 866）+ 旧批次身份 **37** 条（属历史隔离记录，不计入有效进度，不改写、不删除）。干净开发集 `1,076 / 1,299`（未审 `223`，全部位于 `fold_0_val`：`pre` 164 + `post` 31 + `coverage` 28；`fold_0_train` 干净池 `886 / 886` 已 100% 清零），DEC-007 排除开发源 `3 / 20`（未审 `17`），固定封存测试集 `314 / 314`（未审 `0`）。
-- **B3 覆盖率、分层 `pre` 推荐与防漂移抽检工具已落地（PR #5，2026-12-07）**：[`script/subvideo_review/b3_coverage.py`](../script/subvideo_review/b3_coverage.py)（说明见 [B3 分层覆盖率看板、`pre` 队列推荐与防漂移抽检工具](subvideo-b3-coverage-and-drift.md)）已支持严格只读生成 `fold_0_train` / `all_clean_dev` 覆盖率看板、按画幅三档均衡输出 `recommend-pre` 队列（基于 2026-12-07 历史 `1,027` 快照，`--fold 0 --target-pre-total 200 --seed 20261201` 当时推荐补审 `+120` 条覆盖 37 源、使 `fold_0_train` `pre` 达 200 条与总干净样本达 640 条；现 `fold_0_train` 全部 446 条 `pre` 已清零），以及盲审抽检与差异比对（`drift-sample` / `drift-diff`）。
+- **B3 覆盖率、分层 `pre` 推荐与防漂移抽检工具已落地（PR #5，2026-12-07）**：[`script/five_label/subvideo_review/b3_coverage.py`](../script/five_label/subvideo_review/b3_coverage.py)（说明见 [B3 分层覆盖率看板、`pre` 队列推荐与防漂移抽检工具](subvideo-b3-coverage-and-drift.md)）已支持严格只读生成 `fold_0_train` / `all_clean_dev` 覆盖率看板、按画幅三档均衡输出 `recommend-pre` 队列（基于 2026-12-07 历史 `1,027` 快照，`--fold 0 --target-pre-total 200 --seed 20261201` 当时推荐补审 `+120` 条覆盖 37 源、使 `fold_0_train` `pre` 达 200 条与总干净样本达 640 条；现 `fold_0_train` 全部 446 条 `pre` 已清零），以及盲审抽检与差异比对（`drift-sample` / `drift-diff`）。
 - **B2 审完与同源同角色比对（2026-11-25）**：B2 全部 180 条已确认（覆盖 87 个开发源及全部 37 条未审待关注候选）；同源同角色（≥2 条）共 31 组，其中 9 组存在字段取值差异（`video_0013`、`0024`、`0028`、`0040`、`0045`、`0057`、`0068`、`0084`、`0110`），均属不同切片窗口可见范围差异（不自动视为源表错误，亦未擅自改表）；B2 审核期间用户直接确认的开发集源表待改项（`video_0043` 2 字段、`video_0046` 1 字段）已登记至 [§8 SOURCE-RELABEL](#8-source-relabel--源标注待改清单与集中修正)。
-- **审核工具与批次选择已就绪**：[审核工具](../script/subvideo_review/README.md)打开候选时按候选标签预填 11 项作为草稿初值，确认仍须人工点击（DF-047），源标签只作另列参考、不参与预填，不回写生成清单或源标注；`audit.json` 经身份核对后提供 63 条重点提示。`B0`（32 条）、`B1`（314 条）、`B2`（180 条 `explicit_ids`：三折 val 池 `432 / 440 / 447` 各抽 60 条未审候选，全收 37 条未审待关注、100% 覆盖 87 个未审开发源，详见 [subvideo-eval-subset-draft.md](subvideo-eval-subset-draft.md) §4）、`B3`（1,319 条开发集）在 [batches.json](../data/subvideo-review/batches.json) 中均已为 `ready`。
+- **审核工具与批次选择已就绪**：[审核工具](../script/five_label/subvideo_review/README.md)打开候选时按候选标签预填 11 项作为草稿初值，确认仍须人工点击（DF-047），源标签只作另列参考、不参与预填，不回写生成清单或源标注；`audit.json` 经身份核对后提供 63 条重点提示。`B0`（32 条）、`B1`（314 条）、`B2`（180 条 `explicit_ids`：三折 val 池 `432 / 440 / 447` 各抽 60 条未审候选，全收 37 条未审待关注、100% 覆盖 87 个未审开发源，详见 [subvideo-eval-subset-draft.md](subvideo-eval-subset-draft.md) §4）、`B3`（1,319 条开发集）在 [batches.json](../data/subvideo-review/batches.json) 中均已为 `ready`。
 - **审核方法约定**：按来源聚簇连续审核；采用「两遍填法」（第一遍按画面给值，第二遍复核不确定与组合冲突项）；隔批做防漂移抽检。
 - **历史规则与旧批次说明**：2026-11-16 起片段层模式／位置删除「无」，改按第 4 节证据门槛判断并按断裂状态分层评分（[DEC-004](decisions/0004-fragment-label-no-value-removal.md)、DF-049）；旧 1,621 批次的 18 条已确认候选（含 10 条旧值修订及早期 `video_0001` 试审）均随批次切换自然隔离为历史记录。生成层旧规则写入的「无」在审核展示与预填时映射为「无法判断」并提示，不改写清单字节。
 
@@ -286,7 +286,7 @@
 
 - 本节与 `data/subvideo-review/reviews.json` 是人工审核进度的唯一权威入口。
 - 审核由用户本人看画面执行，不以机器核验代替；本任务不运行模型、不训练、不测评，测试集候选仅参与看片与标签审核，不因此授权模型测试或用于训练。
-- **守卫提示**：`script/subvideo_review/tests/test_batches.py` 直接解析本节 `### 下一步` 中的 32 条 B0 候选名及 [subvideo-eval-subset-draft.md](subvideo-eval-subset-draft.md) §4.3 中的 180 条 B2 候选名并与 `batches.json` 对账，调整清单时须同步保持格式一致。
+- **守卫提示**：`script/five_label/subvideo_review/tests/test_batches.py` 直接解析本节 `### 下一步` 中的 32 条 B0 候选名及 [subvideo-eval-subset-draft.md](subvideo-eval-subset-draft.md) §4.3 中的 180 条 B2 候选名并与 `batches.json` 对账，调整清单时须同步保持格式一致。
 
 ---
 
@@ -307,7 +307,7 @@
 ### 下一步
 
 - [x] 拟定三个节点的新名称及旧名到新名的映射，并获用户确认（`clip_to_model_input`／`clip_to_roi`／`roi_to_original`）。
-- [x] 在 `script/five_label_eval/frames.py` 更新输出字段名，同步记录 schema 版本（`five-label-input-record/3`）与合法性校验。
+- [x] 在 `script/five_label/five_label_eval/frames.py` 更新输出字段名，同步记录 schema 版本（`five-label-input-record/3`）与合法性校验。
 - [x] 同步 [输入记录专题](eval/input-record.md) §10 方向表与失效条件，并在 `docs/facts.yaml` 新增 `DF-052` supersede `DF-041`（不就地改写旧结论）。
 - [x] 明确旧批次记录（含 `source_to_media` 键与 v2 schema）采用显式拒绝策略，写入文档并补单元测试。
 
@@ -326,7 +326,7 @@
 
 ## 8. SOURCE-RELABEL — 源标注待改清单与集中修正
 
-**状态：** 已解决（2026-12-11 用户逐项拍板并原地修订结项）。10 源 13 处字段级勘误已按 2026-12-08 定案「四不动」原则原地合入 `data/annotation-table-full.csv`（新 SHA-256 `b4c687ba…9a57d93e`），同步更新 `docs/facts.yaml` DF-033 SHA 链、`data/split-inputs/source-groups-20261107.json` 与三份源级统计文档；完整指纹、连带核对与历史快照口径见[变更单](changes/2026-12-11-source-relabel-annotation-table-full.md)。
+**状态：** 已解决（2026-12-11 用户逐项拍板并原地修订结项）。10 源 13 处字段级勘误已按 2026-12-08 定案「四不动」原则原地合入 `data/annotation-table-full.csv`（新 SHA-256 `b4c687ba…9a57d93e`），同步更新 `docs/facts.yaml` DF-033 SHA 链、`data/split-inputs/source-groups-20261107.json` 与三份源级统计文档（7 天期满的 2026-12-11 变更单已按规清理，完整记录保留在 Git 提交历史）。
 
 ### 目标
 
@@ -334,7 +334,7 @@
 
 ### 结项进展（2026-12-11）
 
-2026-11-24 对 [reviews.json](../data/subvideo-review/reviews.json)（当时 SHA-256 `c2a0ab5df72023de2527a3bf0a35ade758ffd3da994eac5563d4a21bb38cb3c8`）做同源同角色比对并结合 2026-11-25／2026-11-29 审核补充，合计登记 **10 个来源、13 个字段级条目**（7 个固定测试集 `test.json` + 3 个开发集，含 `video_0025` 关联备注及 2 条审查比对新发现待定项）。2026-12-11 用户已逐项拍板全部 4 条待定尾巴并授权原地改表；精简版结项清单见 [待修改原视频源标注字段（已结项归档）](pending-source-relabels.md)，10 源 13 处逐行定案值与依据已完整记录于[变更单](changes/2026-12-11-source-relabel-annotation-table-full.md)（其中 `video_0025` `异常_视频异常` 改为「否」并更新 `标注备注`、`video_0038` `异常_视频异常` 改为「是」、`video_0041` `现象_断后脱夹` 改为「否」且 `断裂模式` 保持「半脆半韧断裂」、`video_0043` 确认 `半脆半韧断裂` 且 `现象_伸长` 改为「是」）。
+2026-11-24 对 [reviews.json](../data/subvideo-review/reviews.json)（当时 SHA-256 `c2a0ab5df72023de2527a3bf0a35ade758ffd3da994eac5563d4a21bb38cb3c8`）做同源同角色比对并结合 2026-11-25／2026-11-29 审核补充，合计登记 **10 个来源、13 个字段级条目**（7 个固定测试集 `test.json` + 3 个开发集，含 `video_0025` 关联备注及 2 条审查比对新发现待定项）。2026-12-11 用户已逐项拍板全部 4 条待定尾巴并授权原地改表（7 天期满变更单与旧待改清单已按规清理，完整逐行记录保留在 Git 历史）（其中 `video_0025` `异常_视频异常` 改为「否」并更新 `标注备注`、`video_0038` `异常_视频异常` 改为「是」、`video_0041` `现象_断后脱夹` 改为「否」且 `断裂模式` 保持「半脆半韧断裂」、`video_0043` 确认 `半脆半韧断裂` 且 `现象_伸长` 改为「是」）。
 
 ### 完成核对
 
@@ -359,13 +359,13 @@
    - 未动 `docs/label.md`（保留 `label_rules_sha256` 不变）；
    - 未动 `data/subvideo-review/reviews.json`（历史有效确认 1,393 条片段记录 100% 保留）。
 3. **记账与连带收尾（已全部落实）**：
-   - **历史指纹与变更单**：保留 `data/splits/three-fold/manifest.json` 历史指纹不动，已在 `docs/changes/2026-12-11-source-relabel-annotation-table-full.md` 写明老批次 `--audit-only` 复验须检出提交 `0e788f3b4c5af65c988f6c0f81cab8155bbecfc2` 的 10 份原始输入快照。
+   - **历史指纹与变更单**：保留 `data/splits/three-fold/manifest.json` 历史指纹不动；7 天期满的 2026-12-11 源标注变更单已按规清理，老批次 `--audit-only` 复验仍可从提交 `0e788f3b4c5af65c988f6c0f81cab8155bbecfc2` 检出 10 份原始输入快照。
    - **事实链与统计同步**：已在 `docs/facts.yaml` DF-033 追加新 SHA `b4c687ba…9a57d93e`，同步更新 [整体标签分布](label-distribution.md)、[划分设计](split/data-split-design.md)、[测评数据覆盖建议](research/evaluation-data-requirements.md) 与 `data/split-inputs/source-groups-20261107.json`（新 SHA `1b227538…6ad1e76db`），并在变更单中明确 `data/roi/manifest.json` 不重扫（保留历史快照、新任务读修订后 CSV）以及 `DF-049`「源标注层不动」仅限标签规则边界。
 
 ### 限制与关联
 
 - 本条已于 2026-12-11 结项；如后续发现新源表错标，另启新清单或新一轮变更单。
-- 关联 [变更单](changes/2026-12-11-source-relabel-annotation-table-full.md)、[待修改原视频源标注字段（已结项归档）](pending-source-relabels.md)、[§6 SUBVIDEO-HUMAN-REVIEW](#6-subvideo-human-review--人工审核新批次候选片段)、[§1 LABEL-ANNOTATION](#1-label-annotation--确认标签基准并进行人工标注)、[§4 DATA-HANDOFF](#4-data-handoff--梳理新标注到数据生成的衔接方案)、DF-033、DF-049。
+- 关联 [§6 SUBVIDEO-HUMAN-REVIEW](#6-subvideo-human-review--人工审核新批次候选片段)、[§1 LABEL-ANNOTATION](#1-label-annotation--确认标签基准并进行人工标注)、[§4 DATA-HANDOFF](#4-data-handoff--梳理新标注到数据生成的衔接方案)、DF-033、DF-049。
 
 ---
 
@@ -390,7 +390,7 @@
 
 ## 9. STREAMING-JEV-ROUTE-B — 在线流式 12+4 与 Route B 四头 Jev 分类主线
 
-**状态：** 进行中（**当前主线**，2026-12-11 按 [DEC-009](decisions/0009-streaming-4head-jev-route-b.md) 启动）。旧离线生成式 Fold 0 v1/v2/v3（`script/five_label_sft/`）已封存为 Ch3 对比对照组，不再推进旧 Fold 1/2。
+**状态：** 进行中（**当前主线**，2026-12-11 按 [DEC-009](decisions/0009-streaming-4head-jev-route-b.md) 启动）。旧离线生成式 Fold 0 v1/v2/v3（`script/five_label/five_label_sft/`）已封存为 Ch3 对比对照组，不再推进旧 Fold 1/2。
 
 ### 目标
 

@@ -52,7 +52,7 @@ sha256sum data/sub_video/manifest.json data/splits/three-fold/*.json docs/label.
 
 ### 3.1 生成
 
-在训练机执行子视频生成，产物留在训练机。入口与授权边界见 `script/subvideo_generation/generate.py` 与 `docs/subvideo-current-logic.md`，本文不复述生成规则。
+在训练机执行子视频生成，产物留在训练机。入口与授权边界见 `script/five_label/subvideo_generation/generate.py` 与 `docs/subvideo-current-logic.md`，本文不复述生成规则。
 
 ### 3.2 启动服务
 
@@ -61,7 +61,7 @@ sha256sum data/sub_video/manifest.json data/splits/three-fold/*.json docs/label.
 ssh liuyang@100.70.83.68 '
 cd "/home/liuyang/文档/TensileAgent-Finetune" || exit 1
 setsid nohup /home/liuyang/miniconda3/envs/agent/bin/python3.11 \
-  -m script.subvideo_review.server \
+  -m script.five_label.subvideo_review.server \
   --project-root "/home/liuyang/文档/TensileAgent-Finetune" \
   serve --port 8765 > /tmp/subvideo-review.log 2>&1 < /dev/null &
 echo $! > /tmp/subvideo-review.pid
@@ -152,7 +152,7 @@ kill <PID>
 - 媒体回传按第 5.1 节执行：训练机 → 本机单向、仅待审批次媒体目录、全量哈希核对。
 - 审核记录（`data/subvideo-review/reviews.json`）允许从训练机回传本机，按第 3.6 节执行；除此之外，`data/` 下非媒体文件禁止从训练机覆盖本机。
 - 覆盖前在训练机建 `.sync-backup-<时间戳>/` 备份，把待覆盖文件复制进去。
-- **不要修改 `script/subvideo_review/server.py`**：它参与审核记录的身份摘要（`review_subject_sha256`、`revision_sha256`），改动会让已有记录被判定为其他身份或完整性校验失败。确需改动须单独评估、另案处理，本流程不允许顺手改。
+- **不要修改 `script/five_label/subvideo_review/server.py`**：它参与审核记录的身份摘要（`review_subject_sha256`、`revision_sha256`），改动会让已有记录被判定为其他身份或完整性校验失败。确需改动须单独评估、另案处理，本流程不允许顺手改。
 - 页面「导出审核记录」得到的 jsonl 只作交换，禁止覆盖 `reviews.json`。
 - 训练机不是 git 仓库，追溯以本机仓库为准。
 
@@ -188,7 +188,7 @@ rsync -av docs/training-machine-review-runbook.md \
 | 现象 | 原因 | 处置 |
 | --- | --- | --- |
 | 页面连不上 | 隧道断开或服务未启动 | 先用本机 `lsof -nP -iTCP:8765 -sTCP:LISTEN` 与训练机 `curl http://127.0.0.1:8765/` 区分是隧道问题还是服务问题，再重新建隧道或重启服务。 |
-| 页面是旧样式或旧文案 | 浏览器缓存，或两端静态文件不一致 | 在本机浏览器按 ⌘+Shift+R 强制刷新；仍不对则比对训练机与本机 `script/subvideo_review/static/` 同名文件并逐文件补齐。服务端已带 `no-store`，不是缓存头的问题。 |
+| 页面是旧样式或旧文案 | 浏览器缓存，或两端静态文件不一致 | 在本机浏览器按 ⌘+Shift+R 强制刷新；仍不对则比对训练机与本机 `script/five_label/subvideo_review/static/` 同名文件并逐文件补齐。服务端已带 `no-store`，不是缓存头的问题。 |
 | 视频无法播放 | 候选媒体不存在或 `--project-root` 指向错误 | 核对 `--project-root` 与 `data/sub_video/videos/` 下文件是否存在；不要靠重新生成来「修复」。 |
 | 保存被拒（409） | 输入身份在运行期间变化 | 停服务，按第 2 节重新核对身份后重启；禁止绕过校验。已保存且身份未变的记录会保留。 |
 | 启动报 Python 版本或语法错误 | 使用了训练机系统 `python3` | 改用 `/home/liuyang/miniconda3/envs/agent/bin/python3.11`。 |

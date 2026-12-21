@@ -33,7 +33,12 @@ def test_missing_anchor_requires_confirmed_intact_source(source_state, expected)
 
 
 def test_unjudgeable_fracture_window_and_unrelated_anomaly():
-    entry = dict(ENTRY, fracture_window_unjudgeable=True, video_anomaly_spans=[(9, 12)], t_necking_start=8)
+    entry = dict(
+        ENTRY,
+        video_anomaly_spans=[(9, 12)],
+        state_unjudgeable_spans=[(10.5, 12)],
+        t_necking_start=8,
+    )
     # Pre-fracture anchor t_end == low stays intact (preserving necking warning); > low becomes uncertain.
     at_pre = derive_streaming_target(entry, 10, [0, 10])
     assert at_pre["head_state"] == "未断裂"
@@ -44,6 +49,7 @@ def test_unjudgeable_fracture_window_and_unrelated_anomaly():
     assert target["head_aux"] == [1, 0, 0, 0]
     assert target["aux_mask"] == [1, 0, 1, 0]
     entry["video_anomaly_spans"] = [(0, 5)]
+    entry["state_unjudgeable_spans"] = []
     assert derive_streaming_target(entry, 12, [12])["head_state"] == "发生断裂"
 
 
@@ -177,6 +183,6 @@ def test_stage_enum_matches_jev_schema():
 
 
 def test_future_anomaly_cannot_erase_an_observed_intact_frame():
-    entry = dict(ENTRY, fracture_window_unjudgeable=True, video_anomaly_spans=[(11, 12)])
+    entry = dict(ENTRY, video_anomaly_spans=[(11, 12)], state_unjudgeable_spans=[(11, 12)])
     assert derive_streaming_target(entry, 10, [0, 10])["head_state"] == "未断裂"
     assert derive_streaming_target(entry, 11, [0, 11])["head_state"] == "无法判断"

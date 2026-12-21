@@ -1,203 +1,10 @@
 # 项目设计与代码事实的单一入口。
 # active 表示条目在写明的适用范围内有效，不表示旧契约、旧实验或待落地裁决可直接用于本轮标注。
-# 本轮人工标注以 docs/label.md 为准；新旧边界见 DF-018，执行阶段见 docs/TODO.md。
-# 校验：校验器为 `script/checks/facts.py`（默认报告模式、`--strict` 拦截）。证据判定按锚文本契约：以 `expect` 原文能否在目标文件中定位为准，`ref` 里的行号只作提示，正文移动导致行号变化不算错；只有原文被改写、被删除，或在同一文件中出现多处、无法唯一确定（单列为「歧义」）时才算问题。汇总五类：通过（细分记录行命中／位置已变）、原文消失、歧义、本机无法核对、结构错误。当前实测（2026-11-27，`.venv/bin/python -m script.checks.facts --json`）：318 条证据中通过 238（记录行命中 156、位置已变 82）、原文消失 0、歧义 0、本机无法核对 80、结构错误 0。
-# evidence 行号复核（历史记录：该段按锚行号时期的口径逐条核对过行号与 expect；2026-11-19 起判定改为锚文本契约，行号不再作为判定依据，下列复核只说明当时核对过行号）：2026-11-14 本轮再次按当前工作树逐条复核了全部 evidence 的行号与 `expect`。本次受影响的被引文件类别：`script/five_label_eval/score.py`（当前 `five-label-score/3` 的 `truth_cell` 116–121、`combinations` 137、`field_metrics` 354–428、`def score` 450，全文 557 行）；`docs/design-test.md`（新增第 8 节、§6 测试规模数字改写、§1 措辞调整、§7.3 要点条目调整后全篇行号漂移）；两份已删文档 `docs/label-position-calibration.md` 与 `docs/migration-review-outline.md`（均于提交 `a5dd578` 删除）的引用改指现存替代；`docs/eval/input-record.md` 与 `docs/eval/output-contract.md`；`docs/TODO.md`、`docs/subvideo-current-logic.md` 与 `script/subvideo_generation/` 的规则登记和生成入口。另有个别行号因更早的上游提交（如 `045536c`）顺移。无法在本仓核对的条目见下方 `evidence_location` 说明。2026-11-16 本次片段层规则变更后已再次按当前工作树核对该段评分器行号。
-# evidence_location: 取值为 `original_worktree` 时表示该条**含**指向本工作区未检出路径的 evidence（`pipeline/`、`finetune/`、`versioning/`、`docs/results/` 等，本仓为 sparse-checkout，这些目录未检出），这部分的 evidence 无法在本仓核对原文与内容，同一 entry 的其余 evidence 仍可在本仓核对；出现原因即这批 evidence 取自原工作区/训练机的代码与结果记录。条目的结论仍有效，但不可在本仓核对的那部分须在原工作区/训练机核对后才可引用，不得当作本仓已核实的行号。
-# `misreadings` 段的 evidence 同样指向本仓未检出的路径，但该段结构没有 `evidence_location` 字段，其证据同样须在原工作区/训练机核对，且不计入任何自动核对覆盖范围。
+# 当前主线以 DEC-009（script/streaming_data/ + script/jev_cls/）为准，历史离线五类对照归档于 script/five_label/。
+# 校验：校验器为 `script/checks/facts.py`（`--baseline` / `--strict`）。证据判定按锚文本契约，以 `expect` 原文能否在目标文件中唯一命中为准。
 version: 1
 generated_at: null
 facts:
-  - id: DF-001
-    state: active
-    topic: 冻结 v4.1 的 clip_state 仍为五值事件方向字段
-    claim: >
-      冻结的 `tensile-vlm/v4.1` 契约 `search_semantics` 把 `clip_state` 定义为方向字段：未断裂=`fracture_event_is_after_clip`、发生断裂=`fracture_event_is_within_clip`、已断裂=`fracture_event_is_before_clip`、临界未断裂=`fracture_event_is_after_clip_with_visible_precursors`、无法判断=`no_directional_evidence`。这只描述旧契约；本轮人工标注采用四状态，已移除临界未断裂，见 DF-018。
-    evidence:
-      - ref: pipeline/contracts/tensile_vlm_v4_1.json:196
-        expect: 'direction_field": "clip_state'
-      - ref: pipeline/contracts/tensile_vlm_v4_1.json:197
-        expect: '未断裂": "fracture_event_is_after_clip",'
-      - ref: pipeline/contracts/tensile_vlm_v4_1.json:198
-        expect: '发生断裂": "fracture_event_is_within_clip'
-      - ref: pipeline/contracts/tensile_vlm_v4_1.json:199
-        expect: '已断裂": "fracture_event_is_before_clip'
-      - ref: pipeline/contracts/tensile_vlm_v4_1.json:200
-        expect: '无法判断": "no_directional_evidence'
-      - ref: pipeline/contracts/tensile_vlm_v4_1.json:213
-        expect: '临界未断裂": "fracture_event_is_after_clip_with_visible_precursors'
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 代码核对
-    supersedes: null
-    affects: [prompt, contract]
-  - id: DF-002
-    state: active
-    topic: 冻结 v4.1 Prompt 的已断裂首帧判据
-    claim: >
-      冻结 v4.1 契约 `analysis.user_prompt` 写明「可靠画面从一开始就已分离且没有片段内断裂前证据时为已断裂」。本轮人工标注仍保留这一首帧判据；它描述片段状态，与 DF-013 的事件锚点相互配合。
-    evidence:
-      - ref: pipeline/contracts/tensile_vlm_v4_1.json:168
-        expect: 可靠画面从一开始就已分离且没有片段内断裂前证据时为已断裂
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 代码核对
-    supersedes: null
-    affects: [prompt, contract]
-  - id: DF-003
-    state: active
-    topic: v4.1 strict_valid 只校验输出形式
-    claim: >
-      现有 v4.1 scorer 中，`strict_valid` 通过只表示输出形式合法：单个 JSON 对象、无重复键、恰含旧契约四字段、枚举合法、跨字段组合合法；`extract_semantics` 不接收标签、视频或模型身份，因此严格合法率不含语义正确性。本轮五类输出编码、准确率与召回分母及失败处理已确认，不能直接套用旧四字段检查，见 DF-030。
-    evidence:
-      - ref: finetune/eval_semantics.py:63
-        expect: 'def _validate_target(value: Mapping)'
-      - ref: finetune/eval_semantics.py:99
-        expect: 'extract_semantics(raw_output:'
-      - ref: finetune/eval_semantics.py:101
-        expect: never receives labels, video or model identity
-      - ref: finetune/eval_semantics.py:119
-        expect: raise ValueError("duplicate keys")
-      - ref: finetune/eval_semantics.py:126
-        expect: fields=fields, strict_valid=True
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 代码核对
-    supersedes: null
-    affects: [code, eval]
-  - id: DF-004
-    state: active
-    topic: 冻结 Stage D / strict-v4.1 的历史七门阈值
-    claim: >
-      `finetune/holdout_metrics.py` 保留冻结 Stage D 旧严格协议的七门阈值：four_state_macro_recall 0.4006；fracture_three_state_macro_recall 0.3；joint_correct_rate 0.3921；runtime_failure_count 0；strict_valid_rate 1.0；已断裂_recall 0.15；未断裂_recall 0.7。这些是旧协议的代码常量，不是本轮五类标签的评价标准；本轮评分的部分口径已确认，正式阈值仍未确定。
-    evidence:
-      - ref: finetune/holdout_metrics.py:12
-        expect: THRESHOLDS = {
-      - ref: finetune/holdout_metrics.py:13
-        expect: "four_state_macro_recall': 0.4006"
-      - ref: finetune/holdout_metrics.py:14
-        expect: "fracture_three_state_macro_recall': 0.3"
-      - ref: finetune/holdout_metrics.py:15
-        expect: "joint_correct_rate': 0.3921"
-      - ref: finetune/holdout_metrics.py:16
-        expect: "runtime_failure_count': 0,"
-      - ref: finetune/holdout_metrics.py:17
-        expect: "strict_valid_rate': 1.0"
-      - ref: finetune/holdout_metrics.py:18
-        expect: "已断裂_recall': 0.15"
-      - ref: finetune/holdout_metrics.py:19
-        expect: "未断裂_recall': 0.7"
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 代码核对
-    supersedes: null
-    affects: [metrics, gate]
-  - id: DF-005
-    state: active
-    topic: 现有 versioning 晋级路径拒绝未通过的 eval
-    claim: >
-      现有 versioning 晋级路径以 `require_passed=True` 调用 eval 结论门；eval 记录 `outcome` 不等于 `passed` 时抛 `PromotionGateRejected`。通过 outcome 检查只是必要条件，不能代替该入口的身份、协议及其他证据门；本轮新标签尚未接入该链路。
-    evidence:
-      - ref: versioning/registry.py:524
-        expect: record.eval_id, require_passed=True)
-      - ref: versioning/registry.py:997
-        expect: record.outcome != "passed"
-      - ref: versioning/registry.py:999
-        expect: outcome={record.outcome!r}，未通过
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 代码核对
-    supersedes: null
-    affects: [code, gate]
-  - id: DF-006
-    state: active
-    topic: 现有数据发布完整性校验与旧模型产物校验不等于质量评测
-    claim: >
-      按函数区分：legacy `finetune.v4_1_runtime.validate_release` 校验旧数据发布的文件、行、标签、划分及可选媒体；`finetune.release_validate.validate_versioned_training_release` 校验新体系数据的封存、引用与迁移凭据或显式输入；`pipeline.model_registry.verify_current_artifacts` 校验旧模型产物哈希，其 `passed: True` 仅表示该产物检查通过。这些函数不执行旧七门模型质量评测，不能把完整性通过当作质量达标。
-    evidence:
-      - ref: finetune/v4_1_runtime.py:232
-        expect: Validate immutable release files, rows, labels, splits, and optional media.
-      - ref: finetune/release_validate.py:22
-        expect: def validate_versioned_training_release
-      - ref: finetune/release_validate.py:46
-        expect: assert_payload_sealed(release)
-      - ref: finetune/release_validate.py:61
-        expect: receipt.get("status") != "committed"
-      - ref: pipeline/model_registry.py:281
-        expect: def verify_current_artifacts
-      - ref: pipeline/model_registry.py:304
-        expect: '"passed": True,'
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 按 legacy 数据校验、新体系数据校验与旧模型产物校验函数分别核对
-    supersedes: null
-    affects: [code, gate, ops]
-  - id: DF-007
-    state: active
-    topic: 历史 R1 与旧标签的一致性：1 组 / 64 token
-    claim: >
-      2026-10-18 档案记载，R1 在旧 v4.1 口径（1 组 / 64 视觉 token、425 条 fold 0 validation）下：`strict_valid_rate` 1、四字段 joint 正确率 0.411765、已断裂召回 0/33、发生断裂召回 66/144=0.458333、临界未断裂召回 13/57=0.228070。来源明确警告部分已断裂标签存疑；这些数字仅表示与该批旧标签的一致程度，不能据此判断模型真实视觉能力，也不能代表本轮新标签效果。
-    evidence:
-      - ref: docs/results/model-r1-effect-profile-20261018.md:216
-        expect: 已断裂 | 0/33
-      - ref: docs/results/model-r1-effect-profile-20261018.md:200
-        expect: 严格合法条数 | 425
-      - ref: docs/results/model-r1-effect-profile-20261018.md:202
-        expect: 四字段 joint 正确率 | 0.411765
-      - ref: docs/results/model-r1-effect-profile-20261018.md:214
-        expect: 临界未断裂 | 13/57 | 0.228070
-      - ref: docs/results/model-r1-effect-profile-20261018.md:215
-        expect: 发生断裂 | 66/144 | 0.458333
-      - ref: docs/results/model-r1-effect-profile-20261018.md:8
-        expect: 不得作为模型能力结论
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 实测（训练机，文档/台账记载）
-    supersedes: null
-    affects: [eval, metrics]
-  - id: DF-008
-    state: active
-    topic: 历史台账转述的 R1 重测：原始新口径结果未入库
-    claim: >
-      历史台账记载，2026-10-18 以同一模型、425 条旧数据和同一 Prompt，改用 8 帧 / 8 组 / 512 视觉 token 重测：四字段 joint 由 41.18% 升到 50.59%、已断裂仍 0/33、发生断裂 recall 由 45.83% 升到 59.72%、strict_valid 0.9906、临界未断裂 recall 由 0.2281 降到 0.1053。原始新口径结果及完整对照输入证据未入库，以上是历史转述；旧标签存疑，不能作为模型视觉能力或本轮新标签效果结论。
-    evidence:
-      - ref: docs/results/model-r1-effect-profile-20261018.md:626
-        expect: joint 由 **41.18%**（旧口径 1 组 / 64 token）升至 **50.59%**
-      - ref: docs/results/model-r1-effect-profile-20261018.md:8
-        expect: 不得作为模型能力结论
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 实测（训练机，文档/台账记载）
-    supersedes: null
-    affects: [eval, metrics]
-  - id: DF-009
-    state: active
-    topic: 历史记录只说明该次管线切换未消除旧标签下的零召回
-    claim: >
-      2026-10-18 历史台账记载，两套管线在同一批旧标签下的已断裂召回均为 0/33。这只支持「该次切换未消除该批旧标签下的零召回」；不能排除两套管线共有的问题、其他管线因素或与标签问题的交互。原始新口径结果未入库，且标签存疑，不据此作原因排除或模型能力结论。
-    evidence:
-      - ref: docs/results/model-r1-effect-profile-20261018.md:626
-        expect: 已断裂仍 **0/33**
-      - ref: docs/results/model-r1-effect-profile-20261018.md:8
-        expect: 不得作为模型能力结论
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 实测（训练机，文档/台账记载）
-    supersedes: null
-    affects: [eval, metrics, code]
-  - id: DF-010
-    state: active
-    topic: 旧训练采样器的重复上限可核，旧训练池统计待核验
-    claim: >
-      现有旧训练采样器把 `SIGNATURE_COUNT_CAP` 设为 3。原训练池类别比例、实际重采样数量和是否达到该上限的统计出处已删除，缺少完整输入身份，不能据此判断当前训练池或本轮重标数据的类别是否充足。代码常量不证明历史实际倍率或当前数据分布。
-    evidence:
-      - ref: finetune/train_build_source_aware_dataset.py:30
-        expect: SIGNATURE_COUNT_CAP = 3
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 代码仅证实上限常量；原训练池统计出处已删除，待核验
-    supersedes: null
-    affects: [data, code]
   - id: DF-011
     state: active
     topic: 训练机代码路径的已记录配置
@@ -210,29 +17,6 @@ facts:
     established_by: 2026-10-13 历史现场记录；原项目操作约束中的路径配置由导航记录追溯
     supersedes: null
     affects: [ops]
-  - id: DF-012
-    state: active
-    topic: 旧候选生成器的已断裂标签依赖 event_time 几何规则
-    claim: >
-      旧候选生成器把 post 窗口起点设为 `event + 0.5s`（`EVENT_GUARD_SECONDS = 0.5`），又按区间 `start` 不早于 `event + 0.5` 判为已断裂；旧物化阶段拒绝采样帧早于该时刻的已断裂候选。因此旧标签与旧窗口边界的自洽不能证明视觉标签正确。本轮人工标注采用独立观察的可见分离帧锚点，不能把本条泛化为当前人工标签仍由该规则生成。
-    evidence:
-      - ref: pipeline/v3_candidate_plan.py:36
-        expect: EVENT_GUARD_SECONDS = 0.5
-      - ref: pipeline/v3_candidate_plan.py:314
-        expect: if start >= event + EVENT_GUARD_SECONDS
-      - ref: pipeline/v3_candidate_plan.py:659
-        expect: min(duration, event + EVENT_GUARD_SECONDS)
-      - ref: pipeline/v3_candidate_media.py:430
-        expect: 'elif state == "已断裂":'
-      - ref: pipeline/v3_candidate_media.py:433
-        expect: value < event + EVENT_GUARD_SECONDS
-      - ref: pipeline/v3_candidate_media.py:434
-        expect: post_event_sample_crosses_guard
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 代码核对
-    supersedes: null
-    affects: [data, eval, metrics]
   - id: DF-013
     state: active
     topic: 本轮事件锚点采用可见分离第一帧和前后帧号
@@ -253,76 +37,16 @@ facts:
     established_by: 现存 label.md 与 TODO 的已确认帧锚点和接入边界
     supersedes: null
     affects: [data, contract, eval, prompt]
-  - id: DF-014
-    state: active
-    topic: 新标签语义与冻结契约身份的衔接尚待实施
-    claim: >
-      此前已记录：改变标签语义时应使用可区分的新契约身份，不能让同一 `contract_hash` 混载两套标签含义。当前仓内 evidence 只证明旧 v4.1 契约的哈希，原裁决出处已删除，不能把该锚点当作整条原则的独立证明。当前已确认边界是 v4.1 冻结、新契约和数据接入未实施；具体新身份、哈希及转换流程留待新链路设计和授权，本次不据此改旧契约。
-    evidence:
-      - ref: pipeline/contracts/tensile_vlm_v4_1.json:3
-        expect: 'contract_hash": "3798f00cbec7'
-    evidence_location: original_worktree
-    established: 2026-10-18
-    established_by: 代码核对 + 用户裁决 2026-10-18；现存代码只证明旧契约哈希，原规则出处已删除
-    supersedes: null
-    affects: [contract, data, eval]
-  - id: DF-015
-    state: active
-    topic: 历史已确认的 post 观察窗要求尚未落地
-    claim: >
-      2026-10-19 已记录的用户裁决为：post 候选在事件时刻之后、guard 之外至少还需 2.0 秒素材，不足则不生成该候选。它是待落地的候选生成要求，不是本轮人工标签字段或当前实现。现有旧代码 `MIN_CANDIDATE_SECONDS = 1.0` 描述最小候选时长，不能与事件后剩余素材检查混为同一判据。新链路实施仍暂停；后续方案需明确该裁决的接入对象与检查位置，未经确认不取消或调整该要求。
-    evidence:
-      - ref: docs/results/training-data-ledger-20261017.md:89
-        expect: 可见分离最小观察窗 = 2.0 秒
-      - ref: pipeline/v3_candidate_plan.py:37
-        expect: MIN_CANDIDATE_SECONDS = 1.0
-      - ref: pipeline/v3_candidate_plan.py:34
-        expect: TARGET_DURATIONS = (2.0, 3.0, 5.0, 10.0, 20.0)
-    evidence_location: original_worktree
-    established: 2026-10-19
-    established_by: 用户裁决 2026-10-19
-    supersedes: null
-    affects: [data, gate, code]
-  - id: DF-016
-    state: active
-    topic: 旧评测的帧分组实现不证明模型理解帧序
-    claim: >
-      旧评测侧 `load_video_frames` 在 `temporal_fusion=False`（`TEMPORAL_FUSION_LEGACY = False`）时返回 `temporal_ids=None`。历史 CPU 记录曾观察 processor 回填全 `-1`、8 帧成 8 组；该行为未在本次重新运行。分组与编码方式本身不能证明模型具备或不具备时序感知，本条不作为模型能力结论。
-    evidence:
-      - ref: finetune/validation/video_loader.py:20
-        expect: def load_video_frames(
-      - ref: finetune/validation/video_loader.py:50
-        expect: None when temporal_fusion
-      - ref: finetune/validation/video_loader.py:52
-        expect: 8 frames -> 8 groups
-      - ref: finetune/validation/video_loader.py:114
-        expect: if temporal_fusion else None
-      - ref: finetune/validation/constants.py:52
-        expect: TEMPORAL_FUSION_LEGACY = False
-      - ref: finetune/validation/model_runtime.py:136
-        expect: load_video_frames(
-      - ref: finetune/validation/model_runtime.py:151
-        expect: temporal_ids=temporal_ids,
-    evidence_location: original_worktree
-    established: 2026-10-19
-    established_by: 代码核对
-    supersedes: null
-    affects: [code, eval]
   - id: DF-017
     state: active
     topic: 项目本地扁平化布局与历史搬迁声明的证据边界
     claim: >
       现有代码按项目根下的 data、trains、models 等顶层目录寻址，Prompt 冻结副本写入 trains；项目本地布局不再带 workspace 根段。store 是独立存储根；历史路径对应关系为 `workspace/data`→`data`、`workspace/runs`→`trains`、`workspace/models`→`models`、`workspace/mlflow`→`mlflow`、`workspace/evaluations`→`evaluations`、`workspace/base-source-audit`→`audits/base-source-audit`、`workspace/review-environment`→`audits/review-environment`、`workspace/data-staging`→`data-staging`、`workspace/data-rebuild`→`data-rebuild`，旧基座 `models/minicpmv4_5` 或 `models/minicpm-v-4.5` 对应 `base-models/minicpmv4_5`。`.compat/workspace` 与 `store/workspace/**` 不属项目本地根段迁移。旧记录中的双机搬迁完成、远端文件数量、哈希与停机耗时属于历史验收声明，所列代码锚点不能独立证明；本条不声称当前双机状态已现场核验。
     evidence:
-      - ref: pipeline/project_workspace.py:61
-        expect: runs=root / "trains",
-      - ref: versioning/prompts.py:93
-        expect: return root / "trains" / train_version / "input" / "prompt.yaml"
       - ref: tests/test_layout_migration_guard.py:86
         expect: '"models/minicpm-v-4.5": "base-models/minicpmv4_5",'
       - ref: .gitignore:19
         expect: /audits
-    evidence_location: original_worktree
     established: 2026-10-21
     established_by: 用户裁决 2026-10-21 + 代码核对
     supersedes: null
@@ -331,7 +55,7 @@ facts:
     state: active
     topic: 本轮人工标注基准与冻结 v4.1 的适用边界
     claim: >
-      本轮人工标注以 `docs/label.md` 为准，采用断裂状态、断裂模式、断裂位置、异常情况与断裂现象五类；状态为未断裂、发生断裂、已断裂、无法判断，不含临界未断裂。单值三类（状态、模式、位置）的不确定取值现行统一为「无法判断」；历史字面量「无法确定」（状态、模式、位置三列各自的旧值）与「无法识别」（仅断裂模式）除导入兼容与历史语境外，都不作为现行取值。**已同步材料**：断裂位置校准材料（`docs/label-calibration/README.md`、`docs/label-calibration/cases.csv`）与 `docs/research/virtual-video-provenance.md` 中作为标签取值出现的旧词，已于本次文档清理改写为「无法判断」；`docs/label-position-calibration.md` 已于提交 `a5dd578` 删除，`docs/label-calibration/` 为现存唯一材料，按 DEC-003 第 7 条以现存 9 例样例与 `docs/label.md` 第 5 节为准、不再整批重标（删除前的旧词只出现在「断裂位置」维度，当时三份材料 `grep -c 无法识别` 实测为 0／0／0），`docs/research/virtual-video-provenance.md` 的 :23 断裂状态枚举与 :24 的「新 `无法判断`」均按现行取值书写（见 DF-033 同名条目）；「无法确定」今仅在导入兼容代码与历史语境（历史字面量说明、旧清单与审核记录、旧批次记录）中保留。相反，「无法识别」在本仓文档与数据中已无残留位置——文档里只作为历史兼容的引用字面量出现——它只存在于导入兼容代码（`script/data_split/generate.py:46–49` 的 `ALIASES`、`script/annotation/review_annotation.js:94–95`、`script/roi/label_fields.py:69`、`script/subvideo_generation/_legacy/core/generate.py:31` 等）与测试夹具中；完整清单见 DF-033 与 `docs/eval/output-contract.md` §5.1。导入兼容与历史语境的做法是：标注页面登记这些旧写法、按「无法判断」校验并保留原值供追溯，导出与恢复草稿不改写，需要更新时由用户手动改选。旧术语时代生成的**清单与审核记录**保留原字节、不改写（如 `data/sub_video/manifest.json` 内仍有 461 处「无法确定」）；仓库内**标注表已按新术语就地重写字节**（`data/annotation-table-full.csv`，SHA-256 `9970d259…`（2026-11-07 首轮）→ `2f046b06…`（2026-11-14 术语统一）→ `c928bea3d769eb16ad55ed7d872a877a3b4fd327d0af5422bc2bb682c1ec354c`（2026-11-19 六处字段重标注，提交 `51d647d`）→ `b4c687baa80eb71db2c8524e2fa8d15e4865e35ff60210020eb38a9d9a57d93e`（2026-12-11 十源十三处集中勘误，见 `docs/changes/2026-12-11-source-relabel-annotation-table-full.md`）），旧值仅以 SHA-256 留痕、当前工作树不保留旧文本（旧文本仍可从 Git 历史取回）。位置采用视频相对位置分类，依次判断夹持根部、明显偏向夹持端及其余可判定位置，不表示测得精确工程标距；典型样例校准及已有标注影响核对待完成。现象包括伸长、颈缩、开裂、界面分离、断后脱夹，可多选；断后脱夹不自动判为未夹紧。异常和现象逐项记录「是」「否」「无法判断」或未标注空白；三项异常均为「否」表示无可见异常。未断裂或未夹紧时，模式和位置均填写固定文字值「无」，与未标注及不确定取值分开；未夹紧时 CSV 的「断裂时间点」也填「无」；该字段用于人工标注，不作为模型微调的预测标签。该基准仅规定人工标注；冻结 v4.1 的四字段、五状态和 null 规则仅适用于旧链路，新训练／业务契约及数据接入尚未实施。本轮五类评分的 JSON 编码及部分统计口径已确认，见 DF-030。本机源视频标注页面支持按上述固定组合填写并导出多列 CSV；它不发布数据或接入训练。
+      本轮人工标注以 `docs/label.md` 为准，采用断裂状态、断裂模式、断裂位置、异常情况与断裂现象五类；状态为未断裂、发生断裂、已断裂、无法判断，不含临界未断裂。单值三类（状态、模式、位置）的不确定取值现行统一为「无法判断」；历史字面量「无法确定」（状态、模式、位置三列各自的旧值）与「无法识别」（仅断裂模式）除导入兼容与历史语境外，都不作为现行取值。**已同步材料**：断裂位置校准材料（`docs/label-calibration/README.md`、`docs/label-calibration/cases.csv`）与 `docs/research/virtual-video-provenance.md` 中作为标签取值出现的旧词，已于本次文档清理改写为「无法判断」；`docs/label-position-calibration.md` 已于提交 `a5dd578` 删除，`docs/label-calibration/` 为现存唯一材料，按 DEC-003 第 7 条以现存 9 例样例与 `docs/label.md` 第 5 节为准、不再整批重标（删除前的旧词只出现在「断裂位置」维度，当时三份材料 `grep -c 无法识别` 实测为 0／0／0），`docs/research/virtual-video-provenance.md` 的 :23 断裂状态枚举与 :24 的「新 `无法判断`」均按现行取值书写（见 DF-033 同名条目）；「无法确定」今仅在导入兼容代码与历史语境（历史字面量说明、旧清单与审核记录、旧批次记录）中保留。相反，「无法识别」在本仓文档与数据中已无残留位置——文档里只作为历史兼容的引用字面量出现——它只存在于导入兼容代码（`script/data_split/generate.py:46–49` 的 `ALIASES`、`script/annotation/review_annotation.js:94–95`、`script/roi/label_fields.py:69`、`script/five_label/subvideo_generation/_legacy/core/generate.py:31` 等）与测试夹具中；完整清单见 DF-033 与 `docs/eval/output-contract.md` §5.1。导入兼容与历史语境的做法是：标注页面登记这些旧写法、按「无法判断」校验并保留原值供追溯，导出与恢复草稿不改写，需要更新时由用户手动改选。旧术语时代生成的**清单与审核记录**保留原字节、不改写（如 `data/sub_video/manifest.json` 内仍有 461 处「无法确定」）；仓库内**标注表已按新术语就地重写字节**（`data/annotation-table-full.csv`，SHA-256 `9970d259…`（2026-11-07 首轮）→ `2f046b06…`（2026-11-14 术语统一）→ `c928bea3d769eb16ad55ed7d872a877a3b4fd327d0af5422bc2bb682c1ec354c`（2026-11-19 六处字段重标注，提交 `51d647d`）→ `b4c687baa80eb71db2c8524e2fa8d15e4865e35ff60210020eb38a9d9a57d93e`（2026-12-11 十源十三处集中勘误，见 `docs/changes/2026-12-11-source-relabel-annotation-table-full.md`）），旧值仅以 SHA-256 留痕、当前工作树不保留旧文本（旧文本仍可从 Git 历史取回）。位置采用视频相对位置分类，依次判断夹持根部、明显偏向夹持端及其余可判定位置，不表示测得精确工程标距；典型样例校准及已有标注影响核对待完成。现象包括伸长、颈缩、开裂、界面分离、断后脱夹，可多选；断后脱夹不自动判为未夹紧。异常和现象逐项记录「是」「否」「无法判断」或未标注空白；三项异常均为「否」表示无可见异常。未断裂或未夹紧时，模式和位置均填写固定文字值「无」，与未标注及不确定取值分开；未夹紧时 CSV 的「断裂时间点」也填「无」；该字段用于人工标注，不作为模型微调的预测标签。该基准仅规定人工标注；冻结 v4.1 的四字段、五状态和 null 规则仅适用于旧链路，新训练／业务契约及数据接入尚未实施。本轮五类评分的 JSON 编码及部分统计口径已确认，见 DF-030。本机源视频标注页面支持按上述固定组合填写并导出多列 CSV；它不发布数据或接入训练。
     evidence:
       - ref: docs/label.md:63
         expect: 是视频视觉分类，不表示已测得精确工程标距
@@ -385,9 +109,6 @@ facts:
         expect: 未断裂、发生断裂、已断裂、无法判断
       - ref: docs/label.md:19
         expect: '伸长、颈缩、开裂、界面分离、断后脱夹'
-      - ref: pipeline/v3_candidate_plan.py:314
-        expect: if start >= event + EVENT_GUARD_SECONDS
-    evidence_location: original_worktree
     established: 2026-11-07
     established_by: 用户于 2026-11-07 澄清使用范围，并于 2026-11-10 确认测评候选画面用途；旧代码依赖由代码核对；2026-11-14 订正 evidence（`docs/label.md:15` 的 expect 由旧术语改为现行「无法判断」，`docs/TODO.md` 的引用行先由 93 订正为 94，本轮再按当前工作树订正为 96）
     supersedes: null
@@ -452,13 +173,13 @@ facts:
     claim: >
       用户确认先按旧窗口规则加严生成开发集初步片段，再依据实际结果提出新规则供审查；审查后才按新规则重新生成。初裁工具以旧规划器空参考行为选窗，对断裂时间和源、ROI 身份执行严格检查，事件后保护间隔外以可解码帧末端和记录时长的较小值检查至少 2 秒素材；不处理测试集媒体，不把旧几何辅助标签当作本轮最终标签，也不执行模型采样门禁。初裁结果不等于人工审核或数据发布；所有拟发布片段须人工审核。
     evidence:
-      - ref: script/subvideo_generation/pilot/pilot.py:120
+      - ref: script/five_label/subvideo_generation/pilot/pilot.py:120
         expect: 'def adapt_annotation(row: dict, media: dict)'
-      - ref: script/subvideo_generation/pilot/pilot.py:167
+      - ref: script/five_label/subvideo_generation/pilot/pilot.py:167
         expect: 'def plan_windows(record: dict)'
-      - ref: script/subvideo_generation/pilot/pilot.py:184
+      - ref: script/five_label/subvideo_generation/pilot/pilot.py:184
         expect: 'def load_inputs(project_root: Path)'
-      - ref: script/subvideo_generation/pilot/pilot.py:319
+      - ref: script/five_label/subvideo_generation/pilot/pilot.py:319
         expect: model_sampling_gate
       - ref: docs/design-test.md:241
         expect: '## 8. 训练、测评与交付衔接（F–J 阶段）'
@@ -472,15 +193,15 @@ facts:
     claim: >
       用户确认有精确断裂帧时不将其扩展为时间段，新一轮先沿用旧目标时长 2、3、5、10、20 秒、事件前后各 0.5 秒保护间隔和旧角色数量上限，画面对应通过后才生成；仅有断裂时间范围时，断前窗口截至下界前 0.5 秒，断后窗口不早于上界后 0.5 秒，事件窗口覆盖完整范围，保护间隔后至少还需 2 秒源素材。单片段可短于 2 秒。源标注帧、ROI 和片段的画面对应需要检查，不能仅靠放宽固定帧率时间格阈值判定无漂移；此前三个视频 video_0002、video_0015、video_0050 在旧批次暂留。此前生成的开发集候选及其当前目录已按用户要求删除；19 个来源的历史待处理状态见 DF-024。原分辨率局部证据工具仅辅助分析，不改变生成准入或自动通过待核实画面。
     evidence:
-      - ref: script/subvideo_generation/pilot/aligned.py:131
+      - ref: script/five_label/subvideo_generation/pilot/aligned.py:131
         expect: 'def adapt_annotation(row: dict, media: dict)'
-      - ref: script/subvideo_generation/pilot/aligned.py:186
+      - ref: script/five_label/subvideo_generation/pilot/aligned.py:186
         expect: 'def plan_windows(record: dict, source_media: dict | None = None)'
-      - ref: script/subvideo_generation/pilot/aligned.py:250
+      - ref: script/five_label/subvideo_generation/pilot/aligned.py:250
         expect: def compare_sequences(expected_frames, actual_frames, anchor_indices)
-      - ref: script/subvideo_generation/pilot/aligned.py:332
+      - ref: script/five_label/subvideo_generation/pilot/aligned.py:332
         expect: 'def build_crop_command(source: Path, output: Path, candidate: dict)'
-      - ref: script/subvideo_generation/pilot/anchor_evidence.py:199
+      - ref: script/five_label/subvideo_generation/pilot/anchor_evidence.py:199
         expect: 'def analyze_project_anchor(project_root: Path, video_id: str, anchor_index: int'
     established: 2026-11-09
     established_by: 用户确认时间范围两端保护间隔、保留特殊视频与帧画面对应；代码及合成测试核对
@@ -492,9 +213,9 @@ facts:
     claim: >
       本轮自动生成采用两段独立帧对应证据：源到 ROI 仅接受身份一致、固定空间滤镜的可复现重放，现有 ROI 与重放文件及完整解码帧序列、时间戳一致；ROI 到片段使用独立绝对帧 select 重放主 trim 结果，核对输入标注帧、边界及保护间隔后，比较完整结果与帧映射。任一重放不能验证时保持待核实，不以画面相似替代；通过不等于人工审核、标签正确或数据发布。此前真实开发集批次中 67 个来源通过源到 ROI 重放，1123 个片段通过片段重放及文件摘要核对；当时 19 个来源待处理，另 3 个特殊来源暂留。测试集媒体未参与生成。记录的 842 个被窗口覆盖的标注锚点均核对帧映射；模型采样、人工标签审核与发布未进行。用户已要求删除该批次当前目录，媒体和逐条收据不再作为当前产物，历史 JSON 可从 Git 提交追溯。
     evidence:
-      - ref: script/subvideo_generation/pilot/replay.py:201
+      - ref: script/five_label/subvideo_generation/pilot/replay.py:201
         expect: 'def verify_source_replay(source_path: Path, roi_path: Path, roi_record: dict'
-      - ref: script/subvideo_generation/pilot/replay.py:374
+      - ref: script/five_label/subvideo_generation/pilot/replay.py:374
         expect: 'def verify_clip_replay(roi_path: Path, output_path: Path, candidate: dict'
     established: 2026-11-09
     established_by: 两段验证合成测试、独立审查及训练机真实开发集批次核验
@@ -506,11 +227,11 @@ facts:
     claim: >
       用户要求依据当前子视频规则新建生成入口，使用裁剪后训练视频，结果写入 data/sub_video。按折入口须指定三折中的一折，只处理该折训练成员；后续用户授权包含测试集的一次去重生成，见 DF-027。读取源视频用于验证与 ROI 的帧对应。断裂模式或位置无法确定、视频异常或爆炸性异常不单独阻挡有效断裂帧或完整范围的窗口；未列入 DF-028 指定覆盖来源的视频异常且没有断裂时间时记录“视频异常”。未知模式沿其他模式选窗但保留原标签，源标签参考、候选初值及最终人工标签分开，拟发布片段仍须人工审核。未夹紧现象按 DF-026 的独立锚点处理，缺少锚点时保留待处理；仅有断裂时间点而源帧定位规则未确定时不猜测锚点。源到 ROI 与 ROI 到片段须通过严格重放。本条提到的「DF-028 指定覆盖来源」名单语义已由 DF-045 的数据判据取代：无断裂锚点且 `异常_视频异常` 为「是」的来源现在走覆盖窗口，并带标签初值。
     evidence:
-      - ref: script/subvideo_generation/_legacy/core/generate.py:47
+      - ref: script/five_label/subvideo_generation/_legacy/core/generate.py:47
         expect: 'def adapt_annotation(row: dict, media: dict, phenomenon_anchor'
-      - ref: script/subvideo_generation/_legacy/core/generate.py:240
+      - ref: script/five_label/subvideo_generation/_legacy/core/generate.py:240
         expect: 'def run(project_root: Path, output_dir: Path | None = None'
-      - ref: script/subvideo_generation/_legacy/core/verification.py:234
+      - ref: script/five_label/subvideo_generation/_legacy/core/verification.py:234
         expect: 'def verify_source_replay(source_path: Path, roi_path: Path, roi_record: dict'
     established: 2026-11-11
     established_by: 用户确认规则并授权新脚本；代码与合成测试核对
@@ -524,11 +245,11 @@ facts:
     evidence:
       - ref: docs/subvideo-current-logic.md:50
         expect: '| video_0002 | 174 |'
-      - ref: script/subvideo_generation/_legacy/core/anchors.py:20
+      - ref: script/five_label/subvideo_generation/_legacy/core/anchors.py:20
         expect: 'def load_anchors(document_path: Path)'
-      - ref: script/subvideo_generation/_legacy/core/generate.py:112
+      - ref: script/five_label/subvideo_generation/_legacy/core/generate.py:112
         expect: 'def plan_windows(record: dict, media: dict)'
-      - ref: script/subvideo_generation/_legacy/core/verification.py:454
+      - ref: script/five_label/subvideo_generation/_legacy/core/verification.py:454
         expect: 'def verify_clip_replay(roi_path: Path'
     established: 2026-11-11
     established_by: 用户确认未夹紧源帧与窗口策略；旧标注身份、代码和验证核对
@@ -540,13 +261,13 @@ facts:
     claim: >
       用户明确要求源视频只生成一次子视频，并授权包含固定测试集的视频以供后续测试；不重新划分，也不因此授权模型训练、测评或数据发布。用户随后要求删除原有三批并按当前规则重新编码生成一个统一批次；旧结果已删除，统一批次对 110 个来源生成 1621 个候选，其中开发集 1307 个、固定测试集 314 个，未复用旧片段。各来源原三折训练／验证归属不变；逐来源窗口、标签初值和划分与重建前规则摘要一致。源到 ROI、ROI 到片段重放及全部输出的最终完整解码检查通过；54 个候选标签初值需人工重点核验。重建完成时所有候选未人工审核、未发布；后续人审进度以独立审核记录为准，机器核验不替代画面审查或模型测评。
 
-      上述逐帧核验对应提交 8a2302b 的代码状态；该批次生成时按当时的做法把代码哈希（identity.code、loader_code 及各 receipt 内嵌的 code 摘要）写进了身份记录，这是历史事实，不改写也不追认现行口径。此后批次判据改为输入身份加规则指纹（见 DF-032），因此目录重组（script/sub_video_unified 改名为 script/subvideo_generation，四个旧包迁入 script/subvideo_generation/_legacy/，pilot 底层并入 script/subvideo_generation/pilot/）与虚拟视频入口 --videos-dir 的扩展只移动代码位置，不再使现行批次失效。旧批没有规则指纹，无法按重放层复验：对它跑 --audit-only 会落到内容审计并标出 legacy_batch / rules_unverifiable，逐片核对现存字节；对它跑 --resume 会被明确拒绝。清单与片段本身未改动，1621 / 1307 / 314 等数字仍是该历史批次的记录。
+      上述逐帧核验对应提交 8a2302b 的代码状态；该批次生成时按当时的做法把代码哈希（identity.code、loader_code 及各 receipt 内嵌的 code 摘要）写进了身份记录，这是历史事实，不改写也不追认现行口径。此后批次判据改为输入身份加规则指纹（见 DF-032），因此目录重组（script/sub_video_unified 改名为 script/five_label/subvideo_generation，四个旧包迁入 script/five_label/subvideo_generation/_legacy/，pilot 底层并入 script/five_label/subvideo_generation/pilot/）与虚拟视频入口 --videos-dir 的扩展只移动代码位置，不再使现行批次失效。旧批没有规则指纹，无法按重放层复验：对它跑 --audit-only 会落到内容审计并标出 legacy_batch / rules_unverifiable，逐片核对现存字节；对它跑 --resume 会被明确拒绝。清单与片段本身未改动，1621 / 1307 / 314 等数字仍是该历史批次的记录。
     evidence:
-      - ref: script/subvideo_generation/generate.py:97
+      - ref: script/five_label/subvideo_generation/generate.py:97
         expect: 'def load_inputs(root):'
-      - ref: script/subvideo_generation/generate.py:667
+      - ref: script/five_label/subvideo_generation/generate.py:667
         expect: 'def run(project_root, output_dir=None, *, plan_only=False, resume=False,'
-      - ref: script/subvideo_generation/generate.py:802
+      - ref: script/five_label/subvideo_generation/generate.py:802
         expect: 'def audit_outputs(project_root, output_dir, *, portable=False):'
       - ref: docs/TODO.md:141
         expect: '旧批次曾有 1,621 个候选（开发集 1,307、固定测试集 314），现已退役'
@@ -562,11 +283,11 @@ facts:
     claim: >
       用户确认 17 个来源按 20 秒窗口、15 秒步长覆盖，末段贴近结尾，短于 20 秒时保留全长；不推测断裂时间，来源标签保留参考，候选标签由生成规则写入初值、最终标签留待人工审核（初值规则见 DF-045）。本轮 17 个来源生成 93 个覆盖候选，原三折及固定测试归属保持不变。用户审查 video_0093 后确认以正常播放解码的 733 帧为准，标注断裂前后帧为 727、728；文件头所列 771 帧包含播放前 38 帧。本轮严格重放确认源到既有 ROI 同序帧和时间戳一致，按既定规则生成 15 个断裂前候选；事件靠近结尾，未形成事件或断后窗口。逐帧机器核验不等于人工画面或标签审核，也不表示数据发布或模型测评完成。这 17 个来源的固定名单语义已由 DF-045 的数据判据取代，本条保留为当时生成与播放帧核对的记录。
     evidence:
-      - ref: script/subvideo_generation/_legacy/coverage/generate.py:21
+      - ref: script/five_label/subvideo_generation/_legacy/coverage/generate.py:21
         expect: 'def plan_windows(media):'
-      - ref: script/subvideo_generation/_legacy/coverage/generate.py:169
+      - ref: script/five_label/subvideo_generation/_legacy/coverage/generate.py:169
         expect: candidate_labels=labels.candidate_labels(row,'coverage')
-      - ref: script/subvideo_generation/_legacy/special/verification.py:244
+      - ref: script/five_label/subvideo_generation/_legacy/special/verification.py:244
         expect: 'def verify_source_replay(source_path: Path, roi_path: Path, roi_record: dict'
       - ref: docs/subvideo-current-logic.md:20
         expect: '每次取 20 秒并向后移动 15 秒'
@@ -586,19 +307,19 @@ facts:
     claim: >
       人工审核工具读取当前统一候选清单、视频、固定测试及三折成员；源标注和候选标签仅供参考，首次审核值为空。覆盖候选已有初值，人工审核可以覆盖（初值规则见 DF-045）。人工决定写入独立的 data/subvideo-review/reviews.json，并与片段、来源、生成规则、划分及标签规则身份关联；媒体播放和保存前核对摘要，不回写生成清单或源标注。audit.json 只有通过清单身份与条目一致性核对后才提供重点提示，技术检查不代替用户人工看片。审核记录进入 Git，视频和本地锁文件不进入 Git；审核本身不等于数据发布、模型训练或模型测评。本段中「首次审核值为空」的表述已由 DF-047 修订。
     evidence:
-      - ref: script/subvideo_review/server.py:36
+      - ref: script/five_label/subvideo_review/server.py:36
         expect: 'STORE_SCHEMA = "tensile-subvideo-human-review/2"'
-      - ref: script/subvideo_review/server.py:238
+      - ref: script/five_label/subvideo_review/server.py:238
         expect: 'current["review_subject_sha256"] = digest'
-      - ref: script/subvideo_review/server.py:297
+      - ref: script/five_label/subvideo_review/server.py:297
         expect: 'self.audit_current = True'
-      - ref: script/subvideo_review/server.py:494
+      - ref: script/five_label/subvideo_review/server.py:494
         expect: 'def save(self, payload):'
-      - ref: script/subvideo_review/static/app.js:163
+      - ref: script/five_label/subvideo_review/static/app.js:163
         expect: '生成时建议关注'
-      - ref: script/subvideo_review/README.md:3
+      - ref: script/five_label/subvideo_review/README.md:3
         expect: '候选标签预填为草稿，须经人工核对并确认'
-      - ref: script/subvideo_review/README.md:31
+      - ref: script/five_label/subvideo_review/README.md:31
         expect: 覆盖窗口的候选标签初值已由生成规则写入
       - ref: .gitignore:35
         expect: '/data/subvideo-review/reviews.json.lock'
@@ -627,11 +348,11 @@ facts:
         expect: 五类全部正确比例
       - ref: docs/design-test.md:105
         expect: 保留原回答，逐类按实际输出评分
-      - ref: script/subvideo_review/server.py:552
+      - ref: script/five_label/subvideo_review/server.py:552
         expect: def export(self, *, all_revisions=False)
-      - ref: script/subvideo_review/server.py:423
+      - ref: script/five_label/subvideo_review/server.py:423
         expect: def matches(row, candidate)
-      - ref: script/five_label_eval/score.py:450
+      - ref: script/five_label/five_label_eval/score.py:450
         expect: def score(manifest, reviews, predictions, input_reviews=())
     established: 2026-11-10
     established_by: 用户确认审核和五类评分范围；代码及文档核对
@@ -662,13 +383,13 @@ facts:
     claim: >
       批次是否"同一批"只由两件事决定：输入身份（源视频、ROI、七份划分成员、标注表与锚点文档的 sha256）和规则指纹（rules.py 中 27 项生成规则的 sha256 摘要，含本轮新增的 `coverage_label_rule`）。代码位置、注释、模块改名、新增命令行参数与 receipt 内记录的构建信息都不参与判定（虚拟视频批 --videos-dir 用同一形态的身份 schema / input_mode / inputs / rules / info，不再记录代码哈希或单独的窗口策略块，窗口策略作为规则值进入同一指纹），只作为 info 留存，供人阅读和追溯具体是哪次检出产生的；因此重构或搬迁目录不再使已完成的批次失效，只有规则值或输入字节变化才要求重建。审计分两层：内容层只核对记录与现存字节（片段是否存在、是否为普通文件、sha256 是否一致、videos/ 有无未记录文件、候选数与摘要是否一致），不解码、不依赖代码或规则身份，旧批因此仍可做内容层审计；重放层需要重跑源到 ROI 与 ROI 到片段的逐帧比对，非 4.4.2 工具链只记为 degraded 且不声称等价于已验证工具链，不得把降级环境的结果写成生产重放证据。旧批没有规则指纹，只可内容层审计，--resume 一律拒绝。内容层通过不等于人工审核通过、也不等于重放通过。
     evidence:
-      - ref: script/subvideo_generation/rules.py:206
+      - ref: script/five_label/subvideo_generation/rules.py:206
         expect: 'def digest() -> str:'
-      - ref: script/subvideo_generation/generate.py:180
+      - ref: script/five_label/subvideo_generation/generate.py:180
         expect: 'def _compare_identity(identity):'
-      - ref: script/subvideo_generation/generate.py:843
+      - ref: script/five_label/subvideo_generation/generate.py:843
         expect: 'def audit_content(project_root, output_dir=None):'
-      - ref: script/subvideo_generation/_legacy/core/verification.py:77
+      - ref: script/five_label/subvideo_generation/_legacy/core/verification.py:77
         expect: 'result["equivalent_to_verified_toolchain"] = pinned'
     established: 2026-11-14
     established_by: 用户确认以规则指纹取代代码指纹；规则登记、身份投影与内容审计实现及契约测试核对
@@ -679,7 +400,7 @@ facts:
     state: active
     topic: 不确定取值统一为「无法判断」与历史字面量的处理边界
     claim: >
-      单值三类（断裂状态、断裂模式、断裂位置）与多选两组叶项（异常情况三项、断裂现象五项）的不确定取值统一为「无法判断」。历史字面量「无法确定」（状态、模式、位置三列）与「无法识别」（仅断裂模式）除导入兼容与历史语境外，都不作为现行取值。**已同步材料**：断裂位置校准材料（`docs/label-calibration/README.md`、`docs/label-calibration/cases.csv`）与 `docs/research/virtual-video-provenance.md` 中作为标签取值出现的旧词，已于本次文档清理改写为「无法判断」；`docs/label-position-calibration.md` 已于提交 `a5dd578` 删除，`docs/label-calibration/` 为现存唯一材料，按 DEC-003 第 7 条以现存 9 例样例与 `docs/label.md` 第 5 节为准、不再整批重标（删除前的旧词只出现在「断裂位置」维度，当时三份材料 `grep -c 无法识别` 实测为 0／0／0），`docs/research/virtual-video-provenance.md` 的 :23 断裂状态枚举与 :24 的「新 `无法判断`」均按现行取值书写；「无法确定」今仅在导入兼容代码与历史语境（历史字面量说明、旧清单与审核记录、旧批次记录）中保留。相反，「无法识别」在本仓文档与数据中已无残留位置——文档里只作为历史兼容的引用字面量出现——它只存在于导入兼容代码与测试夹具中。导入兼容与历史语境的做法是：split 管线把两者归一为「无法判断」（`ALIASES` 见 `script/data_split/generate.py:46–49`；同文件第 50 行 `UNCERTAIN` 也仍含「无法确定」），标注与审核页面的旧词只在显示层映射、已存字节不改写（`script/roi/label_fields.py:65` 起的 `_LEGACY_DISPLAY`、`script/subvideo_generation/_legacy/core/generate.py:31` 的 `LEGACY_UNCERTAIN = ("无法确定", "无法识别")`）。其余兼优点不在此穷举，见 `docs/eval/output-contract.md` §5.1。旧术语时代生成的**清单与审核记录**保留原字节、不改写（如 `data/sub_video/manifest.json` 内仍有 461 处「无法确定」）；仓库内**标注表已按新术语就地重写字节**（`data/annotation-table-full.csv`，SHA-256 `9970d259…`（2026-11-07 首轮）→ `2f046b06…`（2026-11-14 术语统一）→ `c928bea3d769eb16ad55ed7d872a877a3b4fd327d0af5422bc2bb682c1ec354c`（2026-11-19 六处字段重标注，提交 `51d647d`）→ `b4c687baa80eb71db2c8524e2fa8d15e4865e35ff60210020eb38a9d9a57d93e`（2026-12-11 十源十三处集中勘误，见 `docs/changes/2026-12-11-source-relabel-annotation-table-full.md`）），旧值仅以 SHA-256 留痕、当前工作树不保留旧文本（旧文本仍可从 Git 历史取回）。评分器不做历史字面量归一化：`allowed()` 只接受「无法判断」，历史值作人工标签时由 `truth_cell()` 判 `invalid`；代码里仍有两处写着旧词——349 行是断言禁令：`cell["evidence"]` 为 insufficient／unknown 时，`cell["label"]` 只放过 `None`／空串／「无法确定」／「无法判断」，写出其余确定值一律抛 `InputError`；被放过的「无法确定」仍由 `truth_cell()`（348 行）判 `invalid`。另一处是预测侧 `explicit_uncertain` 统计（375–376 行）在判断里把「无法确定」与「无法判断」并列。但 375 行受 `pstatus == "valid"` 约束，而 `allowed()` 已不含「无法确定」，写旧词的预测先被判 `invalid`（`pstatus != "valid"`），故**现行值域下该分支的「无法确定」一半不可达，实际只有「无法判断」计入 `explicit_uncertain`**（`docs/eval/output-contract.md` 第 105 行已写明「现行值域下该分支不可达」）。这两处都不把旧词转成合法取值。消费方须与新术语同步，否则取值被判 `invalid`。
+      单值三类（断裂状态、断裂模式、断裂位置）与多选两组叶项（异常情况三项、断裂现象五项）的不确定取值统一为「无法判断」。历史字面量「无法确定」（状态、模式、位置三列）与「无法识别」（仅断裂模式）除导入兼容与历史语境外，都不作为现行取值。**已同步材料**：断裂位置校准材料（`docs/label-calibration/README.md`、`docs/label-calibration/cases.csv`）与 `docs/research/virtual-video-provenance.md` 中作为标签取值出现的旧词，已于本次文档清理改写为「无法判断」；`docs/label-position-calibration.md` 已于提交 `a5dd578` 删除，`docs/label-calibration/` 为现存唯一材料，按 DEC-003 第 7 条以现存 9 例样例与 `docs/label.md` 第 5 节为准、不再整批重标（删除前的旧词只出现在「断裂位置」维度，当时三份材料 `grep -c 无法识别` 实测为 0／0／0），`docs/research/virtual-video-provenance.md` 的 :23 断裂状态枚举与 :24 的「新 `无法判断`」均按现行取值书写；「无法确定」今仅在导入兼容代码与历史语境（历史字面量说明、旧清单与审核记录、旧批次记录）中保留。相反，「无法识别」在本仓文档与数据中已无残留位置——文档里只作为历史兼容的引用字面量出现——它只存在于导入兼容代码与测试夹具中。导入兼容与历史语境的做法是：split 管线把两者归一为「无法判断」（`ALIASES` 见 `script/data_split/generate.py:46–49`；同文件第 50 行 `UNCERTAIN` 也仍含「无法确定」），标注与审核页面的旧词只在显示层映射、已存字节不改写（`script/roi/label_fields.py:65` 起的 `_LEGACY_DISPLAY`、`script/five_label/subvideo_generation/_legacy/core/generate.py:31` 的 `LEGACY_UNCERTAIN = ("无法确定", "无法识别")`）。其余兼优点不在此穷举，见 `docs/eval/output-contract.md` §5.1。旧术语时代生成的**清单与审核记录**保留原字节、不改写（如 `data/sub_video/manifest.json` 内仍有 461 处「无法确定」）；仓库内**标注表已按新术语就地重写字节**（`data/annotation-table-full.csv`，SHA-256 `9970d259…`（2026-11-07 首轮）→ `2f046b06…`（2026-11-14 术语统一）→ `c928bea3d769eb16ad55ed7d872a877a3b4fd327d0af5422bc2bb682c1ec354c`（2026-11-19 六处字段重标注，提交 `51d647d`）→ `b4c687baa80eb71db2c8524e2fa8d15e4865e35ff60210020eb38a9d9a57d93e`（2026-12-11 十源十三处集中勘误，见 `docs/changes/2026-12-11-source-relabel-annotation-table-full.md`）），旧值仅以 SHA-256 留痕、当前工作树不保留旧文本（旧文本仍可从 Git 历史取回）。评分器不做历史字面量归一化：`allowed()` 只接受「无法判断」，历史值作人工标签时由 `truth_cell()` 判 `invalid`；代码里仍有两处写着旧词——349 行是断言禁令：`cell["evidence"]` 为 insufficient／unknown 时，`cell["label"]` 只放过 `None`／空串／「无法确定」／「无法判断」，写出其余确定值一律抛 `InputError`；被放过的「无法确定」仍由 `truth_cell()`（348 行）判 `invalid`。另一处是预测侧 `explicit_uncertain` 统计（375–376 行）在判断里把「无法确定」与「无法判断」并列。但 375 行受 `pstatus == "valid"` 约束，而 `allowed()` 已不含「无法确定」，写旧词的预测先被判 `invalid`（`pstatus != "valid"`），故**现行值域下该分支的「无法确定」一半不可达，实际只有「无法判断」计入 `explicit_uncertain`**（`docs/eval/output-contract.md` 第 105 行已写明「现行值域下该分支不可达」）。这两处都不把旧词转成合法取值。消费方须与新术语同步，否则取值被判 `invalid`。
     evidence:
       - ref: docs/label.md:102
         expect: '现行不确定取值为“无法判断”'
@@ -687,21 +408,21 @@ facts:
         expect: 本目录为现存唯一材料
       - ref: docs/label.md:54
         expect: '## 5. 断裂位置'
-      - ref: script/five_label_eval/score.py:14
+      - ref: script/five_label/five_label_eval/score.py:14
         expect: '"断裂状态": ("未断裂", "发生断裂", "已断裂", "无法判断")'
-      - ref: script/five_label_eval/score.py:113
+      - ref: script/five_label/five_label_eval/score.py:113
         expect: 'return SINGLES[field] if field in SINGLES else ("是", "否", "无法判断")'
-      - ref: script/five_label_eval/score.py:120
+      - ref: script/five_label/five_label_eval/score.py:120
         expect: 'return {"status": "invalid", "value": value}'
-      - ref: script/five_label_eval/score.py:344
+      - ref: script/five_label/five_label_eval/score.py:344
         expect: 'cell["evidence"] in ("insufficient", "unknown") and cell["label"] not in (None, "", "无法确定", "无法判断")'
-      - ref: script/five_label_eval/score.py:373
+      - ref: script/five_label/five_label_eval/score.py:373
         expect: 'if pstatus == "valid" and pred["value"] in ("无法确定", "无法判断")'
       - ref: docs/eval/output-contract.md:111
         expect: 现行值域下该分支不可达
       - ref: docs/split/data-split-result.md:9
         expect: 当前该文件的 SHA-256 为
-      - ref: script/subvideo_review/server.py:29
+      - ref: script/five_label/subvideo_review/server.py:29
         expect: '"断裂状态": ["未断裂", "发生断裂", "已断裂", "无法判断"],'
       - ref: script/data_split/generate.py:46
         expect: 'ALIASES = {("断裂状态", "无法确定"): "无法判断"'
@@ -711,13 +432,13 @@ facts:
         expect: '_LEGACY_DISPLAY = {'
       - ref: script/roi/label_fields.py:69
         expect: '无法判断（原值：无法识别）'
-      - ref: script/subvideo_generation/_legacy/core/generate.py:31
+      - ref: script/five_label/subvideo_generation/_legacy/core/generate.py:31
         expect: 'LEGACY_UNCERTAIN = ("无法确定", "无法识别")'
       - ref: docs/research/virtual-video-provenance.md:23
         expect: 已断或无法判断须看该片段画面
       - ref: docs/research/virtual-video-provenance.md:24
         expect: 与新 `无法判断` 的字面相近也不能跳过新证据检查
-      - ref: script/subvideo_review/static/app.js:10
+      - ref: script/five_label/subvideo_review/static/app.js:10
         expect: 'const legacyUncertain = new Map([["无法确定", "无法判断"], ["无法识别", "无法判断"]]);'
       - ref: data/annotation-table-full.csv:2
         expect: 发生断裂,否,否,否,无法判断
@@ -802,7 +523,7 @@ facts:
     state: active
     topic: 四层谱系三级证据的判定顺序与全量实测覆盖率
     claim: >
-      L1→L0（`roi_to_source`）的原始源帧号只在三级证据之一成立时填写，判定顺序固定为「`explicit_pairs`（`manifest_anchors`）→ 来源级三条件成立的 `source_replay_mapping` → 都不成立的 `unverified`」，任一更高级成立即停止、不再检查更低级，都不成立时帧号留 `null`，不猜、不就近取整。**代码已实现（提交 `2baf363`）**：`script/five_label_eval/frames.py` 的 `ROI_TO_SOURCE_METHODS` 把三档固定为这三个 `method` 取值，`derive_lineage` 按上述优先级判定。**实测来自 2026-11-14 全量 `--coverage-scan`**：1,621 条候选里走优先级 1 `manifest_anchors` 的 579 条（35.72%）、走优先级 2 `source_replay_mapping` 的 1,042 条（64.28%）、`unverified` 0 条（0.00%），`frame_index_coverage = 1.0000`。三档计数、占比与覆盖率都是那一次全量扫描的结果，清单批次或判据变更后须重跑，不能当作跨批次的常数。
+      L1→L0（`roi_to_source`）的原始源帧号只在三级证据之一成立时填写，判定顺序固定为「`explicit_pairs`（`manifest_anchors`）→ 来源级三条件成立的 `source_replay_mapping` → 都不成立的 `unverified`」，任一更高级成立即停止、不再检查更低级，都不成立时帧号留 `null`，不猜、不就近取整。**代码已实现（提交 `2baf363`）**：`script/five_label/five_label_eval/frames.py` 的 `ROI_TO_SOURCE_METHODS` 把三档固定为这三个 `method` 取值，`derive_lineage` 按上述优先级判定。**实测来自 2026-11-14 全量 `--coverage-scan`**：1,621 条候选里走优先级 1 `manifest_anchors` 的 579 条（35.72%）、走优先级 2 `source_replay_mapping` 的 1,042 条（64.28%）、`unverified` 0 条（0.00%），`frame_index_coverage = 1.0000`。三档计数、占比与覆盖率都是那一次全量扫描的结果，清单批次或判据变更后须重跑，不能当作跨批次的常数。
     evidence:
       - ref: docs/eval/input-record.md:103
         expect: '| 1 | `roi_to_original.kind = explicit_pairs` |'
@@ -814,10 +535,10 @@ facts:
         expect: '| `unverified`（三级都不成立） | 0 | 0.00% |'
       - ref: docs/eval/input-record.md:142
         expect: '| `frame_index_coverage` | 1.0000 | — |'
-      - ref: script/five_label_eval/frames.py:40
+      - ref: script/five_label/five_label_eval/frames.py:40
         expect: 'ROI_TO_ORIGINAL_METHODS = ("manifest_anchors", "source_replay_mapping", "unverified")'
     established: 2026-11-14
-    established_by: 文档核对（docs/eval/input-record.md §6、§8）+ 提交 2baf363 代码核对（script/five_label_eval/frames.py）+ 2026-11-14 全量 `--coverage-scan` 实测
+    established_by: 文档核对（docs/eval/input-record.md §6、§8）+ 提交 2baf363 代码核对（script/five_label/five_label_eval/frames.py）+ 2026-11-14 全量 `--coverage-scan` 实测
     supersedes: null
     affects: [eval, contract, code, metrics]
 
@@ -825,7 +546,7 @@ facts:
     state: active
     topic: lineage_summary 的 schema、5% 警告阈值与两种口径不可并排比较
     claim: >
-      批级 `lineage_summary` 的 schema 固定为 `five-label-lineage-summary/1`，统计项是各 `method` 的计数与占比、以及 `unverified` 行的失败条件 token 直方图（一行多个 token 各计一次，是 token 计数而不是自由文本 `reason`）。**代码已实现（提交 `2baf363`）**：`SUMMARY_SCHEMA` 与 `COVERAGE_WARNING_RATIO = 0.05` 在 `script/five_label_eval/frames.py` 定义；`unverified` 占比**超过** 5%（恰好 5% 仍算可接受）时打印醒目警告 `!!! {warning_text}` 并置 `warning`／`warning_text`，但**不改退出码**，进程仍返回 0。口径上 `--coverage-scan` 是全量口径（探测全部来源），抽帧／推理模式的 summary 只含本批来源（未涉及来源的 `l0_decoded`／`l1_decoded` 保持缺省，c2 判不成立）；两份产物**同一 schema 但没有 scope 标记字段**，不得并排比较，也不得把抽帧模式的 summary 当全批覆盖率。**实测来自 2026-11-14 全量 `--coverage-scan`**：那次 `unverified` 为 0 条（0.00%），低于 5% 阈值，故未触发警告；抽帧／推理模式的 summary 与之不可比，该阈值下的真实警告输出尚无实测样本。
+      批级 `lineage_summary` 的 schema 固定为 `five-label-lineage-summary/1`，统计项是各 `method` 的计数与占比、以及 `unverified` 行的失败条件 token 直方图（一行多个 token 各计一次，是 token 计数而不是自由文本 `reason`）。**代码已实现（提交 `2baf363`）**：`SUMMARY_SCHEMA` 与 `COVERAGE_WARNING_RATIO = 0.05` 在 `script/five_label/five_label_eval/frames.py` 定义；`unverified` 占比**超过** 5%（恰好 5% 仍算可接受）时打印醒目警告 `!!! {warning_text}` 并置 `warning`／`warning_text`，但**不改退出码**，进程仍返回 0。口径上 `--coverage-scan` 是全量口径（探测全部来源），抽帧／推理模式的 summary 只含本批来源（未涉及来源的 `l0_decoded`／`l1_decoded` 保持缺省，c2 判不成立）；两份产物**同一 schema 但没有 scope 标记字段**，不得并排比较，也不得把抽帧模式的 summary 当全批覆盖率。**实测来自 2026-11-14 全量 `--coverage-scan`**：那次 `unverified` 为 0 条（0.00%），低于 5% 阈值，故未触发警告；抽帧／推理模式的 summary 与之不可比，该阈值下的真实警告输出尚无实测样本。
     evidence:
       - ref: docs/eval/input-record.md:156
         expect: 'schema 固定为 `five-label-lineage-summary/1`'
@@ -835,12 +556,12 @@ facts:
         expect: '`--coverage-scan` 是全量口径'
       - ref: docs/eval/input-record.md:175
         expect: '两份产物**同一 schema 但没有 scope 标记字段**'
-      - ref: script/five_label_eval/frames.py:44
+      - ref: script/five_label/five_label_eval/frames.py:44
         expect: 'SUMMARY_SCHEMA = "five-label-lineage-summary/1"'
-      - ref: script/five_label_eval/frames.py:46
+      - ref: script/five_label/five_label_eval/frames.py:46
         expect: 'COVERAGE_WARNING_RATIO = 0.05'
     established: 2026-11-14
-    established_by: 文档核对（docs/eval/input-record.md §9）+ 提交 2baf363 代码核对（script/five_label_eval/frames.py）+ 2026-11-14 全量 `--coverage-scan` 实测
+    established_by: 文档核对（docs/eval/input-record.md §9）+ 提交 2baf363 代码核对（script/five_label/five_label_eval/frames.py）+ 2026-11-14 全量 `--coverage-scan` 实测
     supersedes: null
     affects: [eval, contract, code]
 
@@ -857,7 +578,7 @@ facts:
       - ref: docs/eval/input-record.md:205
         expect: '触发条件（必须执行）：**ROI 重生成后必须重算 `sources[]` 的 replay 记录，并重新绑定 `evidence_sha256`。**'
     established: 2026-11-14
-    established_by: 文档核对（docs/eval/input-record.md §11）+ 提交 2baf363 代码核对（script/five_label_eval/frames.py 的来源级判据）+ 2026-11-14 全量 `--coverage-scan` 的只读口径核对
+    established_by: 文档核对（docs/eval/input-record.md §11）+ 提交 2baf363 代码核对（script/five_label/five_label_eval/frames.py 的来源级判据）+ 2026-11-14 全量 `--coverage-scan` 的只读口径核对
     supersedes: null
     affects: [eval, contract, data, code]
 
@@ -873,7 +594,7 @@ facts:
         expect: '| `source_to_media` |'
       - ref: docs/eval/input-record.md:191
         expect: '历史 v2 命名遗留仅留作本表对照与 `DF-041`（`superseded`）追溯'
-      - ref: script/five_label_eval/frames.py:151
+      - ref: script/five_label/five_label_eval/frames.py:151
         expect: '命名陷阱（naming trap）：``output.frame_mapping.source_start_frame``'
     established: 2026-11-14
     established_by: 文档核对（docs/eval/input-record.md §10）+ 提交 2baf363 代码核对；2026-11-24 已由 DF-052 取代（原 claim 保留为历史记录，evidence 重指向 v2→v3 历史对照）
@@ -886,18 +607,18 @@ facts:
     claim: >
       `kind` 只出现在 `frames[].frame_index_mapping` 的三个节点上（v3 键名 `clip_to_model_input`／`clip_to_roi`／`roi_to_original`，旧 v2 名见 DF-041），**帧条目本身没有 `kind` 字段**：三节点由 `extract_record` 一次装配，`clip_to_model_input` 取常量 `CLIP_TO_MODEL_INPUT`（`kind = ffmpeg_select_nth_decoded_frame`），`clip_to_roi` 与 `roi_to_original` 由 `derive_lineage` 给出。`unverified` 是**记录级**判定，不是帧级：`verify_lineage` 用记录级 `verification.method == "unverified"` 决定整条记录走哪套守卫，再逐帧要求 `roi_to_original.kind`／`method` 与该记录级 method 配对。因此同一条记录内各帧 `roi_to_original.kind`／`method` **必然同值**——`verification` 只由候选决定、不随帧号变化，且节点形态与记录级 method 不配对即进 `verify_lineage` 的 reasons；「同记录内不同帧取不同 `kind`」不成立。
     evidence:
-      - ref: script/five_label_eval/frames.py:55
+      - ref: script/five_label/five_label_eval/frames.py:55
         expect: 'CLIP_TO_MODEL_INPUT = {"kind": "ffmpeg_select_nth_decoded_frame"'
-      - ref: script/five_label_eval/frames.py:695
+      - ref: script/five_label/five_label_eval/frames.py:695
         expect: '"frame_index_mapping": {"clip_to_roi": lineage["clip_to_roi"],'
-      - ref: script/five_label_eval/frames.py:138
+      - ref: script/five_label/five_label_eval/frames.py:138
         expect: '"roi_to_original": {"kind": kind, "offset": 0, "method": method, "reason": None},'
-      - ref: script/five_label_eval/frames.py:406
+      - ref: script/five_label/five_label_eval/frames.py:406
         expect: 'unverified = method == "unverified"'
-      - ref: script/five_label_eval/frames.py:698
+      - ref: script/five_label/five_label_eval/frames.py:698
         expect: '候选级证据：verdict_id/method/evidence_sha256/checked_at 只取决于候选，不取决于具体帧号。'
     established: 2026-11-14
-    established_by: 提交 2baf363 代码核对（script/five_label_eval/frames.py 的节点装配、记录级 method 判定与节点自证守卫）+ 2026-11-24 按 DF-052 v3 节点名同步 evidence
+    established_by: 提交 2baf363 代码核对（script/five_label/five_label_eval/frames.py 的节点装配、记录级 method 判定与节点自证守卫）+ 2026-11-24 按 DF-052 v3 节点名同步 evidence
     supersedes: null
     affects: [eval, contract, code]
 
@@ -917,60 +638,34 @@ facts:
         expect: 位置视觉规则正式校准降级
       - ref: docs/design-test.md:90
         expect: 过度不确定率 `over_uncertain_rate`
-      - ref: script/five_label_eval/score.py:113
+      - ref: script/five_label/five_label_eval/score.py:113
         expect: 'return SINGLES[field] if field in SINGLES else ("是", "否", "无法判断")'
-      - ref: script/five_label_eval/score.py:427
+      - ref: script/five_label/five_label_eval/score.py:427
         expect: '"over_uncertain_rate": ratio(sum(uncertain), sum(certain))})'
-      - ref: script/five_label_eval/score.py:446
+      - ref: script/five_label/five_label_eval/score.py:446
         expect: '"all_five_correct_supplement": ratio(joint, len(eligible)),'
     established: 2026-11-14
     established_by: 用户确认本轮评价口径（DEC-003 第 1–8 条）；决议正文、设计文档第 3 节与评分器实现核对
     supersedes: null
     affects: [eval, metrics]
 
-  - id: DF-044
-    state: active
-    topic: 基座模型与输入配置的现场核实
-    claim: >
-      2026-11-14 现场核实：基座为 `openbmb/MiniCPM-V-4_5`，本地路径 `/home/liuyang/文档/mVllm_2/base-models/minicpmv4_5`，4 个分片合计 17,391,890,184 B，权重类型 `bfloat16`，36 层。单请求 8 帧的约束写在 `pipeline/preprocessing/minicpm_preprocessor.py:93`（`max_frames` 默认 8）、同文件 `101-102`（`max_frames != 8` 时抛错）、同文件 `184`（`EXPECTED_MAX_FRAMES = 8`），以及 `finetune/validation/constants.py:36`、`pipeline/production_contract.py:109`。该 8 帧约束在 4.5 processor 上有静默跳过分支：`pipeline/preprocessing/minicpm_preprocessor.py:132-134` 在 processor 及其子组件都没有 `max_frames`／`video_maxlen` 属性时不设置、直接返回 processor，实际生效点待确认。现场核实不等于训练或推理已运行验证；`evidence_location: original_worktree` 表示这批证据在原始工作区而不在本仓，行号无法在本仓复核。
-    evidence:
-      - ref: pipeline/preprocessing/minicpm_preprocessor.py:93
-        expect: 'def configure_processor_max_frames(processor: Any, max_frames: int = 8) -> Any:'
-      - ref: pipeline/preprocessing/minicpm_preprocessor.py:101
-        expect: 'if max_frames != 8:'
-      - ref: pipeline/preprocessing/minicpm_preprocessor.py:102
-        expect: 'raise ValueError("MiniCPM-V contract requires max_frames=8")'
-      - ref: pipeline/preprocessing/minicpm_preprocessor.py:133
-        expect: MiniCPM-V 4.5 等版本没有 max_frames 属性，跳过设置
-      - ref: pipeline/preprocessing/minicpm_preprocessor.py:184
-        expect: EXPECTED_MAX_FRAMES = 8
-      - ref: finetune/validation/constants.py:36
-        expect: VIDEO_MAX_FRAMES = 8
-      - ref: pipeline/production_contract.py:109
-        expect: production video.max_frames must be 8
-    evidence_location: original_worktree
-    established: 2026-11-14
-    established_by: 训练机现场核实（模型路径、分片、精度与层数）；8 帧约束与跳过分支按原始工作区 `mVllm_2` 的同名文件核对行号，与训练机现场文件是否逐字一致未在本次复核
-    supersedes: null
-    affects: [contract, eval]
-
   - id: DF-045
     state: active
     topic: coverage 路由改为数据判据，覆盖候选写入标签初值
     claim: >
-      coverage 路由不再按来源名单判定，改为数据判据：五个断裂锚点列全为空（含「无」）且（`断裂状态` 为「无法判断」或「无法确定」，或 `异常_视频异常` 为「是」）时进入 20 秒窗口、15 秒步长的滑窗覆盖（提交 `72e7484`、`df8d6a2`，规则登记在 `script/subvideo_generation/rules.py`）。覆盖候选写入标签初值：`断裂状态` 取源标注，「无法确定」归一为「无法判断」；状态为「未断裂」或 `异常_未夹紧` 为「是」时，模式与位置记「无」。`video_0107`（未断裂、`异常_视频异常` 为「是」、五个锚点全空）因此走覆盖窗口，初值为「未断裂／无／无」。规则值与初值规则都进入规则指纹，摘要 digest 随之变化，旧批次不可 `--resume`。旧 `coverage_ids` 名单（17 个来源的固定名单）的语义已由本条取代；归档路径 `script/subvideo_generation/_legacy/coverage/generate.py` 仍保留 `DEFAULT_IDS` 常量与 `--ids` 入口，统一入口不再读该名单。
+      coverage 路由不再按来源名单判定，改为数据判据：五个断裂锚点列全为空（含「无」）且（`断裂状态` 为「无法判断」或「无法确定」，或 `异常_视频异常` 为「是」）时进入 20 秒窗口、15 秒步长的滑窗覆盖（提交 `72e7484`、`df8d6a2`，规则登记在 `script/five_label/subvideo_generation/rules.py`）。覆盖候选写入标签初值：`断裂状态` 取源标注，「无法确定」归一为「无法判断」；状态为「未断裂」或 `异常_未夹紧` 为「是」时，模式与位置记「无」。`video_0107`（未断裂、`异常_视频异常` 为「是」、五个锚点全空）因此走覆盖窗口，初值为「未断裂／无／无」。规则值与初值规则都进入规则指纹，摘要 digest 随之变化，旧批次不可 `--resume`。旧 `coverage_ids` 名单（17 个来源的固定名单）的语义已由本条取代；归档路径 `script/five_label/subvideo_generation/_legacy/coverage/generate.py` 仍保留 `DEFAULT_IDS` 常量与 `--ids` 入口，统一入口不再读该名单。
     evidence:
-      - ref: script/subvideo_generation/rules.py:43
+      - ref: script/five_label/subvideo_generation/rules.py:43
         expect: COVERAGE_RULE = ("断裂帧/断裂时间/断裂时间范围锚点全为空，且"
-      - ref: script/subvideo_generation/rules.py:49
+      - ref: script/five_label/subvideo_generation/rules.py:49
         expect: COVERAGE_LABEL_RULE = ("coverage 候选的断裂状态初值取源标注，无法确定归一为无法判断；"
-      - ref: script/subvideo_generation/rules.py:69
+      - ref: script/five_label/subvideo_generation/rules.py:69
         expect: 'def is_coverage_source(row: dict) -> bool:'
-      - ref: script/subvideo_generation/rules.py:91
+      - ref: script/five_label/subvideo_generation/rules.py:91
         expect: 'def coverage_candidate_labels(labels: dict, row: dict) -> dict:'
-      - ref: script/subvideo_generation/rules.py:206
+      - ref: script/five_label/subvideo_generation/rules.py:206
         expect: 'def digest() -> str:'
-      - ref: script/subvideo_generation/tests/test_rules_registry.py:178
+      - ref: script/five_label/subvideo_generation/tests/test_rules_registry.py:178
         expect: no anchor + 未断裂 + 视频异常=是
       - ref: data/annotation-table-full.csv:108
         expect: video_0107,data/videos/video_0107.mp4
@@ -997,7 +692,7 @@ facts:
         expect: ssh liuyang@100.70.83.68
       - ref: docs/TODO.md:109
         expect: 旧批次作废：`data/sub_video/videos` 待删除
-      - ref: script/subvideo_review/README.md:24
+      - ref: script/five_label/subvideo_review/README.md:24
         expect: 服务只在本机监听
     established: 2026-11-14
     established_by: 用户确认数据与运行位置迁移（DEC-003 第 10 条）；TODO 的 DATA-HANDOFF 条目、审核工具 README 与当前工作树路径核对
@@ -1012,19 +707,19 @@ facts:
     evidence:
       - ref: docs/subvideo-review-workflow.md:24
         expect: 11 个可编辑字段默认按候选标签预填
-      - ref: script/subvideo_review/README.md:31
+      - ref: script/five_label/subvideo_review/README.md:31
         expect: 页面用候选标签初值预填 11 项
-      - ref: script/subvideo_review/README.md:31
+      - ref: script/five_label/subvideo_review/README.md:31
         expect: 源标签仍只作参考，已保存修订优先于预填
-      - ref: script/subvideo_review/README.md:31
+      - ref: script/five_label/subvideo_review/README.md:31
         expect: 缺项留空，不补“否”
-      - ref: script/subvideo_review/static/app.js:228
+      - ref: script/five_label/subvideo_review/static/app.js:228
         expect: candidate.candidate_labels || candidate.candidate_reference
-      - ref: script/subvideo_review/static/app.js:278
+      - ref: script/five_label/subvideo_review/static/app.js:278
         expect: 已按生成标签预填为草稿
-      - ref: script/subvideo_review/static/index.html:162
+      - ref: script/five_label/subvideo_review/static/index.html:162
         expect: 每项下方注明源视频对应标注（仅供参考，不会写入审核值）
-      - ref: script/subvideo_review/tests/test_app_dom.cjs:634
+      - ref: script/five_label/subvideo_review/tests/test_app_dom.cjs:634
         expect: saved human revision overrides the candidate prefill
     established: 2026-11-14
     established_by: 按代码与文档核对（提交 `723fafb`、`6b69ef3` 的预填实现）
@@ -1066,13 +761,13 @@ facts:
         expect: 帧号与时间列的“无”与模式／位置的取值无关
       - ref: docs/decisions/0004-fragment-label-no-value-removal.md:1
         expect: DEC-004
-      - ref: script/five_label_eval/score.py:417
+      - ref: script/five_label/five_label_eval/score.py:417
         expect: 'result["layered"] = {"fracture_states": ["发生断裂", "已断裂"]'
-      - ref: script/subvideo_review/server.py:30
+      - ref: script/five_label/subvideo_review/server.py:30
         expect: '"断裂模式": ["脆性断裂", "韧性断裂", "半脆半韧断裂", "无法判断"]'
-      - ref: script/subvideo_review/server.py:445
+      - ref: script/five_label/subvideo_review/server.py:445
         expect: "if display.get(name) == '无':"
-      - ref: script/subvideo_review/server.py:449
+      - ref: script/five_label/subvideo_review/server.py:449
         expect: 初值为旧规则固定组合值
     established: 2026-11-16
     established_by: 用户确认并按代码与文档核对
@@ -1124,11 +819,11 @@ facts:
     claim: >
       2026-11-24 用户确认完成任务 7（MAPPING-NODE-RENAME）：将 `frames[].frame_index_mapping` 三个节点重命名为与实际层级方向一致的 `clip_to_model_input`（L2→L3，原 `media_to_clip`）、`clip_to_roi`（L2→L1，原 `source_to_media`）与 `roi_to_original`（L1→L0，原 `roi_to_source`），输入记录 schema 由 `five-label-input-record/2` 升至 `five-label-input-record/3`；`read_records` 与 `verify_lineage` 对旧 `record_schema`（含 `/2`）以及任一旧映射键名一律显式报错拒绝，不做静默兼容。清单字段 `output.frame_mapping.source_start_frame` 本身未改名，仍指 L1 ROI 空间起点。本条取代 DF-041。
     evidence:
-      - ref: script/five_label_eval/frames.py:35
+      - ref: script/five_label/five_label_eval/frames.py:35
         expect: 'RECORD_SCHEMA = "five-label-input-record/3"'
-      - ref: script/five_label_eval/frames.py:41
+      - ref: script/five_label/five_label_eval/frames.py:41
         expect: 'MAPPING_NODE_KEYS = ("clip_to_model_input", "clip_to_roi", "roi_to_original")'
-      - ref: script/five_label_eval/frames.py:42
+      - ref: script/five_label/five_label_eval/frames.py:42
         expect: 'LEGACY_MAPPING_KEYS = ("media_to_clip", "source_to_media", "roi_to_source")'
       - ref: docs/eval/input-record.md:185
         expect: '| `clip_to_model_input` | L2 → L3 |'
@@ -1200,10 +895,10 @@ facts:
     state: active
     topic: 正式冻结评测子集（eval-dev-v1 / eval-test-v1）与 DEC-007 代码防漏网守卫
     claim: >
-      2026-11-25 用户确认采用方案 A 冻结两份正式评测子集（tensile-eval-subset/1），由 script/five_label_eval/freeze_subsets.py 确定性生成并支持 --verify 逐字节复核：
+      2026-11-25 用户确认采用方案 A 冻结两份正式评测子集（tensile-eval-subset/1），由 script/five_label/five_label_eval/freeze_subsets.py 确定性生成并支持 --verify 逐字节复核：
       (1) data/eval-subsets/eval-dev-v1.json（SHA-256 96ea3a4826dc9307389fee9579dfd0c01842516dad152707c884e4b2dd34fac7）：dev_all_clean 全部 210 条 / 87 源（B0 32 + 试审 1 + 干净 B2 177；三画幅档 w_le_200 112/48、w_200_400 42/20、w_gt_400 56/19；三折 val 69/29、73/29、68/29），严格排除 DEC-007 的 video_0006/video_0079（含 B2 已审 3 条）；
       (2) data/eval-subsets/eval-test-v1.json（SHA-256 df45cdf3fa771f8532f96d248622eeb91cebcf9472a1403e7237fae63a58bbd7）：test_B1 全部 314 条 / 21 源（三画幅档 90/7、140/8、84/6），固定封存终测集、严禁用于调参或选 Prompt。
-      同时在 script/five_label_eval/exclusions.py 落地 DEC-007 代码防漏网守卫并接入 manifest_convert、build_manifest、frames、infer、score 全入口，显式选中排除源/片段或隔离虚拟视频时 fail-closed 报错，全量转换/抽帧时自动过滤。
+      同时在 script/five_label/five_label_eval/exclusions.py 落地 DEC-007 代码防漏网守卫并接入 manifest_convert、build_manifest、frames、infer、score 全入口，显式选中排除源/片段或隔离虚拟视频时 fail-closed 报错，全量转换/抽帧时自动过滤。
     evidence:
       - ref: data/eval-subsets/eval-dev-v1.json:3
         expect: '"subset_id": "eval-dev-v1"'
@@ -1211,9 +906,9 @@ facts:
         expect: '"subset_id": "eval-test-v1"'
       - ref: docs/eval/eval-subset.md:72
         expect: '### 6.1 已冻结正式子集登记（2026-11-25，方案 A）'
-      - ref: script/five_label_eval/exclusions.py:18
+      - ref: script/data_split/exclusions.py:15
         expect: 'EXCLUSIONS_SCHEMA = "tensile-dev-exclusions/1"'
-      - ref: script/five_label_eval/freeze_subsets.py:114
+      - ref: script/five_label/five_label_eval/freeze_subsets.py:114
         expect: 'def build_frozen_subsets('
     established: 2026-11-25
     established_by: 用户确认方案 A 冻结 §5 测评子集；freeze_subsets.py --verify 与离线回归测试逐项核对
@@ -1224,7 +919,7 @@ facts:
     state: active
     topic: 在线因果流式 12+4 与 Route B 四头 Jev 线性分类主线（DEC-009）及旧离线 SFT 封存边界
     claim: >
-      2026-12-11 用户确认 DEC-009，项目训练与推理主线切换为在线因果 12+4 流式采样（script/streaming_data/）与去 lm_head 的 Route B 四头 Jev 线性分类 + 全 bf16 LoRA（script/jev_cls/）；去除伸长/颈缩/开裂/断后脱夹分类头但保留颈缩前兆预警，三画幅退出主叙事退为内部延迟与误差诊断。后续契约由 tensile-jev-4head/1 升级为 tensile-jev-4head/2，将第 4 头 aux 从 2 维扩展为 4 个独立 Sigmoid 开关（视频异常、界面分离、未夹紧、爆炸性断裂）并清空禁用槽位 DISABLED_SLOTS = ()，同时在时间轴数据契约中补齐 has_unclamped、unclamped_start_sec 与 has_explosive_fracture。正式流式训练/验证 JSONL 在 script/jev_cls/train.py 中强制要求携带 t_end 与 frame_timestamps 并校验末帧不超过 t_end，避免静默回退 24 fps；未知或未定位视频异常在 script/streaming_data/derive_labels.py 中强制屏蔽负例监督（aux_mask[0]=0）并入黄筐。既有离线五类 11 字段生成式 SFT（script/five_label_sft/）及 Fold 0 v1–v3 归档记录完整保留作 Ch3 对照组，正式取消旧 Fold 1/2 离线训练与剩余 223 条 fold_0_val 逐片续审；主力训练机 cub20（CUDA_VISIBLE_DEVICES=0）已登记于 config/eval_paths.json。
+      2026-12-11 用户确认 DEC-009，项目训练与推理主线切换为在线因果 12+4 流式采样（script/streaming_data/）与去 lm_head 的 Route B 四头 Jev 线性分类 + 全 bf16 LoRA（script/jev_cls/）；去除伸长/颈缩/开裂/断后脱夹分类头但保留颈缩前兆预警，三画幅退出主叙事退为内部延迟与误差诊断。后续契约由 tensile-jev-4head/1 升级为 tensile-jev-4head/2，将第 4 头 aux 从 2 维扩展为 4 个独立 Sigmoid 开关（视频异常、界面分离、未夹紧、爆炸性断裂）并清空禁用槽位 DISABLED_SLOTS = ()，同时在时间轴数据契约中补齐 has_unclamped、unclamped_start_sec 与 has_explosive_fracture。正式流式训练/验证 JSONL 在 script/jev_cls/train.py 中强制要求携带 t_end 与 frame_timestamps 并校验末帧不超过 t_end，避免静默回退 24 fps；未知或未定位视频异常在 script/streaming_data/derive_labels.py 中强制屏蔽负例监督（aux_mask[0]=0）并入黄筐。既有离线五类 11 字段生成式 SFT（script/five_label/five_label_sft/）及 Fold 0 v1–v3 归档记录完整保留作 Ch3 对照组，正式取消旧 Fold 1/2 离线训练与剩余 223 条 fold_0_val 逐片续审；主力训练机 cub20（CUDA_VISIBLE_DEVICES=0）已登记于 config/eval_paths.json。
     evidence:
       - ref: docs/decisions/0009-streaming-4head-jev-route-b.md:1
         expect: '# DEC-009：转向在线因果流式（12+4）与 Route B 四头 Jev 线性分类主线'
@@ -1244,53 +939,3 @@ facts:
 misreadings:
   - wrong: 父子窗口状态不同 = 数据矛盾
     correct: 旧候选链路中，子窗口按事件时刻重新裁剪，可以落在不同事件阶段，父子窗口状态不同并不自动构成矛盾。本轮人工标注仍需按各自片段的可见证据判断，不能仅凭父子关系自动验真。
-  - wrong: 格式合法率 1.0 = 判对了
-    correct: 现有 v4.1 scorer 的 `strict_valid` 只校验旧四字段输出形式与约束，不校验语义正确性；本轮五类评分的部分口径已确认，见 DF-030。
-    evidence:
-      - ref: finetune/eval_semantics.py:101
-        expect: never receives labels, video or model identity
-  - wrong: 已断裂召回 0 = 管线丢掉帧序
-    correct: 不能由零召回直接推断丢帧序；历史台账只记载该次管线切换未消除同批旧标签下的 0/33。原始对照结果未入库、标签存疑，不能进一步排除管线因素，见 DF-009。
-    evidence:
-      - ref: docs/results/model-r1-effect-profile-20261018.md:626
-        expect: 已断裂仍 **0/33**
-  - wrong: 模型答不出帧数 = 模型缺陷
-    correct: 冻结 v4.1 的 `analysis.user_prompt` 只要求四字段，不要求回答帧数；不能据不满足契约外要求判定模型缺陷。本轮五类评分输出编码已确认，训练与业务契约接入尚未实施，见 DF-030。
-    evidence:
-      - ref: pipeline/contracts/tensile_vlm_v4_1.json:168
-        expect: 请输出且只输出 clip_state、fracture_mechanism
-  - wrong: 几何上自洽 = 标签正确
-    correct: 旧候选生成器的 post 窗口起点与已断裂判据共用 event/guard 规则，物化阶段继续检查同一边界；几何核算自洽不能证明视觉标签正确。当前人工标注按可见分离帧判断，见 DF-012 / DF-013。
-    evidence:
-      - ref: pipeline/v3_candidate_plan.py:314
-        expect: 'if start >= event + EVENT_GUARD_SECONDS:'
-      - ref: pipeline/v3_candidate_media.py:433
-        expect: any(value < event + EVENT_GUARD_SECONDS
-  - wrong: 预测缺失 = 不计入统计
-    correct: 在 legacy fracture_between 区间评分中，分母由真值区间决定；真值可用时，预测缺失仍留在分母并计为不正确。这只描述该旧区间 scorer。本轮五类标签已确认的准确率和召回分母及缺失处理另见 DF-030，不能据旧 scorer 推定其他口径。
-    evidence:
-      - ref: finetune/validation/task_metrics.py:29
-        expect: = _valid_interval(target_interval)
-      - ref: finetune/validation/task_metrics.py:35
-        expect: predicted_interval == target_interval
-      - ref: finetune/validation/task_metrics.py:96
-        expect: score["interval_available"]
-      - ref: finetune/validation/task_metrics.py:107
-        expect: 'interval_scored_samples": len(interval)'
-  - wrong: 路径能对上内容 = 引用正确
-    correct: 错。行号与内容对得上不代表文件路径存在：把 `v3_candidate_plan.py` 放在 `pipeline/scripts/` 下（实际位置是 `pipeline/` 根）时，引用处的行号与内容仍可能对得上，但该路径并不存在；引用前必须对路径本身做存在性实测，历史上曾由 `scripts/verify_design_facts.py --check-doc-paths` 兜底（该脚本已随历史 `scripts/` 目录按用户要求删除，不再在仓库内，当前无替代的文档路径自动校验器，路径存在性须人工核对）。这属于条件式反例：该错误写法曾出现在仓库外审计 brief 中（订正记录见仓库外 `~/pi-workspace/mVllm_2-audit/label-anchor-decision-20261018.md:22`，不在 Git 内，不是仓库证据）；仓库内从未有过该路径。
-    evidence:
-      - ref: pipeline/SCRIPTS.md:23
-        expect: v3_candidate_plan.py`](v3_candidate_plan.py)
-  - wrong: 文档里印了数字 = 这个数字可追溯
-    correct: 文档数字须有可追溯的输入身份和来源。2026-10-19 历史盘点记载，抽出的 826 个数字中，`code_commit`/`data_release`/`prompt_version` 三项齐全的为 0 行；这是当时的清点快照，不代表当前仓库统计。
-    evidence:
-      - ref: docs/results/training-data-ledger-20261017.md:91
-        expect: 指标数字缺口径三元组
-  - wrong: 每帧独立编码 = 模型知道帧序
-    correct: 旧评测链路的逐帧分组只说明输入编码方式；历史 CPU 记录中的 temporal_ids 全为 -1 不能证明模型具备或不具备时序感知，本轮未重新运行该行为。
-    evidence:
-      - ref: finetune/validation/video_loader.py:52
-        expect: own group (8 frames -> 8 groups)
-      - ref: docs/results/training-data-ledger-20261017.md:83
-        expect: 8 帧 → 8 组、每组 1 帧

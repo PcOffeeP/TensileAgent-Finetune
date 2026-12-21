@@ -10,7 +10,7 @@
 | `w_200_400` | 200 < 宽 < 400 | `width < 400` |
 | `w_gt_400` | 宽 ≥ 400 | 其余 |
 
-判据与 `media.size_bucket` 完全同源（常量 `SIZE_BUCKET_SOURCE` 在 `script/five_label_eval/frames.py:36`；三档判定在 `size_bucket()` 函数体 `script/five_label_eval/frames.py:60-61`），即 **200 归 `w_le_200`、400 归 `w_gt_400`**。**旧版边界表述已被实现取代**：旧文档的「含下界不含上界」与实现不符，不得再引用。档名只是标签，`le`／`gt` 不按字面取，归属一律以区间式为准。
+判据与 `media.size_bucket` 完全同源（常量 `SIZE_BUCKET_SOURCE` 在 `script/five_label/five_label_eval/frames.py:36`；三档判定在 `size_bucket()` 函数体 `script/five_label/five_label_eval/frames.py:60-61`），即 **200 归 `w_le_200`、400 归 `w_gt_400`**。**旧版边界表述已被实现取代**：旧文档的「含下界不含上界」与实现不符，不得再引用。档名只是标签，`le`／`gt` 不按字面取，归属一律以区间式为准。
 
 ## 2. 为什么分档（含必须修正的数字）
 
@@ -69,7 +69,7 @@
 
 ### 6.1 已冻结正式子集登记（2026-11-25，方案 A）
 
-2026-11-25 用户确认采用方案 A 冻结两份正式评测子集，由确定性构建脚本 [`script/five_label_eval/freeze_subsets.py`](../../script/five_label_eval/freeze_subsets.py)（`--verify` 可逐字节复核）生成，并在所有评测清单/抽帧/推理/评分入口通过 [`script/five_label_eval/exclusions.py`](../../script/five_label_eval/exclusions.py) 强制执行 [DEC-007](../decisions/0007-dev-test-dedup-exclusion.md)（`data/splits/dev-exclusions.json`）防漏网守卫：
+2026-11-25 用户确认采用方案 A 冻结两份正式评测子集，由确定性构建脚本 [`script/five_label/five_label_eval/freeze_subsets.py`](../../script/five_label/five_label_eval/freeze_subsets.py)（`--verify` 可逐字节复核）生成，并在所有评测清单/抽帧/推理/评分入口通过 [`script/five_label/five_label_eval/exclusions.py`](../../script/five_label/five_label_eval/exclusions.py) 强制执行 [DEC-007](../decisions/0007-dev-test-dedup-exclusion.md)（`data/splits/dev-exclusions.json`）防漏网守卫：
 
 | 子集 ID | 文件路径 | 规模（片段／来源） | 画幅三档（片段／来源） | 文件 SHA-256 | 用途边界 |
 | --- | --- | --- | --- | --- | --- |

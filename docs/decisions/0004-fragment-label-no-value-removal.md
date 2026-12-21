@@ -3,7 +3,7 @@
 - **决策状态：已确认。** 用户于 2026-11-16 确认。
 - **记录日期：2026-11-16。**
 - **适用范围：** 片段候选展示、人工审核与五类评分。
-- **实施状态：** `score.py`、`server.py`、`app.js`、`index.html` 已同步；`script/integration_tests/test_label_option_contract.py` 分别守卫片段层与源标注层。
+- **实施状态：** `score.py`、`server.py`、`app.js`、`index.html` 已同步；`script/five_label/integration_tests/test_label_option_contract.py` 分别守卫片段层与源标注层。
 - **验证状态：** 本记录不提供真实模型评价结果。
 
 ## 背景

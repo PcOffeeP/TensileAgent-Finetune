@@ -2,7 +2,7 @@
 
 - **决策状态：已确认。** 用户已于 2026-12-11 基于组会导师 5 点反馈、双模型独立咨询与 `cub20` GPU 0 实机探针结果，正式拍板切换至本主线，并已完成基础模块入库（PR #23、#24、#25）。
 - **记录日期：2026-12-11。**
-- **适用范围：** 在线流式帧采样（`script/streaming_data/`）、Route B 四头 Jev 分类模型与训练/推理协议（`script/jev_cls/`，`tensile-jev-4head/1`）、源级时间轴真值与 ZPD 三尺度质检闭环、三画幅主叙事退出边界，以及既有离线生成式 SFT（`script/five_label_sft/`）的封存处置。
+- **适用范围：** 在线流式帧采样（`script/streaming_data/`）、Route B 四头 Jev 分类模型与训练/推理协议（`script/jev_cls/`，`tensile-jev-4head/1`）、源级时间轴真值与 ZPD 三尺度质检闭环、三画幅主叙事退出边界，以及既有离线生成式 SFT（`script/five_label/five_label_sft/`）的封存处置。
 - **验证状态：** `script/streaming_data/tests` 与 `script/jev_cls/tests` 核心离线单测（72 passed）与全仓 `facts --baseline` 已在 `main @ 37a07e6` 通过；`cub20`（`liuyang@10.64.199.70`，GPU 0 NVIDIA A40 46 GB）实机探针已实测验证去 `lm_head`、语义先验初始化、16 帧推理耗时与全 `bf16` LoRA 显存峰值；正式 Fold 0 流式训练待 Phase 1 时间轴冻结后启动。
 
 ---
@@ -34,7 +34,7 @@
 ### 3. 三画幅退出主叙事，旧离线 SFT 封存为对照组
 
 - **三画幅定位调整**：三画幅分档不再作为论文主结论与核心报告框架，退居内部误差排障与推理延迟（`138 ms` vs `2.54 s`）诊断维度。
-- **旧离线生成式 SFT 封存**：`script/five_label_sft/` 及 Fold 0 v1/v2/v3 归档评测结果**不删除**，完整保留作论文 Ch3「离线生成式 JSON + QLoRA vs 在线 4 头 Route B」对照组；**正式取消**旧路线 Fold 1/2 离线训练与 `fold_0_val` 223 条旧切片逐条续审。
+- **旧离线生成式 SFT 封存**：`script/five_label/five_label_sft/` 及 Fold 0 v1/v2/v3 归档评测结果**不删除**，完整保留作论文 Ch3「离线生成式 JSON + QLoRA vs 在线 4 头 Route B」对照组；**正式取消**旧路线 Fold 1/2 离线训练与 `fold_0_val` 223 条旧切片逐条续审。
 - **虚拟数据与曲线耦合边界**：旧 50 条纯 dev Blender 视频（仅参考 8 个开发源）**不混入**纯真实 v1 训练；待纯真实 Fold 0 跑通后，再于 `BlenderTensileVideo` 按「共享物理内核 + 6 轴 Train/Val 场景族隔离」新生成「未夹紧 / 爆炸性断裂」及同步载荷-位移曲线，并由 `TensileAgent` 接入 `tensile-jev-4head/1` 实时流式服务。
 
 ---
