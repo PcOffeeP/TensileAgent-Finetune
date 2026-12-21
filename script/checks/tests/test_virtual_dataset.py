@@ -455,3 +455,80 @@ def test_curve_tolerance_rejection(tmp_path: Path) -> None:
     _write_json(bundle / "dataset_manifest.json", top)
     with pytest.raises(VirtualDatasetError, match="deviates from pts"):
         validate_virtual_dataset(bundle)
+
+
+def test_codex_review_regressions_guard_integrity_and_timeline_bounds(tmp_path: Path) -> None:
+    # 1. Undeclared split in non_train_guard.by_split must be rejected (no silent ignore)
+    b1 = _build_bundle(tmp_path / "b1")
+    top_path = b1 / "dataset_manifest.json"
+    top = json.loads(top_path.read_text(encoding="utf-8"))
+    del top["splits"]["test"]
+    _write_json(top_path, top)
+    for p in sorted((b1 / "test").rglob("*"), reverse=True):
+        p.unlink() if p.is_file() else p.rmdir()
+    (b1 / "test").rmdir()
+    with pytest.raises(VirtualDatasetError, match="must match declared non-train splits"):
+        validate_virtual_dataset(b1)
+
+    # 2. Declared absent non-train split with empty source_ids or empty video_sha256s must be rejected
+    for field in ("source_ids", "video_sha256s"):
+        b2 = _build_bundle(tmp_path / f"b2_{field}")
+        for p in sorted((b2 / "test").rglob("*"), reverse=True):
+            p.unlink() if p.is_file() else p.rmdir()
+        (b2 / "test").rmdir()
+        tp = b2 / "dataset_manifest.json"
+        tdoc = json.loads(tp.read_text(encoding="utf-8"))
+        tdoc["non_train_guard"]["by_split"]["test"][field] = []
+        _write_json(tp, tdoc)
+        with pytest.raises(VirtualDatasetError):
+            validate_virtual_dataset(b2)
+
+    # 3. Last frame PTS >= duration_sec must be rejected
+    pts = [0.0, 0.033333, 0.066667, 0.1, 0.133333]
+    short_dur = _make_timeline("s_short000000001", "val", pts=pts, qa_status="reviewed")
+    short_dur["duration_sec"] = 0.08
+    with pytest.raises(VirtualDatasetError, match="duration_sec"):
+        validate_virtual_timeline_entry(short_dur, pts=pts, split="validation", require_reviewed=True)
+
+    # 4. Integer timestamp [0, 0.033333, ...] must hash raw JSON array (not float-coerced 0.0)
+    b4 = _build_bundle(tmp_path / "b4")
+    int_pts = [0, 0.033333, 0.066667, 0.1, 0.133333]
+    raw_int_sha = compute_pts_sha256(int_pts)
+    assert raw_int_sha != compute_pts_sha256(pts)
+    ts_path = b4 / "train/timestamps.jsonl.gz"
+    ts_sha = _write_gzip_jsonl(ts_path, [{
+        "id": "s_train000000001",
+        "time_base": "1/15360",
+        "frame_ticks": 512,
+        "pts_sha256": raw_int_sha,
+        "timestamp_sec": int_pts,
+    }])
+    mpath = b4 / "train/manifest.json"
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    m["files"]["timestamps.jsonl.gz"] = ts_sha
+    m["members"][0]["pts_sha256"] = raw_int_sha
+    msha = _write_json(mpath, m)
+    tp4 = b4 / "dataset_manifest.json"
+    t4 = json.loads(tp4.read_text(encoding="utf-8"))
+    t4["splits"]["train"]["manifest_sha256"] = msha
+    _write_json(tp4, t4)
+    validate_virtual_dataset(b4)
+
+    # 5. Missing explicit has_unclamped / has_explosive_fracture must be rejected
+    for missing_key in ("has_unclamped", "has_explosive_fracture", "has_delamination"):
+        bad_aux = _make_timeline("s_aux00000000001", "val", pts=pts, qa_status="reviewed")
+        del bad_aux[missing_key]
+        with pytest.raises(VirtualDatasetError, match=missing_key):
+            validate_virtual_timeline_entry(bad_aux, pts=pts, split="validation", require_reviewed=True)
+
+    # 6. video_anomaly_unknown_spans = None must be rejected (prevents derive_labels TypeError)
+    bad_unk = _make_timeline("s_unk00000000001", "val", pts=pts, qa_status="reviewed")
+    bad_unk["video_anomaly_unknown_spans"] = None
+    with pytest.raises(VirtualDatasetError, match="video_anomaly_unknown_spans"):
+        validate_virtual_timeline_entry(bad_unk, pts=pts, split="validation", require_reviewed=True)
+
+    # 7. Nit: reviewed record with requires_anomaly_span=True and empty spans must be rejected
+    bad_req = _make_timeline("s_req00000000001", "val", pts=pts, qa_status="reviewed")
+    bad_req["requires_anomaly_span"] = True
+    with pytest.raises(VirtualDatasetError, match="requires_anomaly_span"):
+        validate_virtual_timeline_entry(bad_req, pts=pts, split="validation", require_reviewed=True)

@@ -253,8 +253,10 @@ def validate_virtual_timeline_entry(
     fps = entry.get("fps")
     if not _is_real_int(total_frames) or total_frames != len(pts) or total_frames < 2:
         raise VirtualDatasetError(f"{label}: total_frames {total_frames!r} != len(pts) {len(pts)}")
-    if not _is_finite_number(duration) or duration <= 0:
-        raise VirtualDatasetError(f"{label}: invalid duration_sec {duration!r}")
+    if not _is_finite_number(duration) or duration <= 0 or pts[-1] >= duration:
+        raise VirtualDatasetError(
+            f"{label}: invalid duration_sec {duration!r} (must be finite and > last frame pts {pts[-1]!r})"
+        )
     if not _is_finite_number(fps) or fps <= 0:
         raise VirtualDatasetError(f"{label}: invalid fps {fps!r}")
 
@@ -304,8 +306,10 @@ def validate_virtual_timeline_entry(
         ("low", low), ("high", high), ("t_necking_start", neck),
         ("delamination_start_sec", onset), ("unclamped_start_sec", unclamped_onset),
     ):
-        if t is not None and (not _is_finite_number(t) or t not in pts_set):
-            raise VirtualDatasetError(f"{label}: {field_name}={t!r} is not an exact frame timestamp in pts")
+        if t is not None and (not _is_finite_number(t) or not 0 <= t < duration or t not in pts_set):
+            raise VirtualDatasetError(
+                f"{label}: {field_name}={t!r} must be in [0, duration_sec) and an exact frame timestamp in pts"
+            )
 
     neck_status = entry.get("necking_status")
     if neck_status not in vocabs["necking_statuses"]:
@@ -320,7 +324,9 @@ def validate_virtual_timeline_entry(
     elif entry.get("necking_site") is not None:
         raise VirtualDatasetError(f"{label}: necking_site must be null when necking_status != 'has_necking'")
 
-    has_delam = entry.get("has_delamination")
+    if "has_delamination" not in entry:
+        raise VirtualDatasetError(f"{label}: missing required explicit has_delamination field")
+    has_delam = entry["has_delamination"]
     if not entry["is_composite"]:
         if has_delam is not False or onset is not None:
             raise VirtualDatasetError(f"{label}: non-composite cannot have delamination")
@@ -332,13 +338,15 @@ def validate_virtual_timeline_entry(
         if is_reviewed and entry.get("delamination_reviewed") is not True:
             raise VirtualDatasetError(f"{label}: reviewed composite requires delamination_reviewed=True")
 
-    has_unclamped = entry.get("has_unclamped")
+    if "has_unclamped" not in entry or "has_explosive_fracture" not in entry:
+        raise VirtualDatasetError(f"{label}: missing required explicit has_unclamped or has_explosive_fracture field")
+    has_unclamped = entry["has_unclamped"]
     if has_unclamped is not None and not isinstance(has_unclamped, bool):
         raise VirtualDatasetError(f"{label}: has_unclamped must be bool or null")
     if (has_unclamped is True) != (unclamped_onset is not None):
         raise VirtualDatasetError(f"{label}: has_unclamped inconsistent with unclamped_start_sec")
 
-    has_explosive = entry.get("has_explosive_fracture")
+    has_explosive = entry["has_explosive_fracture"]
     if has_explosive is not None and not isinstance(has_explosive, bool):
         raise VirtualDatasetError(f"{label}: has_explosive_fracture must be bool or null")
     if state == "未断裂" and has_explosive is True:
@@ -366,6 +374,7 @@ def validate_virtual_timeline_entry(
 
     ordinary = _validate_spans(entry.get("video_anomaly_spans", []), "video_anomaly_spans")
     severe = _validate_spans(entry.get("state_unjudgeable_spans", []), "state_unjudgeable_spans")
+    unknown_spans = _validate_spans(entry.get("video_anomaly_unknown_spans", []), "video_anomaly_unknown_spans")
     if any(not any(a <= s < e <= b for a, b in ordinary) for s, e in severe):
         raise VirtualDatasetError(f"{label}: state_unjudgeable_spans must be covered by video_anomaly_spans")
     if any(t is not None and a <= t < b for t in (neck, onset, unclamped_onset) for a, b in severe):
@@ -381,10 +390,12 @@ def validate_virtual_timeline_entry(
     if is_reviewed:
         if entry.get("review_version") != 2:
             raise VirtualDatasetError(f"{label}: reviewed timeline requires review_version=2")
+        if entry.get("requires_anomaly_span") is True and not ordinary:
+            raise VirtualDatasetError(f"{label}: reviewed timeline with requires_anomaly_span=True needs anomaly spans")
         if (entry.get("anomaly_reviewed") is not True
                 or entry.get("source_video_anomaly_unknown")
                 or entry.get("source_video_anomaly_unlocalized")
-                or entry.get("video_anomaly_unknown_spans")):
+                or unknown_spans):
             raise VirtualDatasetError(f"{label}: reviewed timeline has unresolved anomaly flags")
 
 
@@ -429,7 +440,7 @@ def _load_and_validate_timestamps(
                         raise VirtualDatasetError(f"{ts_path}:{lineno}: non-increasing timestamp at frame {idx}")
                     prev = fval
                     parsed_ts.append(fval)
-                actual_hash = compute_pts_sha256(parsed_ts)
+                actual_hash = compute_pts_sha256(ts)
                 if rec["pts_sha256"] != actual_hash:
                     raise VirtualDatasetError(
                         f"{ts_path}:{lineno}: pts_sha256 mismatch for {sid!r} "
@@ -776,18 +787,55 @@ def _validate_split_dir(
     }
 
 
-def _parse_guard_split(guard_obj: Any, split_name: str) -> dict[str, set[Any]]:
+def _parse_guard_split(
+    guard_obj: Any,
+    split_name: str,
+    *,
+    expected_sources: int,
+    contract: dict[str, Any],
+) -> dict[str, set[Any]]:
     if not isinstance(guard_obj, dict):
         raise VirtualDatasetError(f"non_train_guard.by_split.{split_name} must be an object")
+    forbidden_virtual_prefixes = tuple(contract["isolation"]["forbidden_virtual_id_prefixes"])
     out: dict[str, set[Any]] = {}
     for key in ("source_ids", "video_sha256s", "scene_families", "physics_signatures"):
         vals = guard_obj.get(key)
         if not isinstance(vals, list):
             raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.{key} must be a list")
-        if len(set(vals)) != len(vals):
-            raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.{key} contains duplicates")
         if any(v is None for v in vals):
             raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.{key} cannot contain null")
+        if key == "source_ids":
+            for v in vals:
+                if not isinstance(v, str) or not v.strip():
+                    raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.source_ids contains invalid id {v!r}")
+                if v.startswith(forbidden_virtual_prefixes):
+                    raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.source_ids collides with real prefix: {v!r}")
+            if len(set(vals)) != len(vals):
+                raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.source_ids contains duplicates")
+            if len(vals) != expected_sources:
+                raise VirtualDatasetError(
+                    f"non_train_guard.by_split.{split_name}.source_ids length {len(vals)} != declared sources {expected_sources}"
+                )
+        elif key == "video_sha256s":
+            for v in vals:
+                if not isinstance(v, str) or not _HEX64_RE.match(v):
+                    raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.video_sha256s invalid hash {v!r}")
+            if len(set(vals)) != len(vals):
+                raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.video_sha256s contains duplicates")
+            if expected_sources > 0 and not vals:
+                raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.video_sha256s cannot be empty")
+        elif key == "scene_families":
+            for v in vals:
+                if isinstance(v, bool) or not isinstance(v, (int, str)) or (isinstance(v, str) and not v.strip()):
+                    raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.scene_families invalid value {v!r}")
+            if len(set(vals)) != len(vals):
+                raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.scene_families contains duplicates")
+        else:  # physics_signatures
+            for v in vals:
+                if not isinstance(v, str) or not _HEX64_RE.match(v):
+                    raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.physics_signatures invalid hash {v!r}")
+            if len(set(vals)) != len(vals):
+                raise VirtualDatasetError(f"non_train_guard.by_split.{split_name}.physics_signatures contains duplicates")
         out[key] = set(vals)
     return out
 
@@ -849,23 +897,34 @@ def validate_virtual_dataset(
     guard = top.get("non_train_guard")
     if not isinstance(guard, dict) or not isinstance(guard.get("by_split"), dict):
         raise VirtualDatasetError("dataset_manifest.json: non_train_guard.by_split is required")
-    guard_by_split: dict[str, dict[str, set[Any]]] = {}
-    for non_train_name in _NON_TRAIN_SPLITS:
-        if non_train_name in splits_obj:
-            if non_train_name not in guard["by_split"]:
-                raise VirtualDatasetError(f"non_train_guard.by_split missing declared split {non_train_name!r}")
-            guard_by_split[non_train_name] = _parse_guard_split(guard["by_split"][non_train_name], non_train_name)
-    extra_guard = sorted(set(guard["by_split"].keys()) - set(_NON_TRAIN_SPLITS))
-    if extra_guard:
-        raise VirtualDatasetError(f"non_train_guard.by_split contains invalid split keys {extra_guard}")
 
-    present_splits: dict[str, dict[str, Any]] = {}
     for split_name, split_entry in splits_obj.items():
         if not isinstance(split_entry, dict):
             raise VirtualDatasetError(f"dataset_manifest.json: splits.{split_name} must be an object")
         for req_key in ("path", "use", "sources", "manifest_sha256", "acceptance_status"):
             if req_key not in split_entry:
                 raise VirtualDatasetError(f"dataset_manifest.json: splits.{split_name} missing {req_key!r}")
+        if not _is_real_int(split_entry["sources"]) or split_entry["sources"] <= 0:
+            raise VirtualDatasetError(f"dataset_manifest.json: splits.{split_name}.sources must be a positive int")
+
+    declared_non_train = {s for s in splits_obj if s in _NON_TRAIN_SPLITS}
+    guard_keys = set(guard["by_split"].keys())
+    if guard_keys != declared_non_train:
+        raise VirtualDatasetError(
+            f"non_train_guard.by_split keys {sorted(guard_keys)} must match declared non-train splits "
+            f"{sorted(declared_non_train)}"
+        )
+    guard_by_split: dict[str, dict[str, set[Any]]] = {}
+    for non_train_name in sorted(declared_non_train):
+        guard_by_split[non_train_name] = _parse_guard_split(
+            guard["by_split"][non_train_name],
+            non_train_name,
+            expected_sources=splits_obj[non_train_name]["sources"],
+            contract=cfg,
+        )
+
+    present_splits: dict[str, dict[str, Any]] = {}
+    for split_name, split_entry in splits_obj.items():
         candidate = root_dir / str(split_entry["path"])
         if candidate.exists():
             data = _validate_split_dir(
