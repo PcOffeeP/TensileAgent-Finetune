@@ -40,9 +40,16 @@ def test_lists_only_87_clean_dev_sources_and_blocks_test_and_excluded(tmp_path: 
     assert "video_0005" not in ids
     assert "video_0006" not in ids
     assert "video_0079" not in ids
-    # Priority ordering places the 3 unlocalized anomaly sources first.
+    # Priority ordering places the 3 unlocalized anomaly sources first, followed by unclamped_pending (video_0002).
     top3 = {s["source_id"] for s in body["sources"][:3]}
     assert top3 == {"video_0034", "video_0036", "video_0054"}
+    assert body["sources"][3]["source_id"] == "video_0002"
+    assert body["sources"][3]["priority_group"] == "unclamped_pending"
+    by_id = {s["source_id"]: s for s in body["sources"]}
+    assert by_id["video_0002"]["historical_unclamped"] == "是"
+    assert by_id["video_0002"]["historical_explosive"] == "否"
+    assert by_id["video_0040"]["historical_unclamped"] == "否"
+    assert by_id["video_0040"]["historical_explosive"] == "是"
 
     # Even for a dev ID, a stale video with the right filename is rejected.
     assert client.get("/api/video/video_0001?variant=roi").status_code == 409
@@ -126,6 +133,82 @@ def test_update_validation_persistence_and_streaming_preview(tmp_path: Path) -> 
     assert len(saved_doc["sources"]) == 87
 
 
+def test_lossless_migration_preserves_reviewed_v2_entries_and_backfills_aux_defaults(tmp_path: Path) -> None:
+    timeline_path = tmp_path / "dev-timeline-v2.json"
+    client = TestClient(create_app(timeline_path, media_root=tmp_path))
+    pts34 = client.get("/api/timestamps/video_0034").json()
+    r34 = client.put(
+        "/api/sources/video_0034",
+        json={
+            "fracture_range_lower_sec": pts34[1424],
+            "boundary_reviewed": True,
+            "necking_status": "no_visible_necking",
+            "has_delamination": False,
+            "delamination_reviewed": True,
+            "video_anomaly_spans": [[47.6, 48.4]],
+            "anomaly_reviewed": True,
+            "qa_status": "reviewed",
+        },
+    )
+    assert r34.status_code == 200
+
+    # Simulate an existing dev-timeline-v2.json written before the 3 new aux fields existed.
+    raw = json.loads(timeline_path.read_text(encoding="utf-8"))
+    for src in raw["sources"]:
+        for key in ("has_unclamped", "unclamped_start_sec", "has_explosive_fracture",
+                    "historical_unclamped", "historical_explosive"):
+            src.pop(key, None)
+    timeline_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Reloading must preserve video_0034 qa_status="reviewed" and backfill CSV defaults cleanly.
+    reloaded = TestClient(create_app(timeline_path, media_root=tmp_path))
+    listing = reloaded.get("/api/sources").json()
+    assert listing["reviewed_count"] == 1
+    by_id = {s["source_id"]: s for s in listing["sources"]}
+    assert by_id["video_0034"]["qa_status"] == "reviewed"
+    assert by_id["video_0034"]["has_unclamped"] is False
+    assert by_id["video_0034"]["unclamped_start_sec"] is None
+    assert by_id["video_0034"]["has_explosive_fracture"] is False
+    assert by_id["video_0002"]["has_unclamped"] is True
+    assert by_id["video_0002"]["priority_group"] == "unclamped_pending"
+    assert by_id["video_0040"]["has_explosive_fracture"] is True
+
+    # Editing video_0002 unclamped onset succeeds; explosive=True on unfractured video_0002 returns 422.
+    pts2 = reloaded.get("/api/timestamps/video_0002").json()
+    assert reloaded.put(
+        "/api/sources/video_0002",
+        json={"has_unclamped": True, "unclamped_start_sec": pts2[174], "has_explosive_fracture": True},
+    ).status_code == 422
+    ok = reloaded.put(
+        "/api/sources/video_0002",
+        json={
+            "has_unclamped": True,
+            "unclamped_start_sec": pts2[174],
+            "has_explosive_fracture": False,
+            "necking_status": "no_visible_necking",
+            "anomaly_reviewed": True,
+            "qa_status": "reviewed",
+        },
+    )
+    assert ok.status_code == 200
+    assert ok.json()["unclamped_start_sec"] == pts2[174]
+    assert ok.json()["priority_group"] != "unclamped_pending"
+
+
 def test_refuses_writing_timeline_inside_controlled_data_dir(tmp_path: Path) -> None:
     with pytest.raises(UnsafeOutputPathError):
         create_app(DATA_DIR / "forbidden-timeline.json", media_root=tmp_path)
+
+
+def test_html_working_keys_match_backend_update_payload() -> None:
+    import re
+    from script.streaming_data.timeline_annotator import HTML_PATH, TimelineUpdatePayload
+
+    html = HTML_PATH.read_text(encoding="utf-8")
+    match = re.search(r"const\s+WORKING_KEYS\s*=\s*\[(.*?)\];", html, re.S)
+    assert match is not None, "WORKING_KEYS declaration not found in timeline_annotator.html"
+    keys = set(re.findall(r"['\"]([a-zA-Z0-9_]+)['\"]", match.group(1)))
+    assert keys, "WORKING_KEYS must not be empty"
+    allowed = set(TimelineUpdatePayload.model_fields.keys())
+    assert keys <= allowed, f"HTML WORKING_KEYS has fields rejected by extra='forbid': {sorted(keys - allowed)}"
+    assert {"has_unclamped", "unclamped_start_sec", "has_explosive_fracture"} <= keys

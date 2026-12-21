@@ -16,6 +16,7 @@ def main():
     from transformers import AutoProcessor
     from .model import Qwen3VLMultiHeadJev
     from .runtime import encode_video
+    from .schema import HEAD_SPECS
 
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         parser.error("a CUDA GPU with bf16 support is required")
@@ -40,7 +41,8 @@ def main():
         torch.cuda.reset_peak_memory_stats()
         logits = model(**inputs)
         targets = {h: torch.zeros(1, dtype=torch.long, device="cuda") for h in ("state", "mode", "site")}
-        targets.update(aux=torch.zeros(1, 2, device="cuda"), aux_mask=torch.ones(1, 2, device="cuda"))
+        n_aux = len(HEAD_SPECS["aux"]["labels"])
+        targets.update(aux=torch.zeros(1, n_aux, device="cuda"), aux_mask=torch.ones(1, n_aux, device="cuda"))
         model.compute_loss(logits, targets).backward()
         torch.cuda.synchronize()
         results.append(dict(width=width, height=height, video_grid_thw=inputs["video_grid_thw"].tolist(),

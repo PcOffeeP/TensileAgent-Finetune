@@ -27,6 +27,9 @@ class SourceTimeline:
     has_delamination: bool | None = None
     t_necking_start: float | None = None
     delamination_start_sec: float | None = None
+    has_unclamped: bool | None = False
+    unclamped_start_sec: float | None = None
+    has_explosive_fracture: bool | None = False
     necking_status: str = "pending"
     necking_site: str | None = None
     boundary_reviewed: bool = False

@@ -84,6 +84,14 @@ def _range_bound_pts(seconds_str, label_fps_str, media):
     return media["timestamps"][frame]
 
 
+def _tribool(value):
+    if value == "是":
+        return True
+    if value == "否":
+        return False
+    return None
+
+
 def _authority(source_value, observed, vocabulary, conflict_flag, flags):
     # Adjudicated source annotation stays authoritative; historical clip disagreement flags review.
     concrete = observed.intersection(vocabulary[:-1])
@@ -185,6 +193,9 @@ def build_timeline(data=DATA):
             fracture_range_lower_sec=range_lower, fracture_range_upper_sec=range_upper,
             authoritative_mode=mode, authoritative_site=site,
             is_composite=is_composite, has_delamination=has_delamination if is_composite else False,
+            has_unclamped=_tribool(row.get("异常_未夹紧", "")),
+            unclamped_start_sec=None,
+            has_explosive_fracture=_tribool(row.get("异常_爆炸性断裂", "")),
             audit_flags=sorted(flags),
             video_anomaly_spans=merge_spans(anomalies),
             video_anomaly_unknown_spans=merge_spans(unknown_anomalies),

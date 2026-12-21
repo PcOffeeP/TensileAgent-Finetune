@@ -174,6 +174,8 @@ def test_probe_sample_extract_and_handoff_to_train_and_serve(tmp_path: Path) -> 
     loaded = load_rows(out_jsonl, fold=0, split="train")
     assert len(loaded) == 1
     assert len(loaded[0]["frames"]) == 16 and loaded[0]["targets"]["state"] == 1
+    assert loaded[0]["targets"]["aux"] == [0, 0, 0, 0]
+    assert loaded[0]["targets"]["aux_mask"] == [1, 0, 1, 1]
     assert loaded[0]["t_observed"] == 1.7
 
     # Standalone Mode B without --source-id succeeds for a clean manifest ROI video.

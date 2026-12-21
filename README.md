@@ -1,6 +1,6 @@
 # TensileAgent-Finetune
 
-本仓库是独立的 GitHub 仓库（`PcOffeeP/TensileAgent-Finetune`，长期主线分支 `main`），负责材料拉伸试验视频的源级数据标注、ROI、防泄漏三折划分、**在线因果流式采样与源时间轴质检（`script/streaming_data/`）**、**Route B 四头 Jev 线性分类训练与实时推理服务（`script/jev_cls/`，`tensile-jev-4head/1`）**，并完整保留既有离线五类 11 叶字段评测与生成式 SFT（`script/five_label_eval/`、`script/five_label_sft/`）作为论文对比对照组。
+本仓库是独立的 GitHub 仓库（`PcOffeeP/TensileAgent-Finetune`，长期主线分支 `main`），负责材料拉伸试验视频的源级数据标注、ROI、防泄漏三折划分、**在线因果流式采样与源时间轴质检（`script/streaming_data/`）**、**Route B 四头 Jev 线性分类训练与实时推理服务（`script/jev_cls/`，`tensile-jev-4head/2`）**，并完整保留既有离线五类 11 叶字段评测与生成式 SFT（`script/five_label_eval/`、`script/five_label_sft/`）作为论文对比对照组。
 
 原 `mVllm_2`（`tensile-vlm/v4.1` 历史冻结线）已与本仓库彻底解耦并归档至 `archive/mVllm_2`，不与本仓库混用。
 
@@ -15,7 +15,7 @@
 - **当前主线已落地框架（[DEC-009](docs/decisions/0009-streaming-4head-jev-route-b.md) / [TODO §9](docs/TODO.md#9-streaming-jev-route-b--在线流式-124-与-route-b-四头-jev-分类主线)）**：
   - 源标注表已完成 10 源 13 处勘误结项（PR #25，SHA-256 `b4c687ba…9a57d93e`）；
   - 在线因果 12+4 采样、110 源时间轴导出、四头确定性标签派生与 ZPD 三尺度质检分筐已入主线（PR #23，`script/streaming_data/`）；
-  - 去 `lm_head` 的 Route B 四头 Jev 线性分类模型、全 `bf16` LoRA 训练与温度校准、评测指标及 FastAPI 服务（`tensile-jev-4head/1`）已入主线（PR #24，`script/jev_cls/`），主力训练机 `cub20`（`config/eval_paths.json`）GPU 0 实机探针已通过；
+  - 去 `lm_head` 的 Route B 四头 Jev 线性分类模型、全 `bf16` LoRA 训练与温度校准、评测指标及 FastAPI 服务已入主线（PR #24 初始落地 `tensile-jev-4head/1`，现已将第 4 头 `aux` 扩展为 4 个独立 Sigmoid 开关并升级至 `tensile-jev-4head/2`，见 `script/jev_cls/`），主力训练机 `cub20`（`config/eval_paths.json`）GPU 0 实机探针已通过；
   - 下一步推进 Phase 1（导出 110 源时间轴草案并核验 Fold 0 验证集 29 源与黄筐）与 Phase 2（`cub20` Route B Fold 0 首轮训练）。
 - **已封存的历史离线对照组**：第 2 批 1,633 条子视频历史有效确认 **1,393 / 1,633**（B0/B1/B2 与 `fold_0_train` 全量 886/886 已完成），按 `DEC-009` 正式取消余下 223 条 `fold_0_val` 逐片续审（转为源时间轴跳审提示）与旧 Fold 1/2 离线训练；`eval-dev-v1` 14 组零样本基线 Run、5 模式时序探针以及 Fold 0 离线生成式 SFT v1/v2/v3 均归档于[正式评测结果总入口](docs/eval/runs/README.md)留作 Ch3 对照；封存终测集 `eval-test-v1`（314 条 / 21 源）严禁用于开发调参。
 - 原 `mVllm_2` 工作区维护的冻结 `v4.1` 四字段契约及历史模型清单均属于历史冻结线，不能与本仓库混用。
@@ -29,7 +29,7 @@
 | 上游（虚拟数据） | `BlenderTensileVideo` | 提供只读整片虚拟数据集包，按版本导入至 `data/virtual/<version>/`，与真实数据物理隔离；旧 50 条纯 dev 视频不混入纯真实 v1 训练，Phase 3 将按 6 轴隔离生成含同步曲线的稀缺异常虚拟集；校验契约见[虚拟数据集交接契约](docs/virtual-dataset-handoff-contract.md)与 `script/checks/virtual_dataset.py`。 |
 | 本仓库（数据与微调演进） | `TensileAgent-Finetune`（`main`） | 负责真实/虚拟数据治理、源时间轴与 ZPD 质检（`script/streaming_data/`）、Route B 四头 Jev 流式模型微调与 FastAPI 服务（`script/jev_cls/`），并保留旧离线五类评测/SFT 对照组。 |
 | 历史冻结线 | `archive/mVllm_2`（`main`，已归档） | 保留旧 `tensile-vlm/v4.1` 冻结链路、旧契约与历史结果证据，已独立只读归档，不作为本仓库的开发主线。 |
-| 下游（运行时与前端） | `TensileAgent` | Agent 决策运行时与 Web 工作台；当前仍运行冻结的 `v4.1` 契约，待本仓 Route B Fold 0 达标后在 Phase 3 统一按 `tensile-jev-4head/1`（`script/jev_cls/schema.py`）接入实时流式与曲线耦合。 |
+| 下游（运行时与前端） | `TensileAgent` | Agent 决策运行时与 Web 工作台；当前仍运行冻结的 `v4.1` 契约，待本仓 Route B Fold 0 达标后在 Phase 3 统一按 `tensile-jev-4head/2`（`script/jev_cls/schema.py`）接入实时流式与曲线耦合。 |
 
 ## 文档导航
 

@@ -97,7 +97,7 @@ def test_severe_occlusion_and_recovery():
     entry = dict(is_composite=True, t_frac_pre=9, t_frac_post=10, has_delamination=True,
                  delamination_start_sec=9, video_anomaly_spans=[[10, 12]], state_unjudgeable_spans=[[10, 12]])
     assert target(entry, 11, [8, 9, 10, 11])["head_state"] == "无法判断"
-    assert target(entry, 11, [10, 11])["aux_mask"] == [1, 0]
+    assert target(entry, 11, [10, 11])["aux_mask"] == [1, 0, 0, 0]
     assert target(entry, 12, [9, 10, 11, 12])["head_state"] == "发生断裂"
     assert target(dict(entry, state_unjudgeable_spans=[]), 11, [10, 11])["head_state"] == "发生断裂"
     entry.update(source_state="未断裂", t_frac_pre=None, t_frac_post=None, necking_status="unjudgeable")
@@ -163,6 +163,49 @@ def test_manual_bounds_must_be_visible(dev):
         spans[0][1] = t
         entry["fracture_window_unjudgeable"] = sid == "video_0031"
         check_review(entry)
+
+
+def test_unclamped_explosive_review_and_anchors(dev):
+    from script.streaming_data.anchors import reference_event
+    from script.streaming_data.review import check_review
+
+    app, _, entries = dev
+    pts2 = app.get("/api/timestamps/video_0002").json()
+    v2 = dict(entries["video_0002"], qa_status="reviewed", necking_status="no_visible_necking", anomaly_reviewed=True)
+    # has_unclamped=True requires unclamped_start_sec under require_review=True.
+    with pytest.raises(ValueError, match="未夹紧"):
+        check_review(v2, pts=pts2, require_review=True)
+    # Draft allows pending unclamped_start_sec.
+    check_review(dict(v2, qa_status="pending"), pts=pts2, require_review=False)
+    # Unfractured source cannot be explosive fracture.
+    with pytest.raises(ValueError, match="爆炸性断裂"):
+        check_review(dict(v2, unclamped_start_sec=pts2[120], has_explosive_fracture=True), pts=pts2, require_review=True)
+    # Non-True has_unclamped rejects unclamped_start_sec.
+    with pytest.raises(ValueError, match="未夹紧"):
+        check_review(dict(v2, has_unclamped=False, unclamped_start_sec=pts2[120]), pts=pts2, require_review=False)
+    # Invalid PTS or severe occlusion on unclamped_start_sec is rejected.
+    with pytest.raises(ValueError, match="ROI 帧"):
+        check_review(dict(v2, unclamped_start_sec=4.00001), pts=pts2, require_review=True)
+    occ = [[pts2[110], pts2[130]]]
+    with pytest.raises(ValueError, match="严重遮挡"):
+        check_review(dict(v2, unclamped_start_sec=pts2[120], video_anomaly_spans=occ, state_unjudgeable_spans=occ),
+                     pts=pts2, require_review=True)
+    # Valid unclamped onset produces unclamped anchors and reference_event fields.
+    valid_v2 = dict(v2, unclamped_start_sec=pts2[120])
+    check_review(valid_v2, pts=pts2, require_review=True)
+    plan, _ = event_anchors(valid_v2, pts2)
+    stages = {p["stage"] for p in plan}
+    assert {"unclamped", "unclamped_before", "unclamped_after"} <= stages
+    ref_before = reference_event(valid_v2, pts2, 60)
+    ref_after = reference_event(valid_v2, pts2, 120)
+    assert ref_before["unclamped"] == 0 and ref_after["unclamped"] == 1
+    assert ref_before["explosive_fracture"] == 0 and ref_after["explosive_fracture"] == 0
+
+    # Explosive fracture on fractured source video_0040 flips from 0 pre-fracture to 1 post-fracture.
+    pts40 = app.get("/api/timestamps/video_0040").json()
+    v40 = entries["video_0040"]
+    assert reference_event(v40, pts40, v40["fracture_frame_pre"])["explosive_fracture"] == 0
+    assert reference_event(v40, pts40, v40["fracture_frame_post"])["explosive_fracture"] == 1
 
 
 def test_stale_authoritative_mode_rejected_before_io(dev, tmp_path):

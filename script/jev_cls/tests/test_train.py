@@ -8,7 +8,7 @@ from script.jev_cls.train import load_rows
 def test_streaming_target_and_split_guard(tmp_path):
     path = tmp_path / "有 空格.jsonl"
     row = dict(material_type="金属", frames=["帧 1.png"], t_end=0.0, frame_timestamps=[0.0], targets=dict(
-        head_state="未断裂", head_mode="无法判断", head_site="无法判断", head_aux=[0, 0], aux_mask=[1, 0]))
+        head_state="未断裂", head_mode="无法判断", head_site="无法判断", head_aux=[0, 0, 0, 0], aux_mask=[1, 0, 1, 1]))
     def load(sid, split, **kw):
         path.write_text(json.dumps(dict(row, source_id=sid, **kw)), encoding="utf-8-sig")
         return load_rows(path, 0, split)
@@ -19,11 +19,17 @@ def test_streaming_target_and_split_guard(tmp_path):
             load(sid, split)
     with pytest.raises(ValueError):
         load("video_0001", "val", source_video_id="video_0010")
-    row["targets"]["aux_mask"] = [1, 1]
+    row["targets"]["aux_mask"] = [1, 1, 1, 1]
+    with pytest.raises(ValueError, match="supervision"):
+        load("video_0001", "val")
+    # Wrong aux vector length (legacy 2-dim) must be rejected.
+    row["targets"]["aux_mask"] = [1, 0]
+    row["targets"]["head_aux"] = [0, 0]
     with pytest.raises(ValueError, match="supervision"):
         load("video_0001", "val")
     # Candidate belonging to sealed test source video_0010 must be rejected even if source_id claims train source.
-    row["targets"]["aux_mask"] = [1, 0]
+    row["targets"]["aux_mask"] = [1, 0, 1, 1]
+    row["targets"]["head_aux"] = [0, 0, 0, 0]
     matched = load("video_0002", "train", candidate_id="video_0002_unclamped_01")[0]
     assert matched["candidate_id"] == "video_0002_unclamped_01"
     with pytest.raises(ValueError, match="video_0010"):
@@ -58,7 +64,7 @@ def test_missing_subvideo_manifest_rejects_candidate_rows_but_allows_source_only
     path = tmp_path / "rows.jsonl"
     base = dict(source_id="video_0002", material_type="金属", frames=["f0.png"], t_end=0.0, frame_timestamps=[0.0],
                 targets=dict(head_state="未断裂", head_mode="无法判断", head_site="无法判断",
-                             head_aux=[0, 0], aux_mask=[1, 0]))
+                             head_aux=[0, 0, 0, 0], aux_mask=[1, 0, 1, 1]))
     path.write_text(json.dumps(base), encoding="utf-8-sig")
     assert len(load_rows(path, 0, "train")) == 1
     path.write_text(json.dumps(dict(base, candidate_id="video_0010_pre_01")), encoding="utf-8-sig")
@@ -83,7 +89,7 @@ def test_non_uniform_streaming_timestamps_preserved_in_processor_metadata(tmp_pa
     path.write_text(json.dumps(dict(
         source_id="video_0002", material_type="金属", frames=names, t_end=10.0, frame_timestamps=timestamps,
         targets=dict(head_state="未断裂", head_mode="无法判断", head_site="无法判断",
-                     head_aux=[0, 0], aux_mask=[1, 0]),
+                     head_aux=[0, 0, 0, 0], aux_mask=[1, 0, 1, 1]),
     )), encoding="utf-8-sig")
     loaded = load_rows(path, 0, "train")[0]
     captured = {}

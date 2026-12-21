@@ -46,6 +46,9 @@ def event_anchors(entry, pts):
     onset = entry.get("delamination_start_sec")
     if onset is not None:
         add("delamination", onset)
+    unclamped = entry.get("unclamped_start_sec")
+    if unclamped is not None:
+        add("unclamped", unclamped)
     for key in ("state_unjudgeable_spans", "video_anomaly_spans"):
         for a, b in entry[key]:
             i = bisect_left(pts, b) - 1
@@ -64,6 +67,9 @@ def event_anchors(entry, pts):
     if onset is not None:
         for delta in (-1, 0.5, 1.5):
             add("layer_before" if delta < 0 else "layer_after", onset + delta)
+    if unclamped is not None:
+        for delta in (-1.0, 0.5, 1.5):
+            add("unclamped_before" if delta < 0 else "unclamped_after", unclamped + delta)
     intact = end if entry["source_state"] == "未断裂" else low
     if intact is not None:
         if neck is not None:
@@ -99,4 +105,6 @@ def reference_event(entry, pts, i):
     return dict(observed=t, state=target["head_state"], warning=target["is_pre_fracture_warning"],
                 first_separated=high, exact=entry.get("t_frac_post") is not None,
                 evaluable=target["head_state"] != "无法判断", anomaly_now=target["head_aux"][0],
-                delamination=target["head_aux"][1] if target["aux_mask"][1] else None)
+                delamination=target["head_aux"][1] if target["aux_mask"][1] else None,
+                unclamped=target["head_aux"][2] if target["aux_mask"][2] else None,
+                explosive_fracture=target["head_aux"][3] if target["aux_mask"][3] else None)

@@ -32,7 +32,8 @@ def check_review(entry, *, pts=None, require_review=True):
 
     neck = entry.get("t_necking_start")
     onset = entry.get("delamination_start_sec")
-    for t in (low, high, neck, onset):
+    unclamped_onset = entry.get("unclamped_start_sec")
+    for t in (low, high, neck, onset, unclamped_onset):
         if t is not None and (not 0 <= t < duration or (pts is not None and t not in pts)):
             raise ValueError(f"{t} 秒不是有效 ROI 帧，请重新逐帧打点")
     if pts is not None and precise:
@@ -67,6 +68,16 @@ def check_review(entry, *, pts=None, require_review=True):
             (has is True) != (onset is not None) and (require_review or onset is not None)):
         raise ValueError("分层判断和分层起点不一致")
 
+    has_unclamped = entry.get("has_unclamped", False)
+    if (has_unclamped is not None and type(has_unclamped) is not bool) or (
+            (has_unclamped is True) != (unclamped_onset is not None) and (require_review or unclamped_onset is not None)):
+        raise ValueError("未夹紧判断和未夹紧起点不一致")
+    has_explosive = entry.get("has_explosive_fracture", False)
+    if has_explosive is not None and type(has_explosive) is not bool:
+        raise ValueError("爆炸性断裂判断无效")
+    if state == "未断裂" and has_explosive is True:
+        raise ValueError("未断裂源不能标注为爆炸性断裂")
+
     ordinary = merge_spans(entry.get("video_anomaly_spans", []))
     severe = merge_spans(entry.get("state_unjudgeable_spans", []))
     if any(b > duration for a, b in ordinary + severe):
@@ -75,7 +86,7 @@ def check_review(entry, *, pts=None, require_review=True):
         raise ValueError("严重遮挡必须同时计入视频异常")
     if not precise and any(t is not None and a <= t < b for t in (low, high) for a, b in severe):
         raise ValueError("手工确认的连通或分离帧不能位于严重遮挡区间")
-    if any(t is not None and a <= t < b for t in (neck, onset) for a, b in severe):
+    if any(t is not None and a <= t < b for t in (neck, onset, unclamped_onset) for a, b in severe):
         raise ValueError("严重遮挡时不能标记首次可见现象")
     if require_review:
         if entry.get("requires_anomaly_span") and not ordinary:

@@ -41,7 +41,8 @@ def test_unjudgeable_fracture_window_and_unrelated_anomaly():
     assert at_pre["head_mode"] == "韧性断裂"
     target = derive_streaming_target(entry, 11, [0, 11])
     assert [target[k] for k in ("head_state", "head_mode", "head_site")] == ["无法判断"] * 3
-    assert target["head_aux"] == [1, 0]
+    assert target["head_aux"] == [1, 0, 0, 0]
+    assert target["aux_mask"] == [1, 0, 1, 0]
     entry["video_anomaly_spans"] = [(0, 5)]
     assert derive_streaming_target(entry, 12, [12])["head_state"] == "发生断裂"
 
@@ -90,8 +91,42 @@ def test_anomaly_depends_on_actual_sampled_frames():
 def test_aux_mask_and_onset(composite, has_delam, onset, end, bit, mask):
     entry = dict(ENTRY, is_composite=composite, has_delamination=has_delam, delamination_start_sec=onset)
     target = derive_streaming_target(entry, end, [end])
-    assert target["head_aux"] == [0, bit]
-    assert target["aux_mask"] == [1, mask]
+    assert target["head_aux"] == [0, bit, 0, 0]
+    assert target["aux_mask"] == [1, mask, 1, 1]
+
+
+@pytest.mark.parametrize("has_unclamped,onset,hidden,times,bit,mask", [
+    (False, None, [], [0, 3], 0, 1),                      # confirmed no unclamped
+    (False, None, [(2, 4)], [2.5, 3], 0, 0),              # no recent visible frames -> masked
+    (True, None, [], [0, 3], 0, 0),                       # occurred, onset pending -> masked
+    (None, None, [], [0, 3], 0, 0),                       # unknown -> masked
+    (True, 5.8, [], [0, 5.0], 0, 1),                      # before onset
+    (True, 5.8, [], [0, 5.8], 1, 1),                      # at onset
+    (True, 5.8, [(5.5, 6.5)], [0, 5.0, 6.0], 1, 0),       # observed >= onset > recent_visible[-1] -> masked
+    (True, 5.8, [(5.0, 6.5)], [5.5, 6.0], 1, 0),          # all recent hidden -> masked
+])
+def test_unclamped_aux_slot(has_unclamped, onset, hidden, times, bit, mask):
+    entry = dict(ENTRY, has_unclamped=has_unclamped, unclamped_start_sec=onset,
+                 video_anomaly_spans=hidden, state_unjudgeable_spans=hidden)
+    target = derive_streaming_target(entry, times[-1], times)
+    assert target["head_aux"][2] == bit
+    assert target["aux_mask"][2] == mask
+
+
+@pytest.mark.parametrize("end,has_explosive,bit,mask", [
+    (5.0, True, 0, 1),     # intact -> mutually exclusive (0, 1) even if source has explosive fracture
+    (5.0, False, 0, 1),    # intact -> (0, 1)
+    (5.0, None, 0, 1),     # intact -> (0, 1)
+    (10.5, True, 0, 0),    # transition uncertain -> masked (0, 0)
+    (11.0, True, 1, 1),    # fractured + explosive True -> (1, 1)
+    (11.0, False, 0, 1),   # fractured + explosive False -> (0, 1)
+    (11.0, None, 0, 0),    # fractured + explosive None -> (0, 0)
+])
+def test_explosive_fracture_aux_slot(end, has_explosive, bit, mask):
+    entry = dict(ENTRY, has_explosive_fracture=has_explosive)
+    target = derive_streaming_target(entry, end, [0, end])
+    assert target["head_aux"][3] == bit
+    assert target["aux_mask"][3] == mask
 
 
 @pytest.mark.parametrize("end,expected", [(10.0, "未断裂"), (10.5, "无法判断"), (11.0, "发生断裂")])
@@ -111,14 +146,13 @@ def test_inference_gate_and_label_order():
     assert STATE_LABELS == ("未断裂", "发生断裂", "无法判断")
     assert MODE_LABELS == ("韧性断裂", "半脆半韧断裂", "脆性断裂", "无法判断")
     assert SITE_LABELS == ("标距内", "标距外非根部", "夹持根部", "无法判断")
-    assert AUX_LABELS == ("视频异常", "界面分离")
+    assert AUX_LABELS == ("视频异常", "界面分离", "未夹紧", "爆炸性断裂")
     pred = dict(state="未断裂", mode="无法判断", site="标距内", delamination=1)
     out = apply_inference_gate(pred, False)
     assert out["stage"] == "pre_fracture_warning"
     assert out["delamination"] == "不适用"
-    assert DISABLED_SLOTS == ("未夹紧", "爆炸性断裂")
-    for slot in DISABLED_SLOTS:
-        assert out[slot] == {"status": "disabled_insufficient_sources", "value": None}
+    assert DISABLED_SLOTS == ()
+    assert "未夹紧" not in out and "爆炸性断裂" not in out
     assert pred["delamination"] == 1
     out = apply_inference_gate(dict(pred, state="发生断裂"), True)
     assert out["stage"] == "fracture_event"
@@ -138,7 +172,7 @@ def test_stage_enum_matches_jev_schema():
     ]
     for state, mode, site, p_s, p_m, p_si, expected in cases:
         s_out = apply_inference_gate(dict(state=state, mode=mode, site=site, delamination=0), False)
-        j_out = decode_and_gate_predictions(dict(state=p_s, mode=p_m, site=p_si, aux=[0.1, 0.1]), False)
+        j_out = decode_and_gate_predictions(dict(state=p_s, mode=p_m, site=p_si, aux=[0.1, 0.1, 0.1, 0.1]), False)
         assert s_out["stage"] == j_out["stage"] == expected
 
 

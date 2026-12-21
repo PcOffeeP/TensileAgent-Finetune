@@ -66,13 +66,15 @@ def _priority_group(entry: dict) -> tuple[int, str]:
     role = (entry.get("fold_assignment") or {}).get("fold_0", "")
     if entry.get("source_video_anomaly_unlocalized") or "pending_source_relabel" in flags:
         return 0, "unlocalized_anomaly"
+    if entry.get("has_unclamped") is True and entry.get("unclamped_start_sec") is None:
+        return 1, "unclamped_pending"
     if entry.get("is_composite") and not entry.get("delamination_reviewed"):
-        return 1, "delamination_pending"
+        return 2, "delamination_pending"
     if role == "val":
-        return 2, "fold0_val"
+        return 3, "fold0_val"
     if flags or entry.get("source_video_anomaly_unknown"):
-        return 3, "fold0_train_yellow"
-    return 4, "fold0_train_green"
+        return 4, "fold0_train_yellow"
+    return 5, "fold0_train_green"
 
 
 class TimelineUpdatePayload(BaseModel):
@@ -89,6 +91,9 @@ class TimelineUpdatePayload(BaseModel):
     qa_updated_at: str | None = None
     delamination_start_sec: float | None = None
     has_delamination: bool | None = None
+    has_unclamped: bool | None = None
+    unclamped_start_sec: float | None = None
+    has_explosive_fracture: bool | None = None
     video_anomaly_spans: list[tuple[float, float]] = Field(default_factory=list)
     qa_status: Literal["pending", "reviewed"] = "pending"
     qa_note: str = ""
@@ -141,7 +146,7 @@ class TimelineStore:
         if len(source_map) != len(doc["sources"]):
             raise ValueError("时间轴含重复源")
         with (self.data_dir / "annotation-table-full.csv").open(encoding="utf-8-sig") as file:
-            historical = {r["id"]: r["现象_颈缩"] for r in csv.DictReader(file)}
+            csv_rows = {r["id"]: r for r in csv.DictReader(file)}
         entries = []
         for original in base["sources"]:
             if original["fold_assignment"]["fold_0"] not in ("train", "val"):
@@ -163,12 +168,17 @@ class TimelineStore:
                     s["fracture_window_unjudgeable"] = False
                 if not s["is_composite"]:
                     s["has_delamination"] = False
+            s.setdefault("has_unclamped", original["has_unclamped"])
+            s.setdefault("unclamped_start_sec", None)
+            s.setdefault("has_explosive_fracture", original["has_explosive_fracture"])
             s["requires_anomaly_span"] = original["source_video_anomaly_unlocalized"]
             if s.get("qa_status") == "reviewed":
                 check_review(s, pts=self._pts[sid])
             s.setdefault("qa_note", "")
             s.setdefault("qa_updated_at", None)
-            s["historical_necking"] = historical[sid]
+            s["historical_necking"] = csv_rows[sid]["现象_颈缩"]
+            s["historical_unclamped"] = csv_rows[sid]["异常_未夹紧"]
+            s["historical_explosive"] = csv_rows[sid]["异常_爆炸性断裂"]
             entries.append(s)
         result = {"version": 2, "sources": entries}
         if not path.exists():

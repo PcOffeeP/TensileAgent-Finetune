@@ -7,8 +7,8 @@ from .timeline import bounds, fields_of
 STATE_LABELS = ("未断裂", "发生断裂", "无法判断")
 MODE_LABELS = ("韧性断裂", "半脆半韧断裂", "脆性断裂", "无法判断")
 SITE_LABELS = ("标距内", "标距外非根部", "夹持根部", "无法判断")
-AUX_LABELS = ("视频异常", "界面分离")
-DISABLED_SLOTS = ("未夹紧", "爆炸性断裂")
+AUX_LABELS = ("视频异常", "界面分离", "未夹紧", "爆炸性断裂")
+DISABLED_SLOTS = ()
 UNKNOWN = "无法判断"
 
 
@@ -76,6 +76,28 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
         delam_label, delam_mask = 0, 0
     if not recent_visible or (onset is not None and observed >= onset > recent_visible[-1]):
         delam_mask = 0
+    unclamped_onset = entry.get("unclamped_start_sec")
+    has_unclamped = entry.get("has_unclamped", False)
+    if unclamped_onset is not None:
+        unclamped_label, unclamped_mask = int(observed >= unclamped_onset), 1
+        if not recent_visible or observed >= unclamped_onset > recent_visible[-1]:
+            unclamped_mask = 0
+    elif has_unclamped is False:
+        unclamped_label, unclamped_mask = 0, (1 if recent_visible else 0)
+    else:
+        unclamped_label, unclamped_mask = 0, 0
+    has_explosive = entry.get("has_explosive_fracture", False)
+    if state == "未断裂":
+        explosive_label, explosive_mask = 0, 1
+    elif state == "发生断裂":
+        if has_explosive is True:
+            explosive_label, explosive_mask = 1, 1
+        elif has_explosive is False:
+            explosive_label, explosive_mask = 0, 1
+        else:
+            explosive_label, explosive_mask = 0, 0
+    else:
+        explosive_label, explosive_mask = 0, 0
     # An unreviewable precursor is not a negative warning example.
     ignore_warning = state == "未断裂" and (
         entry.get("necking_status") == "unjudgeable" or
@@ -86,14 +108,14 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
         "head_state": state,
         "head_mode": -100 if ignore_warning else (mode if mode in MODE_LABELS else UNKNOWN),
         "head_site": -100 if ignore_warning else (site if site in SITE_LABELS else UNKNOWN),
-        "head_aux": [anomaly_bit, delam_label],
-        "aux_mask": [anomaly_mask, delam_mask],
+        "head_aux": [anomaly_bit, delam_label, unclamped_label, explosive_label],
+        "aux_mask": [anomaly_mask, delam_mask, unclamped_mask, explosive_mask],
         "is_pre_fracture_warning": None if ignore_warning else warning,
     }
 
 
 def apply_inference_gate(pred, is_composite):
-    """Gate decoded predictions (state, mode, site, video_anomaly, delamination)."""
+    """Gate decoded predictions (state, mode, site, video_anomaly, delamination, unclamped, explosive_fracture)."""
     state, mode, site = pred["state"], pred["mode"], pred["site"]
     if state not in STATE_LABELS or mode not in MODE_LABELS or site not in SITE_LABELS:
         raise ValueError("predictions must use the four-head label vocabulary")

@@ -15,22 +15,38 @@ from .schema import HEAD_SPECS, MATERIALS
 
 
 def probabilities(head, logits, temperature=1.0):
-    if not np.isfinite(temperature) or temperature <= 0:
+    n_classes = len(HEAD_SPECS[head]["labels"])
+    t = np.asarray(temperature, dtype=float)
+    valid_shape = t.ndim == 0 or (head == "aux" and t.ndim == 1 and t.shape == (n_classes,))
+    if not valid_shape or not np.isfinite(t).all() or np.any(t <= 0):
         raise ValueError(f"{head}: temperature must be positive and finite")
-    z = np.asarray(logits, dtype=float) / temperature
-    if not np.isfinite(z).all() or z.shape[-1] != len(HEAD_SPECS[head]["labels"]):
+    z = np.asarray(logits, dtype=float)
+    if not np.isfinite(z).all() or z.shape[-1] != n_classes:
         raise ValueError(f"{head}: invalid logits")
+    z = z / t
     if head == "aux":
         return np.exp(-np.logaddexp(0, -z))
     exp = np.exp(z - z.max(axis=-1, keepdims=True))
     return exp / exp.sum(axis=-1, keepdims=True)
 
 
-def fit_temperature(head, logits, targets, mask=None):
-    """Fit one scalar per head on valid validation decisions; ECE uses 10 bins."""
+def _binary_scores(scaled, y):
+    nll = np.logaddexp(0, np.where(y, -scaled, scaled))
+    conf = np.exp(-np.logaddexp(0, -abs(scaled)))
+    correct = (scaled >= 0) == y
+    bins = np.minimum((conf * 10).astype(int), 9)
+    ece = abs(np.bincount(bins, weights=correct - conf)).sum() / len(y)
+    return {"nll": float(nll.mean()), "ece": float(ece)}
+
+
+def fit_temperature(head, logits, targets, mask=None, *, per_label=False):
+    """Fit one scalar per head (or per-label vector for aux when per_label=True); ECE uses 10 bins."""
     z, y = np.asarray(logits, dtype=float), np.asarray(targets)
     binary = head == "aux"
-    if z.ndim != 2 or z.shape[1] != len(HEAD_SPECS[head]["labels"]):
+    n_classes = len(HEAD_SPECS[head]["labels"])
+    if per_label and not binary:
+        raise ValueError(f"{head}: per_label temperature is only supported for aux")
+    if z.ndim != 2 or z.shape[1] != n_classes:
         raise ValueError(f"{head}: expected [samples, classes] logits")
     if y.shape != (z.shape if binary else z.shape[:1]):
         raise ValueError(f"{head}: target shape mismatch")
@@ -39,6 +55,33 @@ def fit_temperature(head, logits, targets, mask=None):
         if np.shape(mask) != y.shape:
             raise ValueError(f"{head}: mask shape mismatch")
         valid &= np.asarray(mask, dtype=bool)
+    grid = [1.0, *np.geomspace(0.05, 20, 121)]
+    if per_label:
+        if not valid.any():
+            return dict(temperature=[1.0] * n_classes, n=0, before=None, after=None,
+                        per_label={label: dict(temperature=1.0, n=0, before=None, after=None)
+                                   for label in HEAD_SPECS[head]["labels"]})
+        if not np.isfinite(z[valid]).all() or not np.isin(y[valid], range(2)).all():
+            raise ValueError(f"{head}: invalid calibration data")
+        y_int = y.astype(int)
+        temps, per_label_stats = [], {}
+        for idx, label in enumerate(HEAD_SPECS[head]["labels"]):
+            col_valid = valid[:, idx]
+            if not col_valid.any():
+                temps.append(1.0)
+                per_label_stats[label] = dict(temperature=1.0, n=0, before=None, after=None)
+                continue
+            col_z, col_y = z[col_valid, idx], y_int[col_valid, idx]
+            t_col = float(min(grid, key=lambda x: _binary_scores(col_z / x, col_y)["nll"]))
+            temps.append(t_col)
+            per_label_stats[label] = dict(temperature=t_col, n=int(len(col_y)),
+                                          before=_binary_scores(col_z, col_y),
+                                          after=_binary_scores(col_z / t_col, col_y))
+        scaled_after = z / np.asarray(temps, dtype=float)
+        return dict(temperature=temps, n=int(valid.sum()),
+                    before=_binary_scores(z[valid], y_int[valid]),
+                    after=_binary_scores(scaled_after[valid], y_int[valid]),
+                    per_label=per_label_stats)
     z, y = z[valid], y[valid]
     if not len(y):
         return dict(temperature=1.0, n=0, before=None, after=None)
@@ -49,19 +92,15 @@ def fit_temperature(head, logits, targets, mask=None):
     def scores(t):
         scaled = z / t
         if binary:
-            nll = np.logaddexp(0, np.where(y, -scaled, scaled))
-            conf = np.exp(-np.logaddexp(0, -abs(scaled)))
-            correct = (scaled >= 0) == y
-        else:
-            scaled -= scaled.max(axis=1, keepdims=True)
-            log_sum = np.log(np.exp(scaled).sum(axis=1))
-            nll = log_sum - scaled[np.arange(len(y)), y]
-            conf, correct = np.exp(-log_sum), scaled.argmax(axis=1) == y
+            return _binary_scores(scaled, y)
+        scaled -= scaled.max(axis=1, keepdims=True)
+        log_sum = np.log(np.exp(scaled).sum(axis=1))
+        nll = log_sum - scaled[np.arange(len(y)), y]
+        conf, correct = np.exp(-log_sum), scaled.argmax(axis=1) == y
         bins = np.minimum((conf * 10).astype(int), 9)
         ece = abs(np.bincount(bins, weights=correct - conf)).sum() / len(y)
         return {"nll": float(nll.mean()), "ece": float(ece)}
 
-    grid = [1.0, *np.geomspace(0.05, 20, 121)]
     t = float(min(grid, key=lambda x: scores(x)["nll"]))
     return dict(temperature=t, n=len(y), before=scores(1), after=scores(t))
 
@@ -101,21 +140,38 @@ def _post(rows, gated):
     return result
 
 
-def aggregate_metrics(rows):
-    rows = list(rows)
-    pre, brittle, ductile, first_lead = [], [], set(), {}
+def _aux_binary_metrics(rows, index, label, *, composite_only=False):
     tp = fp = fn = n = 0
     positives = set()
     for r in rows:
+        if composite_only and r["is_composite"] is not True:
+            continue
         t, p, sid = r["targets"], r["prediction"], r["source_id"]
-        if r["is_composite"] is True and t["aux_mask"][1]:
-            actual, positive = t["aux"][1] == 1, p["aux"]["界面分离"]["value"] == "是"
+        if t["aux_mask"][index]:
+            actual, positive = t["aux"][index] == 1, p["aux"][label]["value"] == "是"
             n += 1
-            tp += actual and positive
-            fp += not actual and positive
-            fn += actual and not positive
+            tp += int(actual and positive)
+            fp += int(not actual and positive)
+            fn += int(actual and not positive)
             if actual:
                 positives.add(sid)
+    return {
+        "n": n,
+        "positive_sources": len(positives),
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "precision": _rate(tp, tp + fp)["rate"],
+        "recall": _rate(tp, tp + fn)["rate"],
+        "f1": _rate(2 * tp, 2 * tp + fp + fn)["rate"],
+    }
+
+
+def aggregate_metrics(rows):
+    rows = list(rows)
+    pre, brittle, ductile, first_lead = [], [], set(), {}
+    for r in rows:
+        t, p, sid = r["targets"], r["prediction"], r["source_id"]
         if t["state"] != 0:
             continue
         warned = p["stage"] == "pre_fracture_warning"
@@ -140,9 +196,9 @@ def aggregate_metrics(rows):
                              "brittle_false_warning_rate": _rate(sum(brittle), len(brittle)),
                              "mean_lead_seconds": float(np.mean(list(first_lead.values()))) if first_lead else None,
                              "warned_ductile_sources": len(first_lead), "eligible_ductile_sources": len(ductile)},
-            "delamination": {"n": n, "positive_sources": len(positives), "tp": tp, "fp": fp, "fn": fn,
-                             "precision": _rate(tp, tp + fp)["rate"], "recall": _rate(tp, tp + fn)["rate"],
-                             "f1": _rate(2 * tp, 2 * tp + fp + fn)["rate"]}}
+            "delamination": _aux_binary_metrics(rows, 1, "界面分离", composite_only=True),
+            "unclamped": _aux_binary_metrics(rows, 2, "未夹紧"),
+            "explosive_fracture": _aux_binary_metrics(rows, 3, "爆炸性断裂")}
 
 
 def verified_replay(scored, frozen):

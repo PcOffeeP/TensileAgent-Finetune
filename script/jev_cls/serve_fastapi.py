@@ -37,7 +37,7 @@ def _stub_predictor(frames, timestamps, t_end=None):
         "state": [1.0, 0.0, 0.0],
         "mode": [0.0, 0.0, 0.0, 1.0],
         "site": [0.0, 0.0, 0.0, 1.0],
-        "aux": [0.0, 0.0],
+        "aux": [0.0, 0.0, 0.0, 0.0],
     }
 
 
