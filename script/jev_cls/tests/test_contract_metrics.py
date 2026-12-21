@@ -7,22 +7,29 @@ from PIL import Image
 import pytest
 
 from script.jev_cls.eval_metrics import aggregate_metrics, fit_temperature, probabilities
-from script.jev_cls.schema import DISABLED_SLOTS, HEAD_SPECS, decode_and_gate_predictions, schema_sha256
+from script.jev_cls.schema import DISABLED_SLOTS, HEAD_SPECS, SCHEMA_VERSION, decode_and_gate_predictions, schema_sha256
 from script.jev_cls.serve_fastapi import create_app
 
 
-def prediction(state=0, mode=3, site=3, aux=(0.2, 0.6)):
+def prediction(state=0, mode=3, site=3, aux=(0.2, 0.6, 0.1, 0.3)):
     return dict(state=np.eye(3)[state], mode=np.eye(4)[mode], site=np.eye(4)[site], aux=aux)
 
 
 def test_schema_and_gating():
-    probs = prediction(mode=0)
+    assert SCHEMA_VERSION == "tensile-jev-4head/2"
+    assert HEAD_SPECS["aux"]["labels"] == ("视频异常", "界面分离", "未夹紧", "爆炸性断裂")
+    assert DISABLED_SLOTS == ()
+    probs = prediction(mode=0, aux=(0.2, 0.6, 0.8, 0.7))
     out = decode_and_gate_predictions(probs, False)
     assert out["stage"] == "pre_fracture_warning"
+    assert out["aux"]["视频异常"] == {"value": "否", "prob": 0.2, "applicable": True}
     assert out["aux"]["界面分离"] == {"value": "不适用", "prob": None, "applicable": False}
-    assert out["disabled_slots"] == {s: dict(status="disabled_insufficient_sources", value=None) for s in DISABLED_SLOTS}
+    assert out["aux"]["未夹紧"] == {"value": "是", "prob": 0.8, "applicable": True}
+    assert out["aux"]["爆炸性断裂"] == {"value": "是", "prob": 0.7, "applicable": True}
+    assert out["disabled_slots"] == {}
     assert decode_and_gate_predictions(probs, None)["aux"]["界面分离"]["value"] == "是"
-    assert decode_and_gate_predictions(probs, True, {"界面分离": 0.8})["aux"]["界面分离"]["value"] == "否"
+    assert decode_and_gate_predictions(probs, True, {"界面分离": 0.8, "未夹紧": 0.9})["aux"]["界面分离"]["value"] == "否"
+    assert decode_and_gate_predictions(probs, True, {"未夹紧": 0.9})["aux"]["未夹紧"]["value"] == "否"
     for state, stage in [(1, "fracture_event"), (2, "uncertain")]:
         assert decode_and_gate_predictions(prediction(state), True)["stage"] == stage
     assert decode_and_gate_predictions(prediction(site=1), True)["stage"] == "pre_fracture_warning"
@@ -35,17 +42,29 @@ def test_calibration():
     for metric in ("nll", "ece"):
         assert stats["after"][metric] < stats["before"][metric]
     assert probabilities("state", logits, stats["temperature"]).sum(axis=1) == pytest.approx(np.ones(4))
-    z = [[10, 1000], [10, -400], [-10, 3]]
-    mask = [[1, 0], [1, 0], [1, 0]]
-    aux = fit_temperature("aux", z, [[1, 1], [0, 1], [0, 1]], mask)
-    assert aux["n"] == 3 and aux["before"]["nll"] > aux["after"]["nll"]
-    assert fit_temperature("aux", z, [[1, 1]] * 3, np.zeros((3, 2)))["n"] == 0
+    z = [[10, 1000, 8, -6], [10, -400, -8, 6], [-10, 3, 8, -6]]
+    y = [[1, 1, 1, 0], [0, 1, 0, 1], [0, 1, 0, 0]]
+    mask = [[1, 0, 1, 1], [1, 0, 1, 1], [1, 0, 1, 0]]
+    aux = fit_temperature("aux", z, y, mask)
+    assert aux["n"] == 8 and aux["before"]["nll"] > aux["after"]["nll"]
+    assert probabilities("aux", z, aux["temperature"]).shape == (3, 4)
+    aux_vec = fit_temperature("aux", z, y, mask, per_label=True)
+    assert len(aux_vec["temperature"]) == 4 and aux_vec["temperature"][1] == 1.0
+    assert aux_vec["n"] == 8 and aux_vec["before"]["nll"] > aux_vec["after"]["nll"]
+    probs_vec = probabilities("aux", z, aux_vec["temperature"])
+    assert probs_vec.shape == (3, 4) and np.all((probs_vec >= 0) & (probs_vec <= 1))
+    with pytest.raises(ValueError, match="temperature"):
+        probabilities("aux", z, [1.0, 2.0])
+    assert fit_temperature("aux", z, [[1, 1, 1, 1]] * 3, np.zeros((3, 4)))["n"] == 0
+    assert fit_temperature("aux", z, [[1, 1, 1, 1]] * 3, np.zeros((3, 4)), per_label=True)["temperature"] == [1.0] * 4
 
 
-def row(sid, truth, pred, mat="复材", delam=1, **meta):
+def row(sid, truth, pred, mat="复材", delam=1, unclamped=0, explosive=0, aux_mask=(1, 1, 1, 1), aux_pred=None, **meta):
+    p = prediction(*pred, aux=aux_pred) if aux_pred is not None else prediction(*pred)
     return dict(source_id=sid, material_type=mat, is_composite=mat == "复材",
-                targets=dict(state=truth[0], mode=truth[1], site=truth[2], aux=[0, delam], aux_mask=[1, 1]),
-                prediction=decode_and_gate_predictions(prediction(*pred), mat == "复材"), **meta)
+                targets=dict(state=truth[0], mode=truth[1], site=truth[2],
+                             aux=[0, delam, unclamped, explosive], aux_mask=list(aux_mask)),
+                prediction=decode_and_gate_predictions(p, mat == "复材"), **meta)
 
 
 def test_conditional_and_triggered_denominators():
@@ -88,10 +107,40 @@ def test_composite_and_early_warning():
              row("C", (0, 3, 3), (0, 0, 1), delam=0, authoritative_mode="脆性断裂")]
     out = aggregate_metrics(rows)
     assert out["delamination"] == dict(n=3, tp=2, fp=1, fn=0, precision=2/3, recall=1, f1=0.8, positive_sources=1)
+    assert out["unclamped"] == dict(n=4, tp=0, fp=0, fn=0, precision=None, recall=None, f1=None, positive_sources=0)
+    assert out["explosive_fracture"] == dict(n=4, tp=0, fp=0, fn=0, precision=None, recall=None, f1=None, positive_sources=0)
     pre = out["pre_fracture"]
     assert pre["warning_accuracy"]["rate"] == 0.75
     assert pre["brittle_false_warning_rate"]["rate"] == 1
     assert pre["mean_lead_seconds"] == 5 and pre["warned_ductile_sources"] == 2
+
+
+def test_brittle_false_warning_excludes_masked_and_visible_precursors():
+    masked_brittle = row("B1", (0, -100, -100), (0, 0, 1), "金属", authoritative_mode="脆性断裂")
+    masked_brittle["targets"]["is_pre_fracture_warning"] = None
+    visible_brittle = row("B2", (0, 0, 0), (0, 0, 0), "金属", authoritative_mode="脆性断裂")
+    visible_brittle["targets"]["is_pre_fracture_warning"] = True
+    out_excluded = aggregate_metrics([masked_brittle, visible_brittle])
+    assert out_excluded["pre_fracture"]["warning_accuracy"] == dict(correct=1, n=1, rate=1.0)
+    assert out_excluded["pre_fracture"]["brittle_false_warning_rate"] == dict(correct=0, n=0, rate=None)
+
+    normal_brittle = row("B3", (0, 3, 3), (0, 0, 1), "金属", authoritative_mode="脆性断裂")
+    normal_brittle["targets"]["is_pre_fracture_warning"] = False
+    out_mixed = aggregate_metrics([masked_brittle, visible_brittle, normal_brittle])
+    assert out_mixed["pre_fracture"]["brittle_false_warning_rate"] == dict(correct=1, n=1, rate=1.0)
+
+
+def test_unclamped_and_explosive_fracture_metrics():
+    rows = [
+        row("U1", (0, 3, 3), (0, 3, 3), "高分子", unclamped=1, explosive=0, aux_mask=(1, 0, 1, 1), aux_pred=(0.1, 0.1, 0.9, 0.1)),
+        row("U1", (0, 3, 3), (0, 3, 3), "高分子", unclamped=1, explosive=0, aux_mask=(1, 0, 1, 1), aux_pred=(0.1, 0.1, 0.2, 0.1)),
+        row("U2", (0, 3, 3), (0, 3, 3), "金属", unclamped=0, explosive=0, aux_mask=(1, 0, 1, 1), aux_pred=(0.1, 0.1, 0.8, 0.7)),
+        row("U3", (0, 3, 3), (0, 3, 3), "金属", unclamped=1, explosive=1, aux_mask=(1, 0, 0, 0), aux_pred=(0.1, 0.1, 0.9, 0.9)),
+        row("E1", (1, 1, 0), (1, 1, 0), "复材", unclamped=0, explosive=1, aux_mask=(1, 1, 1, 1), aux_pred=(0.1, 0.6, 0.1, 0.85)),
+    ]
+    out = aggregate_metrics(rows)
+    assert out["unclamped"] == dict(n=4, positive_sources=1, tp=1, fp=1, fn=1, precision=0.5, recall=0.5, f1=0.5)
+    assert out["explosive_fracture"] == dict(n=4, positive_sources=1, tp=1, fp=1, fn=0, precision=0.5, recall=1.0, f1=2/3)
 
 
 def test_http_contract_and_png_requests(monkeypatch):
@@ -122,7 +171,7 @@ def test_http_contract_and_png_requests(monkeypatch):
         assert res.status_code == 200
         out = res.json()
         assert out["aux"]["界面分离"]["value"] == value and out["stage"] == "pre_fracture_warning"
-        assert out["probabilities"]["aux"] == [0.2, 0.6] and out["latency_ms"] >= 0
+        assert out["probabilities"]["aux"] == [0.2, 0.6, 0.1, 0.3] and out["latency_ms"] >= 0
         assert out["stub_mode"] is False
     assert seen_t_end[-1] == 15.5
 
@@ -166,6 +215,8 @@ def test_http_contract_and_png_requests(monkeypatch):
     stub_body = stub_resp.json()
     assert stub_body["stub_mode"] is True and stub_body["model_identity"] == "stub-offline"
     assert stub_body["stage"] == "unfractured" and stub_body["aux"]["界面分离"]["value"] == "不适用"
+    assert stub_body["probabilities"]["aux"] == [0.0, 0.0, 0.0, 0.0]
+    assert stub_body["aux"]["未夹紧"]["value"] == "否" and stub_body["aux"]["爆炸性断裂"]["value"] == "否"
 
     # Setting both JEV_ARTIFACT_DIR and JEV_STUB_MODE=1 must fail closed rather than silently stubbing.
     monkeypatch.setenv("JEV_ARTIFACT_DIR", "/nonexistent/artifact")

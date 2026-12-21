@@ -43,6 +43,17 @@ def test_cli_export_current_repo_and_causal_target(tmp_path):
     assert (s["fracture_frame_pre"], s["fracture_frame_post"], s["total_frames"]) == (727, 728, 733)
     assert derive_streaming_target(s, s["t_frac_post"], [0, s["t_frac_post"]])["head_state"] == "发生断裂"
     assert derive_streaming_target(src["video_0002"], 0, [0])["head_state"] == "未断裂"
+    # Unclamped & explosive fracture defaults seeded from annotation-table-full.csv.
+    assert src["video_0002"]["has_unclamped"] is True
+    assert src["video_0002"]["unclamped_start_sec"] is None
+    assert src["video_0002"]["has_explosive_fracture"] is False
+    assert src["video_0040"]["has_unclamped"] is False
+    assert src["video_0040"]["has_explosive_fracture"] is True
+    dev_sources = [s for s in src.values() if s["fold_assignment"]["fold_0"] in ("train", "val")]
+    assert len(dev_sources) == 87
+    assert [s["source_id"] for s in dev_sources if s["has_unclamped"] is True] == ["video_0002"]
+    assert [s["source_id"] for s in dev_sources if s["has_explosive_fracture"] is True] == ["video_0040"]
+    assert sum(s["has_unclamped"] is False and s["has_explosive_fracture"] is False for s in dev_sources) == 85
     # Range-bounded fracture source: exact anchors stay None, bounds decide intact/unknown/fractured.
     v24 = src["video_0024"]
     assert v24["t_frac_pre"] is None and v24["t_frac_post"] is None
@@ -59,7 +70,7 @@ def test_cli_export_current_repo_and_causal_target(tmp_path):
         assert comp["has_delamination"] is True
         assert "delamination_start_pending" in comp["audit_flags"]
         tgt = derive_streaming_target(comp, comp["duration_sec"], [0, comp["duration_sec"]])
-        assert tgt["aux_mask"] == [1, 0]
+        assert tgt["aux_mask"] == [1, 0, 1, 1]
     # Adjudicated source mode (video_0043 -> 半脆半韧断裂) stays authoritative despite old clip labels.
     v43 = src["video_0043"]
     assert v43["authoritative_mode"] == "半脆半韧断裂"

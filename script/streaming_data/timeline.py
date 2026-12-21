@@ -27,6 +27,15 @@ class SourceTimeline:
     has_delamination: bool | None = None
     t_necking_start: float | None = None
     delamination_start_sec: float | None = None
+    has_unclamped: bool | None = False
+    unclamped_start_sec: float | None = None
+    has_explosive_fracture: bool | None = False
+    necking_status: str = "pending"
+    necking_site: str | None = None
+    boundary_reviewed: bool = False
+    delamination_reviewed: bool = False
+    anomaly_reviewed: bool = False
+    state_unjudgeable_spans: list[tuple[float, float]] = field(default_factory=list)
     fracture_window_unjudgeable: bool = False
     video_anomaly_spans: list[tuple[float, float]] = field(default_factory=list)
     video_anomaly_unknown_spans: list[tuple[float, float]] = field(default_factory=list)
@@ -51,3 +60,9 @@ def merge_spans(spans: list[tuple[T, T]]) -> list[tuple[T, T]]:
         else:
             merged.append((start, stop))
     return merged
+
+
+def bounds(entry):
+    if entry.get("t_frac_pre") is not None:
+        return entry["t_frac_pre"], entry.get("t_frac_post")
+    return entry.get("fracture_range_lower_sec"), entry.get("fracture_range_upper_sec")

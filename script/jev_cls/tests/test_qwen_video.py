@@ -42,7 +42,7 @@ def test_native_video_lora_and_merger_round_trip(tmp_path):
     frames = [Image.new("RGB", (32, 64), (i, 125, 0)) for i in range(16)]
     inputs = encode_video(processor, frames, "cpu", [i * 0.1 for i in range(16)])
     model = Qwen3VLMultiHeadJev.from_pretrained_qwen3_vl(base, dtype="float32", freeze_merger=False)
-    assert model.init_audit["initialized"] == 13
+    assert model.init_audit["initialized"] == 15
     model.backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     with torch.inference_mode():
         single = model.eval()(**encode_video(processor, frames[:1], "cpu", [0.0]))

@@ -84,6 +84,23 @@ def _range_bound_pts(seconds_str, label_fps_str, media):
     return media["timestamps"][frame]
 
 
+def _clip_roi_span(clip, media):
+    start_frame, end_frame = clip["source_frame_range"]
+    pts = media["timestamps"]
+    total = media["total_frames"]
+    if not 0 <= start_frame < end_frame <= total:
+        raise ValueError(f"clip frame range {[start_frame, end_frame]} outside ROI [0, {total}]")
+    return (pts[start_frame], media["duration"] if end_frame == total else pts[end_frame])
+
+
+def _tribool(value):
+    if value == "是":
+        return True
+    if value == "否":
+        return False
+    return None
+
+
 def _authority(source_value, observed, vocabulary, conflict_flag, flags):
     # Adjudicated source annotation stays authoritative; historical clip disagreement flags review.
     concrete = observed.intersection(vocabulary[:-1])
@@ -146,9 +163,9 @@ def build_timeline(data=DATA):
             delam_observed.add(labels["断裂现象"]["界面分离"])
             clip_anomaly = labels["异常情况"]["视频异常"]
             if clip_anomaly == "是":
-                anomalies.append((clip["source_start_pts"], clip["source_end_pts"]))
+                anomalies.append(_clip_roi_span(clip, metadata))
             elif clip_anomaly == "无法判断":
-                unknown_anomalies.append((clip["source_start_pts"], clip["source_end_pts"]))
+                unknown_anomalies.append(_clip_roi_span(clip, metadata))
             if (labels["断裂状态"] == "未断裂" and labels["断裂现象"]["颈缩"] == "否"
                     and labels["断裂模式"] == "韧性断裂"):
                 checks.append(clip["candidate_id"])
@@ -184,7 +201,10 @@ def build_timeline(data=DATA):
             t_frac_pre=t_pre, t_frac_post=t_post,
             fracture_range_lower_sec=range_lower, fracture_range_upper_sec=range_upper,
             authoritative_mode=mode, authoritative_site=site,
-            is_composite=is_composite, has_delamination=has_delamination,
+            is_composite=is_composite, has_delamination=has_delamination if is_composite else False,
+            has_unclamped=_tribool(row.get("异常_未夹紧", "")),
+            unclamped_start_sec=None,
+            has_explosive_fracture=_tribool(row.get("异常_爆炸性断裂", "")),
             audit_flags=sorted(flags),
             video_anomaly_spans=merge_spans(anomalies),
             video_anomaly_unknown_spans=merge_spans(unknown_anomalies),

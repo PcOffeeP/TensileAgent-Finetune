@@ -7,10 +7,10 @@ HEAD_SPECS = {
     "state": {"type": "softmax", "labels": ("未断裂", "发生断裂", "无法判断")},
     "mode": {"type": "softmax", "labels": ("韧性断裂", "半脆半韧断裂", "脆性断裂", "无法判断")},
     "site": {"type": "softmax", "labels": ("标距内", "标距外非根部", "夹持根部", "无法判断")},
-    "aux": {"type": "sigmoid", "labels": ("视频异常", "界面分离")},
+    "aux": {"type": "sigmoid", "labels": ("视频异常", "界面分离", "未夹紧", "爆炸性断裂")},
 }
-DISABLED_SLOTS = ("未夹紧", "爆炸性断裂")
-SCHEMA_VERSION = "tensile-jev-4head/1"
+DISABLED_SLOTS = ()
+SCHEMA_VERSION = "tensile-jev-4head/2"
 MATERIALS = ("金属", "复材", "高分子", "其他(编织结构)", "其他(无机非)")
 
 

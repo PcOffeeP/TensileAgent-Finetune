@@ -35,9 +35,12 @@ def classify_sample_bin(sample, timeline_entry, boundary_margin_sec=1.5, model_c
         return "train_yellow_bin"
     if entry.get("is_composite") and entry.get("delamination_start_sec") is None and entry.get("has_delamination") is not False:
         return "train_yellow_bin"
+    if entry.get("has_unclamped", False) is not False and entry.get("unclamped_start_sec") is None:
+        return "train_yellow_bin"
     low = entry.get("t_frac_pre") if entry.get("t_frac_pre") is not None else entry.get("fracture_range_lower_sec")
     high = entry.get("t_frac_post") if entry.get("t_frac_post") is not None else entry.get("fracture_range_upper_sec")
-    for anchor in (low, high):
+    for anchor in (low, high, entry.get("t_necking_start"), entry.get("delamination_start_sec"),
+                   entry.get("unclamped_start_sec")):
         if anchor is not None and abs(end - anchor) <= boundary_margin_sec:
             return "train_yellow_bin"
     if low is not None and high is not None and low <= end <= high:

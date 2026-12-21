@@ -23,6 +23,7 @@ from script.five_label_eval.exclusions import assert_training_ids_allowed, load_
 
 from .derive_labels import derive_streaming_target
 from .sampler import StreamingFrameBuffer
+from .review import backfill_aux_fields, check_authority, check_review
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
@@ -332,10 +333,18 @@ def extract_frames_png(
 def _find_timeline_entry(timeline_json: Path, source_id: str) -> dict:
     doc = json.loads(Path(timeline_json).read_text(encoding="utf-8"))
     sources = doc.get("sources", doc) if isinstance(doc, dict) else doc
-    for entry in sources:
-        if entry.get("source_id") == source_id:
-            return entry
+    matches = [s for s in sources if s.get("source_id") == source_id]
+    if len(matches) > 1:
+        raise ValueError(f"duplicate timeline entry for {source_id}")
+    if matches:
+        return matches[0]
     raise KeyError(f"source_id {source_id!r} not found in {timeline_json}")
+
+
+def _source_record(source_id):
+    from .init_timeline import build_timeline
+
+    return next(s for s in build_timeline()["sources"] if s["source_id"] == source_id)
 
 
 def _validate_training_entry(
@@ -356,6 +365,20 @@ def _validate_training_entry(
             f"source {source_id!r} has {fold_key} role {expected_role!r}, expected {split!r}"
         )
 
+    split_file = DATA_DIR / "splits/three-fold" / f"{fold_key}_{split}.json"
+    if source_id not in json.loads(split_file.read_text(encoding="utf-8"))["video_ids"]:
+        raise ValueError(f"{source_id} outside authoritative split {fold_key}/{split}")
+    check_review(entry)
+
+
+def check_prefix(entry, end, indices, timestamps):
+    if not 0.6 <= end <= entry["duration_sec"] or not 2 <= len(indices) <= MAX_ENCODER_FRAMES:
+        raise ValueError("training requires 0.60s <= t_end <= duration and 2–16 real frames")
+    if len(indices) != len(timestamps) or any(
+        not 0 <= i < entry["total_frames"] for i in indices
+    ) or any(a >= b for a, b in zip(indices, indices[1:])):
+        raise ValueError("invalid or misaligned frame indices")
+
 
 def build_training_row(
     entry: dict,
@@ -368,11 +391,16 @@ def build_training_row(
     frame_paths: list[Path],
     output_jsonl: Path,
     test_split_path: Path = DEFAULT_TEST_SPLIT,
+    original: dict | None = None,
 ) -> dict:
     """Build one JSONL record compatible with script.jev_cls.train.load_rows()."""
-    if not 1 <= len(frame_paths) <= MAX_ENCODER_FRAMES:
-        raise ValueError(f"training row requires 1–{MAX_ENCODER_FRAMES} frames, got {len(frame_paths)}")
+    if len(frame_paths) != len(frame_indices):
+        raise ValueError("frame paths must match indices")
+    orig = original if original is not None else _source_record(entry["source_id"])
+    entry = backfill_aux_fields(entry, orig)
     _validate_training_entry(entry, fold=fold, split=split, test_split_path=test_split_path)
+    check_authority(entry, orig)
+    check_prefix(entry, t_end, frame_indices, frame_timestamps)
     targets = derive_streaming_target(entry, t_end, frame_timestamps)
     base_dir = Path(output_jsonl).resolve().parent
     rel_frames = [Path(os.path.relpath(p.resolve(), base_dir)).as_posix() for p in frame_paths]
@@ -383,6 +411,7 @@ def build_training_row(
         "fold": f"fold_{fold}",
         "split": split,
         "t_end": float(t_end),
+        "t_observed": frame_timestamps[-1],
         "frame_indices": frame_indices,
         "frame_timestamps": frame_timestamps,
         "frames": rel_frames,
@@ -465,9 +494,18 @@ def main(argv: list[str] | None = None) -> int:
         entry = _find_timeline_entry(args.timeline_json, args.source_id)
     if mode_a:
         assert entry is not None
+        original = _source_record(args.source_id)
+        entry = backfill_aux_fields(entry, original)
         _validate_training_entry(entry, fold=args.fold, split=args.split)
+        check_authority(entry, original)
 
-    verify_video_identity(args.video, source_id=args.source_id, manifest_path=args.manifest_json)
+    if args.roi_jitter and (not mode_a or args.split != "train" or mode_b or args.seed is None):
+        raise ValueError("ROI jitter requires training-only export with an explicit seed")
+    video_sha = verify_video_identity(args.video, source_id=args.source_id, manifest_path=args.manifest_json)
+    if mode_a:
+        media = _load_manifest_index(args.manifest_json)[0][args.source_id]
+        if media["roi_sha256"] != video_sha:
+            raise ValueError("training requires the reviewed ROI video")
 
     # 2. Probe and sample, then verify frame-count constraints before touching disk.
     timestamps = probe_frame_timestamps(args.video)
@@ -478,6 +516,11 @@ def main(argv: list[str] | None = None) -> int:
         recent_k=args.recent_k,
         recent_window_sec=args.recent_window_sec,
     )
+    if mode_a:
+        check_review(entry, pts=timestamps)
+        if len(timestamps) != entry["total_frames"] or timestamps != media["roi_media"]["timestamps"]:
+            raise ValueError("ROI timestamp mismatch")
+        check_prefix(entry, args.t_end, frame_indices, frame_timestamps)
     if mode_b and not 2 <= len(frame_indices) <= MAX_ENCODER_FRAMES:
         raise ValueError(
             f"/v1/jev/predict requires 2–{MAX_ENCODER_FRAMES} sampled frames, got {len(frame_indices)}"
@@ -504,6 +547,7 @@ def main(argv: list[str] | None = None) -> int:
             frame_timestamps=frame_timestamps,
             frame_paths=frame_paths,
             output_jsonl=out_jsonl,
+            original=original,
         )
         out_jsonl.parent.mkdir(parents=True, exist_ok=True)
         mode = "a" if args.append else "w"

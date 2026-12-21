@@ -77,8 +77,9 @@ def load_rows(path, fold, split):
             mat = row["material_type"]
             composite = mat == "复材"
             mask = t["aux_mask"]
+            n_aux = len(HEAD_SPECS["aux"]["labels"])
             if (mat not in MATERIALS or row.get("is_composite", composite) is not composite
-                    or len(mask) != 2 or len(targets["aux"]) != 2
+                    or len(mask) != n_aux or len(targets["aux"]) != n_aux
                     or not all(v in (0, 1) for v in [*mask, *targets["aux"]]) or (not composite and mask[1])):
                 raise ValueError(f"{path}:{i}: invalid material or auxiliary supervision")
             if not row.get("frames"):
