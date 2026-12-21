@@ -119,7 +119,7 @@
 
 ## 5. Ep3 探索性五模式时序探针（`images/16f`，345/345 严格单 JSON；未过 `temporal_probe compare` 正式像素上限校验）
 
-> **边界提示**：本节 5 模式多图请求均未显式传 `--max-pixels`（`meta/tp_*_predictions.jsonl.meta.json` 记录 `max_pixels=null`、`effective_image_processor=http_server_default_unverified`），因而不满足 `script/five_label_eval/temporal_probe.py` `compare` 子命令的显式 `max_pixels` 校验门槛。下表由通用分档工具 [`paired_5mode_tp_ep3.md`](paired_5mode_tp_ep3.md)（结构化 JSON 见 [`paired_5mode_tp_ep3.json`](paired_5mode_tp_ep3.json)）生成，**仅作探索性观测归档**；正式时序对照须按 [`fold0-val-69-baseline-and-eval-checklist.md`](../fold0-val-69-baseline-and-eval-checklist.md) 显式指定多图 `max_pixels` 重跑并经 `temporal_probe compare` 验收。
+> **边界提示**：本节 5 模式多图请求均未显式传 `--max-pixels`（`meta/tp_*_predictions.jsonl.meta.json` 记录 `max_pixels=null`、`effective_image_processor=http_server_default_unverified`），因而不满足 `script/five_label/five_label_eval/temporal_probe.py` `compare` 子命令的显式 `max_pixels` 校验门槛。下表由通用分档工具 [`paired_5mode_tp_ep3.md`](paired_5mode_tp_ep3.md)（结构化 JSON 见 [`paired_5mode_tp_ep3.json`](paired_5mode_tp_ep3.json)）生成，**仅作探索性观测归档**；正式时序对照须按 [`fold0-val-69-baseline-and-eval-checklist.md`](../fold0-val-69-baseline-and-eval-checklist.md) 显式指定多图 `max_pixels` 重跑并经 `temporal_probe compare` 验收。
 
 | 探针模式（`v3_ep3`） | `w_le_200` `断裂状态`（`unc` / 相对 `orig` Δ） | `w_200_400` `断裂状态`（`unc` / 相对 `orig` Δ） | `w_gt_400` `断裂状态`（`unc` / 相对 `orig` Δ） | `断裂模式`（三档） |
 | --- | --- | --- | --- | --- |

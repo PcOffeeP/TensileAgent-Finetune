@@ -19,7 +19,7 @@
    - 在全部模型训练、开发调参、三折验证与评测子集构建中，强制排除开发源 `video_0006`（19 条子视频）与 `video_0079`（1 条子视频）。
    - 有效开发源由 **89 降至 87**，三折有效规模均恰好为 **`58 train / 29 val`**；有效开发子视频由 **1,319 降至 1,299**（扣除 20 条）。
 2. **保持 `data/splits/three-fold/*.json` 原字节不变，以独立排除清单 `data/splits/dev-exclusions.json` 落地**
-   - `script/subvideo_review/server.py` 将 `data/splits/three-fold/` 7 份成员文件哈希计入 `split_identity_sha256` 与 `review_subject_sha256`。若直接修改 `fold_*_{train,val}.json`，会导致 `reviews.json` 中全部 527 条已确认人工审核记录的身份失效，并触发 `ReviewApp` 与 `test_batches.py` 报错。
+   - `script/five_label/subvideo_review/server.py` 将 `data/splits/three-fold/` 7 份成员文件哈希计入 `split_identity_sha256` 与 `review_subject_sha256`。若直接修改 `fold_*_{train,val}.json`，会导致 `reviews.json` 中全部 527 条已确认人工审核记录的身份失效，并触发 `ReviewApp` 与 `test_batches.py` 报错。
    - 因此不改写 `data/splits/three-fold/*.json` 历史快照，改由独立的机器可读清单 [`data/splits/dev-exclusions.json`](../../data/splits/dev-exclusions.json)（`schema: tensile-dev-exclusions/1`）统一承载排除源、20 条排除子视频及 15 条隔离虚拟视频名单；所有下游训练/评测构建入口必须显式读取并过滤该清单。
 3. **虚拟视频隔离口径由 12 条更新为 15 条**
    - 在原 12 条直接参考固定 `test` 源（`video_0025` 1 条 + `video_0032` 11 条，`direct_test`）基础上，新增隔离 3 条参考 `video_0006` 的虚拟视频（`metal_round_ductile_baseline_v1`、`metal_round_ductile_stage1_a2_v1`、`metal_round_ductile_coupled_a2_time12_v1`，`transitive_via_near_dup`），合计 **15 条**严禁用于训练与开发调参。

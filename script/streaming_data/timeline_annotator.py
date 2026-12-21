@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from script.checks.output_guard import assert_safe_output_path
-from script.five_label_eval.exclusions import assert_training_ids_allowed, load_dev_exclusions
+from script.data_split.exclusions import assert_training_ids_allowed, load_dev_exclusions
 
 from .derive_labels import derive_streaming_target
 from .init_timeline import build_timeline
@@ -33,8 +33,7 @@ from .timeline import merge_spans
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
 DATA_DIR = REPO_ROOT / "data"
-LEGACY_PATH = REPO_ROOT / "audits/phase1-timeline/dev-timeline-87.json"
-DEFAULT_TIMELINE_PATH = LEGACY_PATH.with_name("dev-timeline-v2.json")
+DEFAULT_TIMELINE_PATH = REPO_ROOT / "audits/phase1-timeline/dev-timeline-v2.json"
 HTML_PATH = HERE / "timeline_annotator.html"
 
 
@@ -137,11 +136,9 @@ class TimelineStore:
 
     def _load_or_initialize(self) -> dict:
         path = self.timeline_path
-        if path == LEGACY_PATH:
-            raise ValueError("请使用独立的 v2 时间轴路径，保留旧版草稿")
-        initial = LEGACY_PATH if path == DEFAULT_TIMELINE_PATH and not path.exists() else path
         base = build_timeline(self.data_dir)
-        doc = json.loads(initial.read_text(encoding="utf-8")) if initial.is_file() else base
+        initializing = not path.is_file()
+        doc = base if initializing else json.loads(path.read_text(encoding="utf-8"))
         source_map = {s["source_id"]: s for s in doc["sources"]}
         if len(source_map) != len(doc["sources"]):
             raise ValueError("时间轴含重复源")
@@ -156,18 +153,14 @@ class TimelineStore:
             if any(s.get(k) != original[k] for k in ("fold_assignment", "source_state", "t_frac_pre",
                     "t_frac_post", "material_type", "duration_sec", "authoritative_site", "authoritative_mode")):
                 raise ValueError(f"{sid} 时间轴与当前源表或划分不符")
-            if s.get("review_version") != 2:
-                if s.get("qa_status") == "reviewed":
-                    s["legacy_reviewed"] = True
+            if initializing:
                 s.update(review_version=2, qa_status="pending", boundary_reviewed=False,
-                         necking_status="has_necking" if s.get("t_necking_start") is not None else "pending",
-                         necking_site=None, delamination_reviewed=False, anomaly_reviewed=False,
-                         state_unjudgeable_spans=[])
-                if s.get("fracture_window_unjudgeable"):
-                    s["legacy_hidden"] = True
-                    s["fracture_window_unjudgeable"] = False
+                         necking_status="pending", necking_site=None, delamination_reviewed=False,
+                         anomaly_reviewed=False, state_unjudgeable_spans=[])
                 if not s["is_composite"]:
                     s["has_delamination"] = False
+            elif s.get("review_version") != 2:
+                raise ValueError(f"{sid} 仅支持 v2 时间轴格式（review_version=2）")
             missing_aux = any(field not in s for field in AUX_MIGRATION_FIELDS)
             s = backfill_aux_fields(s, original)
             if (

@@ -1,6 +1,6 @@
 # 输入记录：四层画面谱系 · 四个帧索引 · 一致性校验
 
-**失效条件：** `data/sub_video/manifest.json` 移除或改变 `output.frame_mapping`／`output.frame_preserving_replay`／`output.media`／`sources[].roi_media` 的语义；媒体目录结构改变（含 `data/videos`、`data/roi/videos`、`data/sub_video/videos` 的层级或命名）；源→ROI 同序性证据被推翻或出现反例；`ffprobe`／`ffmpeg` 取帧语义改变；`script/five_label_eval/score.py` 的 `input_review_id` 校验行改变。以上任一发生，本文的四层谱系、推导链与校验判据都须重新核对。
+**失效条件：** `data/sub_video/manifest.json` 移除或改变 `output.frame_mapping`／`output.frame_preserving_replay`／`output.media`／`sources[].roi_media` 的语义；媒体目录结构改变（含 `data/videos`、`data/roi/videos`、`data/sub_video/videos` 的层级或命名）；源→ROI 同序性证据被推翻或出现反例；`ffprobe`／`ffmpeg` 取帧语义改变；`script/five_label/five_label_eval/score.py` 的 `input_review_id` 校验行改变。以上任一发生，本文的四层谱系、推导链与校验判据都须重新核对。
 
 ## 0. 实现状态（读正文前先读这张表）
 
@@ -8,10 +8,10 @@
 
 | 能力 | 当前状态 | 落地位置或缺口 |
 | --- | --- | --- |
-| 1. 四层谱系与三帧号推导 | `已实现` | L0／L1／L2 层由 `_layer_media` 逐层产出（`script/five_label_eval/frames.py:336-363`），`lineage_media` 装配三层（`:645-651`）；`roi_frame_index = source_start + clip_frame_index`（`:203`）、`original_source_frame_index = roi_frame_index`（`:133`）。L3 只落 `frames[].image` 与 `pts_seconds`（`:670-676`）；逐帧摘要与宽高不在本项，见第 7 项 |
+| 1. 四层谱系与三帧号推导 | `已实现` | L0／L1／L2 层由 `_layer_media` 逐层产出（`script/five_label/five_label_eval/frames.py:336-363`），`lineage_media` 装配三层（`:645-651`）；`roi_frame_index = source_start + clip_frame_index`（`:203`）、`original_source_frame_index = roi_frame_index`（`:133`）。L3 只落 `frames[].image` 与 `pts_seconds`（`:670-676`）；逐帧摘要与宽高不在本项，见第 7 项 |
 | 2. 三级同序证据（anchors／来源级／`unverified`） | `已实现` | 三档方法名 `ROI_TO_ORIGINAL_METHODS`（`:40`）；anchors 档含条目非法／自相矛盾的硬失败（`:211-231`），来源级走 `if c1 and c2`（`:232-241`），都不成立落 `unverified` 并写 `failed_conditions`（`:242-247`） |
 | 3. `lineage_summary` 与 5% 警告 | `已实现` | `SUMMARY_SCHEMA`（`:44`）、`COVERAGE_WARNING_RATIO = 0.05`（`:46`）、`lineage_summary`（`:754-783`，只有**超过** 5% 才置 `warning`，判定在 `:775`）、`_report_coverage` 打印 `!!!` 且不改退出码（`:834-847`） |
-| 4. 四层一致性校验 `verify_lineage` | `规格要求但实现较窄` | **已校**：判据 1 的区间检查（`:442`、`:449`）、判据 2 的加性偏移（`:451-459`）、判据 5 的两组摘要（`:484-501`、`:558-574`）。**较窄**：判据 1「该帧在 L2 解码中实际存在」无独立校验，只查 `0 <= idx < total`，存在性由抽帧成功隐含；判据 4 在 `verify_lineage` 里没有任何 anchors 比对，只有 `method == manifest_anchors` 的门控（`:398-403`），锚点一致性靠 `derive_lineage` 自证（`:218`）加「偏移公式 + 同号」在构造期隐含，记录本身也不含 anchors 列表可供独立比对；`--coverage-scan` 只调 `derive_lineage`（`:819-831`），**不执行** `verify_lineage`；推理模式只 `read_records`、不重验（`script/five_label_eval/infer.py:96`）。**更严**：判据 3 声明为「或」，实现对所有非 `unverified` 记录一律强制 `l0.total_frames == l1.total_frames`（`:425-427`） |
+| 4. 四层一致性校验 `verify_lineage` | `规格要求但实现较窄` | **已校**：判据 1 的区间检查（`:442`、`:449`）、判据 2 的加性偏移（`:451-459`）、判据 5 的两组摘要（`:484-501`、`:558-574`）。**较窄**：判据 1「该帧在 L2 解码中实际存在」无独立校验，只查 `0 <= idx < total`，存在性由抽帧成功隐含；判据 4 在 `verify_lineage` 里没有任何 anchors 比对，只有 `method == manifest_anchors` 的门控（`:398-403`），锚点一致性靠 `derive_lineage` 自证（`:218`）加「偏移公式 + 同号」在构造期隐含，记录本身也不含 anchors 列表可供独立比对；`--coverage-scan` 只调 `derive_lineage`（`:819-831`），**不执行** `verify_lineage`；推理模式只 `read_records`、不重验（`script/five_label/five_label_eval/infer.py:96`）。**更严**：判据 3 声明为「或」，实现对所有非 `unverified` 记录一律强制 `l0.total_frames == l1.total_frames`（`:425-427`） |
 | 5. 逐层证据导出 `--export-lineage-png` | `已实现` | 默认关（`store_true`，参数 `:858-859`），调用分支在抽帧模式写完 records 之后（`:907-910`）；导出目录 `<out_dir>/lineage/<candidate_id>/`（`:726`），命名 `:738`、L3 复制 `:744-745`，跳过行写 `skips.jsonl`（`:747-750`）。边界：L3 复制用裸 `shutil.copyfile`（`:744-745`），失败不在「不中断」保证内，会落到 `main` 的 `OSError` 分支返回 2（`:912-914`） |
 | 6. 帧号口径（0 基可解码、文件头差异） | `规格要求但实现较宽` | 解码计数走 `ffprobe -count_frames`（命令 `:281-282`，函数 `:274-290`）；`delta = decoded − container_header`（`:354`）、计数失败带 `reason`（`:351-352`）、无不一致为 `null`（`:356`）均与正文一致。差异在粒度：`frame_count_notes` 挂在**每层** `lineage_media.<layer>` 下（`:363`、`:645-651`），记录里没有单一记录级 `frame_count_notes` 字段 |
 | 7. 逐帧 PNG 的宽高 | `规格要求但实现较窄` | `frames[]` 条目字段为 `display_order`／`decode_order`／`clip_frame_index`／`roi_frame_index`／`original_source_frame_index`／`is_anchor`／`anchor_ref`／`media_role`／`image`／`pts_seconds`／`frame_index_mapping`（`:670-680`），**没有** `width`／`height`；宽高只记到 L0／L1／L2 媒体层（`:357-363`、`:699-701`）。「每帧 PNG 宽高即 L2 宽高」是推断：抽帧命令只有 `select`+`showinfo`、无 `scale` 滤镜（`:603-606`），不是记录里的事实 |
@@ -39,7 +39,7 @@
 | `clip_frame_index` | 该帧在 L2 片段中的帧号 | L2 | 由抽帧规则给出，须落在 `[0, L2.total_frames)` |
 | `display_order` | 该帧在送模型序列中的位置 | 记录级序列 | 从 0 起连续，不跳号 |
 
-**字段更名**：旧字段名 `source_frame_index` 已更名为 `original_source_frame_index`。更名原因是旧名既可读成「源视频帧号」也可读成「source_start_frame 推导出的帧号」，正是 §3 那个陷阱的来源。更名随提交 `2baf363` 落地后，记录 schema 与 `derive_lineage`／`verify_lineage` 一律只认新名。除本文这段更名说明自身的引用外，`script/` 下只余两处非 schema 命中：`script/five_label_eval/frames.py:17` 的模块 docstring 记着「删除旧的 ``source_frame_index``」这件事本身；`script/subvideo_generation/pilot/anchor_evidence.py:240` 只有一个名为 `source_frame_index_is_a_claim_not_a_verified_mapping` 的布尔标记键（语义是「帧号是声明而非已验证映射」，不是该字段）。本仓当前没有任何批次记录使用旧名。
+**字段更名**：旧字段名 `source_frame_index` 已更名为 `original_source_frame_index`。更名原因是旧名既可读成「源视频帧号」也可读成「source_start_frame 推导出的帧号」，正是 §3 那个陷阱的来源。更名随提交 `2baf363` 落地后，记录 schema 与 `derive_lineage`／`verify_lineage` 一律只认新名。除本文这段更名说明自身的引用外，`script/` 下只余两处非 schema 命中：`script/five_label/five_label_eval/frames.py:17` 的模块 docstring 记着「删除旧的 ``source_frame_index``」这件事本身；`script/five_label/subvideo_generation/pilot/anchor_evidence.py:240` 只有一个名为 `source_frame_index_is_a_claim_not_a_verified_mapping` 的布尔标记键（语义是「帧号是声明而非已验证映射」，不是该字段）。本仓当前没有任何批次记录使用旧名。
 
 ## 3. 命名陷阱：`source_start_frame` 的 "source" 指 **ROI 视频**
 
@@ -66,7 +66,7 @@ roi_frame_index   --(源→ROI 同序已验证，且绑定 verification)-->     
 | L2 → L1 | `roi_frame_index = source_start_frame + clip_frame_index` | 该候选 `output.frame_mapping` 存在，且 `source_start_frame` 是非负整数（实现原文 `roi_frame_index = source_start + clip_frame_index`，`frames.py:203`）；`output_start_frame` 不参与推导 |
 | L1 → L0 | `original_source_frame_index = roi_frame_index` | **必须**满足 §5 的同序性证据，且记录级 `verification` 已绑定并声明同序（`verdict_id`／`method`／`evidence_sha256`／`checked_at` 均为记录级字段，帧条目不携带）；三级判定顺序见 §6 |
 
-**关于 `output.frame_mapping.output_start_frame`**：该字段在清单中存在，但**当前实现不读取**——`frames.py` 里除 `derive_lineage` 的 docstring 声明（`:155`「是输出序起点，绝不参与 ROI 推导」）之外没有任何读取点，`derive_lineage` 只取 `source_start_frame`（`:199-203`）。它的含义是片段起点在片段自身输出序列里的帧号，与 ROI 帧号无关，清单实测恒为 0。**因而不存在「`output_start_frame` 恒为 0，所以含它和不含它等价」这种关系**：含 `− output_start_frame` 的写法在该字段非 0 时会给出错误结果，公式一律以本表的实现形式为准。（此处「不读取」限于评测侧：`script/five_label_eval/frames.py` 与 `script/five_label_eval/score.py` 均无读取点；生成期的切片自校验另会读到该字段，例如 `script/subvideo_generation/generate.py:372` 把它作为 `frame_mapping` 整体相等校验的一部分。）
+**关于 `output.frame_mapping.output_start_frame`**：该字段在清单中存在，但**当前实现不读取**——`frames.py` 里除 `derive_lineage` 的 docstring 声明（`:155`「是输出序起点，绝不参与 ROI 推导」）之外没有任何读取点，`derive_lineage` 只取 `source_start_frame`（`:199-203`）。它的含义是片段起点在片段自身输出序列里的帧号，与 ROI 帧号无关，清单实测恒为 0。**因而不存在「`output_start_frame` 恒为 0，所以含它和不含它等价」这种关系**：含 `− output_start_frame` 的写法在该字段非 0 时会给出错误结果，公式一律以本表的实现形式为准。（此处「不读取」限于评测侧：`script/five_label/five_label_eval/frames.py` 与 `script/five_label/five_label_eval/score.py` 均无读取点；生成期的切片自校验另会读到该字段，例如 `script/five_label/subvideo_generation/generate.py:372` 把它作为 `frame_mapping` 整体相等校验的一部分。）
 
 **记录级 `unverified` 时**（`verification.method == "unverified"`，三级证据都不成立）：`unverified` 是**记录级**判定，由候选决定、不随帧号变化，**帧条目没有 `kind` 字段**——`kind` 只出现在 `frames[].frame_index_mapping` 的三个节点上。此时 `roi_frame_index` 与 `original_source_frame_index` 都是 `null`（不写 `0`、不写 `-1`、不省略字段），`clip_to_roi` 与 `roi_to_original` 两个节点的 `kind` 以及 `roi_to_original.method` 都写 `unverified`、`offset` 为 `null`、`reason` 非空。同一条记录内所有帧的 `roi_to_original.kind`／`method` **必然同值**，且都须与记录级 `verification.method` 配对：不配对即进 `verify_lineage` 的 reasons、`extract_record` 抛 `InputError`，故「同记录内不同帧取不同 `kind`」不成立。锚点来源与实测来源需并用时拆成两条记录。
 
@@ -84,7 +84,7 @@ roi_frame_index   --(源→ROI 同序已验证，且绑定 verification)-->     
 
 ## 6. 三级同序证据：判定顺序与 `method`
 
-L1→L0（`roi_to_original`）的原始源帧号只在三级证据之一成立时填写。判定顺序固定为「先 anchors 全真 → 再来源级三条件 → 否则 `unverified`」，**任一更高级成立即停止**，不再检查更低级；都不成立时帧号留 `null`，不猜、不就近取整。实现为 `script/five_label_eval/frames.py`（`derive_lineage`）。
+L1→L0（`roi_to_original`）的原始源帧号只在三级证据之一成立时填写。判定顺序固定为「先 anchors 全真 → 再来源级三条件 → 否则 `unverified`」，**任一更高级成立即停止**，不再检查更低级；都不成立时帧号留 `null`，不猜、不就近取整。实现为 `script/five_label/five_label_eval/frames.py`（`derive_lineage`）。
 
 **前置链（先于三级判定）**：以下任一失败即直接 `unverified` 并记失败 token，不进入三级判定。
 
@@ -250,7 +250,7 @@ schema 固定为 `five-label-lineage-summary/1`（`SUMMARY_SCHEMA`，`frames.py:
 | `w_200_400` | 200 < 宽 < 400 | `width < 400` |
 | `w_gt_400` | 宽 ≥ 400 | 其余 |
 
-- 规则标识 `SIZE_BUCKET_SOURCE = "width_rule_le200_lt400"`，记录里 `size_bucket_source` 取该标识（常量在 `script/five_label_eval/frames.py:36`，三档判定在 `size_bucket()` 函数体 `script/five_label_eval/frames.py:60-61`）。即 **200 归 `w_le_200`、400 归 `w_gt_400`**。
+- 规则标识 `SIZE_BUCKET_SOURCE = "width_rule_le200_lt400"`，记录里 `size_bucket_source` 取该标识（常量在 `script/five_label/five_label_eval/frames.py:36`，三档判定在 `size_bucket()` 函数体 `script/five_label/five_label_eval/frames.py:60-61`）。即 **200 归 `w_le_200`、400 归 `w_gt_400`**。
 - **旧版边界表述已被实现取代**：旧文档写的「含下界不含上界」（把 200 归 `w_200_400`）与实现不符，不得再引用。
 - `size_bucket` 必须由 `width` 机械推导，不允许人工指定；档名只是标签，归属一律以区间式为准。
 

@@ -1,12 +1,12 @@
 # 子视频候选分层统计与 B2 审核抽样草稿（历史抽样留档，已被正式冻结集取代）
 
-> **状态更新（2026-11-25）：** 正式冻结评测子集已按方案 A 落盘于 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json)（210 条 / 87 源，严格按 [DEC-007](decisions/0007-dev-test-dedup-exclusion.md) 排除 `video_0006`/`video_0079`）与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json)（314 条 / 21 源，固定封存终测集），完整登记与 SHA-256 见 [评测子集专题](eval/eval-subset.md) §6.1。**本文不再作为测评子集依据，仅保留作第 2 批 1,633 条分层统计与 B2 180 条审核抽样过程留档**（§4.3 名单仍受 `script/subvideo_review/tests/test_batches.py` 对账守卫保护）。
+> **状态更新（2026-11-25）：** 正式冻结评测子集已按方案 A 落盘于 [`data/eval-subsets/eval-dev-v1.json`](../data/eval-subsets/eval-dev-v1.json)（210 条 / 87 源，严格按 [DEC-007](decisions/0007-dev-test-dedup-exclusion.md) 排除 `video_0006`/`video_0079`）与 [`data/eval-subsets/eval-test-v1.json`](../data/eval-subsets/eval-test-v1.json)（314 条 / 21 源，固定封存终测集），完整登记与 SHA-256 见 [评测子集专题](eval/eval-subset.md) §6.1。**本文不再作为测评子集依据，仅保留作第 2 批 1,633 条分层统计与 B2 180 条审核抽样过程留档**（§4.3 名单仍受 `script/five_label/subvideo_review/tests/test_batches.py` 对账守卫保护）。
 >
 > **定位与边界（非冻结集）：** 本文件属于**子视频候选分层与 B2 人工审核抽样**专题文档（与 `docs/subvideo-current-logic.md`、`docs/subvideo-review-workflow.md` 同属子视频侧），**不属于 `docs/eval/` 下的整体模型测评契约或正式模型测评范围**。本稿基于第 2 批子视频清单（1,633 条）统计全量分层覆盖，并记录用户于 2026-11-24 确认的 **B2 每折 val 抽样 60 条（共 180 条）** 固定审核名单；本稿**不是冻结测评集**，不作测评真值，不运行模型，也不改变固定测试集的用途边界。
 
 ## 1. 输入身份与口径
 
-- **画幅三档判据**：沿用 [评测子集专题](eval/eval-subset.md) §1 与 `script/five_label_eval/frames.py` 的 `size_bucket()`（`w_le_200`：`width <= 200`；`w_200_400`：`200 < width < 400`；`w_gt_400`：`width >= 400`）。
+- **画幅三档判据**：沿用 [评测子集专题](eval/eval-subset.md) §1 与 `script/five_label/five_label_eval/frames.py` 的 `size_bucket()`（`w_le_200`：`width <= 200`；`w_200_400`：`200 < width < 400`；`w_gt_400`：`width >= 400`）。
 - **单选与多选口径**：全量 1,633 条标签分布表取自清单 `candidate_labels` 初值（其中生成层旧规则写入的「无」在审核页预填映射为「无法判断」，此处按清单原值统计并单列）；已完成人工审核的 B1 固定 test 314 条另以 `reviews.json` 人工真值单列对照。
 - **来源数下限**：参照 [评测子集专题](eval/eval-subset.md) §3，任意层来源数 < 3 时只报个案与计数、不报比例、不并入其他档。
 

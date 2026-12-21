@@ -14,7 +14,7 @@ import random
 import numpy as np
 from PIL import Image
 
-from script.five_label_eval.exclusions import assert_training_ids_allowed, load_dev_exclusions
+from script.data_split.exclusions import assert_training_ids_allowed, load_dev_exclusions
 from .eval_metrics import aggregate_metrics, fit_temperature, probabilities
 from .runtime import encode_video
 from .schema import HEAD_SPECS, MATERIALS, decode_and_gate_predictions

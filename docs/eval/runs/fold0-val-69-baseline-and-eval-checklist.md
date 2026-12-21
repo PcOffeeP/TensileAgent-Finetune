@@ -18,13 +18,13 @@
 | **`w_200_400`**（200 < 宽 < 400） | 22 | 8 | 7 | `pre` 13 · `fracture` 6 · `coverage` 2 · `post` 1 |
 | **`w_gt_400`**（宽 ≥ 400） | 14 | 7 | 6 | `pre` 7 · `fracture` 5 · `coverage` 1 · `post` 1 |
 
-> 注：三画幅档来源数分别为 `14 / 8 / 7`（均 `≥ 3`），满足 [`docs/eval/eval-subset.md`](../eval-subset.md) §3 报告比例的最低来源数要求；但**个别细分真值类别在档内来源数 `< 3`**（如 `半脆半韧断裂`、`夹持根部`、`开裂`、`界面分离` 等，详见 [`pre-sft-eval-gates-draft.md`](../pre-sft-eval-gates-draft.md) §2），该类细分指标仅报计数与个案。此外，由于 `eval-dev-v1` 本身为分层抽样子集，29 源中有 28 源相对全批次清单为部分抽样（仅 1 源全量入子集），来源级统计口径见 [`pre-sft-eval-gates-draft.md`](../pre-sft-eval-gates-draft.md) §4。
+> 注：三画幅档来源数分别为 `14 / 8 / 7`（均 `≥ 3`），满足 [`docs/eval/eval-subset.md`](../eval-subset.md) §3 报告比例的最低来源数要求；但**个别细分真值类别在档内来源数 `< 3`**（如 `半脆半韧断裂`、`夹持根部`、`开裂`、`界面分离` 等），该类细分指标仅报计数与个案。此外，由于 `eval-dev-v1` 本身为分层抽样子集，29 源中有 28 源相对全批次清单为部分抽样（仅 1 源全量入子集）；原离线门槛草案已按 DEC-009 清退。
 
 ---
 
 ## 2. `Qwen3-VL-8B-Instruct` 零样本基线（仅 `eval-dev-v1 ∩ fold_0_val` 69 条，三画幅档独立统计）
 
-以下全部数字于 2026-12-09 直接从本目录既有归档 `results.json` 按上述 69 条 `candidate_id` 切出，并调用 `script.five_label_eval.score.aggregate(band_samples, "truth")` 逐档独立复算（**严禁跨画幅档合并**）。四组归档在 69 条上的请求状态均为 `success: 69`（`request_failed = 0 / timeout = 0 / unprocessed = 0`）、严格单 JSON 格式合法率 **`69/69 (100.00%)`**、预测组合冲突 **`0`**。
+以下全部数字于 2026-12-09 直接从本目录既有归档 `results.json` 按上述 69 条 `candidate_id` 切出，并调用 `script.five_label.five_label_eval.score.aggregate(band_samples, "truth")` 逐档独立复算（**严禁跨画幅档合并**）。四组归档在 69 条上的请求状态均为 `success: 69`（`request_failed = 0 / timeout = 0 / unprocessed = 0`）、严格单 JSON 格式合法率 **`69/69 (100.00%)`**、预测组合冲突 **`0`**。
 
 ### 2.1 核心指标分档对照（`video_16f` 为 Fold 0 主训练通道）
 
@@ -111,7 +111,7 @@
 >
 > **新节点前置迁移要求（2026-12-09）**：`evaluations/eval-dev-v1/reviews.jsonl` 位于 `.gitignore` 忽略目录、不随 Git 克隆；在 `ibgua05` 等新克隆节点跑 Step 0 前，须先从备用机 `liuyang@100.70.83.68:/home/liuyang/文档/TensileAgent-Finetune/evaluations/eval-dev-v1/reviews.jsonl` 单向拷贝至当前仓库的 `evaluations/eval-dev-v1/reviews.jsonl`，并核对其 SHA-256 严格等于零样本基线 `docs/eval/runs/20261127-qwen3-vl-8b-vllm-video16f-dev-v1/results.json` 中记录的 `1b74705e0a4c36aeb1f911e26d11a5e71eb754c642d3eb3245fe9b18bfffe1d6`（确保 Step 0.2 `build_manifest` 锁出与归档基线完全一致的 69 条 `confirmed` 修订，从而通过 `--require-paired`）。
 >
-> **前置发现（2026-12-09 实测）**：备用训练机既有 `evaluations/eval-dev-v1-video16f/records_16f.jsonl` 产出较早（2026-11-27），**缺少 `record_schema: "five-label-input-record/3"` 字段**（已被 `script.frame_correspondence` fail-closed 拒接）。为保证 16 帧评测、`DEC-005` 取证与时序探针全程消费合规的 `five-label-input-record/3`，执行前须先在 CPU 上用 `script.five_label_eval.frames` 为 69 条验证集重新抽帧落盘（69 × 16 = 1,104 张无损 PNG，纯 CPU 约 2～3 分钟）。
+> **前置发现（2026-12-09 实测）**：备用训练机既有 `evaluations/eval-dev-v1-video16f/records_16f.jsonl` 产出较早（2026-11-27），**缺少 `record_schema: "five-label-input-record/3"` 字段**（已被 `script.five_label.frame_correspondence` fail-closed 拒接）。为保证 16 帧评测、`DEC-005` 取证与时序探针全程消费合规的 `five-label-input-record/3`，执行前须先在 CPU 上用 `script.five_label.five_label_eval.frames` 为 69 条验证集重新抽帧落盘（69 × 16 = 1,104 张无损 PNG，纯 CPU 约 2～3 分钟）。
 
 以下变量在所选节点的项目根目录设置（默认填写备用机 `gpu-train` 已备料路径；切至主集群 `ibgua05` 时取消对应注释行并成对替换同次训练的 `CMD_JSON`、`MODEL_DIR` 与 `ADAPTER_DIR`）：
 
@@ -177,13 +177,13 @@ PY
 
 # 0.2 从同一份人审导出锁定 69 条已确认 review_id 生成评分清单，并生成合规 five-label-input-record/3 16 帧输入记录
 # （不可用 manifest_convert 生成的 review_id=null 清单替代，否则 score.py 会将 69 条全部按未审核处理并在 --require-paired 时拒配）
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.build_manifest \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.build_manifest \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
   --manifest-version "eval-dev-v1-fold0-val69" \
   --output "${VAL69_PREP}/manifest-reviewed.json"
 
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.frames \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.frames \
   --profile "${EVAL_PROFILE}" \
   --manifest data/sub_video/manifest.json \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
@@ -197,7 +197,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.frames \
 以 `qlora_fold0_video_16f.yaml.commands.json` 内的 `vllm_serve_lora_command` 为基准（先跑 `--verify-serve-commands-json` 守卫防止跨折误挂，再以不含 `vlm-sft/bin/ninja` 的纯净 `PATH` 启动服务）。**默认 `<video>` 原分辨率评测无需追加 `--trust-request-mm-kwargs`，且下方 Step 2 严禁传入 `--max-pixels 1200000`**：
 
 ```bash
-${SFT_PY} -m script.five_label_sft.render_config \
+${SFT_PY} -m script.five_label.five_label_sft.render_config \
   --verify-serve-commands-json "${CMD_JSON}" \
   --expected-fold 0 \
   --expected-adapter-dir "${ADAPTER_DIR}" && \
@@ -225,7 +225,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 set -euo pipefail
 
 # 2.1a 同引擎 Base 原分辨率推理（指向同一 vLLM 端点上的基座 Qwen3-VL-8B-Instruct；严禁传 --max-pixels 1200000）
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.infer \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
   --input-config "${VAL69_PREP}/records_16f.jsonl" \
@@ -234,13 +234,13 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --model-id Qwen3-VL-8B-Instruct \
   --api-model-name Qwen3-VL-8B-Instruct \
   --run-id "${RUN_TAG}-base-fullres" \
-  --prompt-file script/five_label_eval/prompts/five_label_v2.txt \
+  --prompt-file script/five_label/five_label_eval/prompts/five_label_v2.txt \
   --modality video --num-frames 16 \
   --temperature 0.0 --max-tokens 512 \
   --output "${EVAL_DIR}/base_fullres_predictions.jsonl"
 
 # 2.1b 同引擎 LoRA Run A 推理（api-model-name 必须指定 LoRA 模块名 qwen3vl-fold0-video-16f；同样严禁传 --max-pixels 1200000）
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.infer \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
   --input-config "${VAL69_PREP}/records_16f.jsonl" \
@@ -249,20 +249,20 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --model-id qwen3vl-fold0-video-16f \
   --api-model-name qwen3vl-fold0-video-16f \
   --run-id "${RUN_TAG}-runa" \
-  --prompt-file script/five_label_eval/prompts/five_label_v2.txt \
+  --prompt-file script/five_label/five_label_eval/prompts/five_label_v2.txt \
   --modality video --num-frames 16 \
   --temperature 0.0 --max-tokens 512 \
   --output "${EVAL_DIR}/runa_predictions.jsonl"
 
 # 2.2 分别评分并拷贝 .meta.json 供 width_band_report 填充运行身份，同时逐条核验 Base 与 LoRA 均成功且 input_id / 正整数 prompt_tokens 一致
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.score \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
   --predictions "${EVAL_DIR}/base_fullres_predictions.jsonl" \
   --output "${EVAL_DIR}/base_fullres_score"
 cp "${EVAL_DIR}/base_fullres_predictions.jsonl.meta.json" "${EVAL_DIR}/base_fullres_score/predictions.jsonl.meta.json"
 
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.score \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
   --predictions "${EVAL_DIR}/runa_predictions.jsonl" \
@@ -292,7 +292,7 @@ print("OK: 69/69 Base vs LoRA success, input_id & positive prompt_tokens exact m
 
 # 2.3 三画幅档严格配对增量报告（同引擎原分辨率 Base vs SFT Fold 0 video_16f，绝不跨档合并）
 # （Step 0.1 切出的历史零样本 ${VAL69_PREP}/zero_shot_video16f_val69 仅用于跨版本/多方历史对照，不得替代同引擎 Base）
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.width_band_report \
   --run "base_zeroshot_fullres=${EVAL_DIR}/base_fullres_score" \
   --run "sft_fold0_video16f=${EVAL_DIR}/runa_score" \
   --baseline base_zeroshot_fullres \
@@ -314,7 +314,7 @@ print("OK: paired report base_run_id =", rep["comparisons"][0]["base_run_id"])
 ### Step 3 — 严格配对 Run B（`--no-image` 无图先验防幻觉检查）
 
 ```bash
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.infer \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --candidate-ids "${VAL69_PREP}/fold0_val69_cids.json" \
   --input-config "${VAL69_PREP}/records_16f.jsonl" \
@@ -323,19 +323,19 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.infer \
   --model-id qwen3vl-fold0-video-16f \
   --api-model-name qwen3vl-fold0-video-16f \
   --run-id "${RUN_TAG}-runb-noimage" \
-  --prompt-file script/five_label_eval/prompts/five_label_v2.txt \
+  --prompt-file script/five_label/five_label_eval/prompts/five_label_v2.txt \
   --modality video --num-frames 16 --no-image \
   --temperature 0.0 --max-tokens 512 \
   --output "${EVAL_DIR}/runb_predictions.jsonl"
 
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.score \
   --manifest "${VAL69_PREP}/manifest-reviewed.json" \
   --reviews evaluations/eval-dev-v1/reviews.jsonl \
   --predictions "${EVAL_DIR}/runb_predictions.jsonl" \
   --output "${EVAL_DIR}/runb_score"
 cp "${EVAL_DIR}/runb_predictions.jsonl.meta.json" "${EVAL_DIR}/runb_score/predictions.jsonl.meta.json"
 
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.width_band_report \
   --run "sft_runb_noimage=${EVAL_DIR}/runb_score" \
   --run "sft_runa_video16f=${EVAL_DIR}/runa_score" \
   --baseline sft_runb_noimage \
@@ -346,14 +346,14 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.width_band_report \
 
 ### Step 4 — 5 模式时序敏感度探针（防静态捷径必跑项）
 
-> **CLI 边界核实（2026-12-09）**：当前 `script.five_label_eval.temporal_probe run` 通过 HTTP 发送多图 `image_url` 载荷（暂未提供 `--modality video` 参数），因此跑时序探针前须沿用同一 `CUDA_VISIBLE_DEVICES="${GPU_ID}"` 与 `${MODEL_DIR}` 重启一次允许 16 图输入且开启 `--trust-request-mm-kwargs` 的同 LoRA `vLLM` 服务（`--limit-mm-per-prompt '{"image": 16, "video": 0}' --trust-request-mm-kwargs`），并在报告中注明探针采用 16 帧多图载荷通道。下方直接使用 Step 0.2 生成的 69 条 `${VAL69_PREP}/records_16f.jsonl` 与 `${VAL69_PREP}/frames`（避免 210 条 `eval-dev-v1/frames/records.jsonl` 内嵌的 `eval_subset_id: "eval-dev-v1"` 与 69 条子集清单冲突），且 `--probe-seed 42` 仅在 `shuffle` 模式下传入（其余模式传 `--probe-seed` 会报错）：
+> **CLI 边界核实（2026-12-09）**：当前 `script.five_label.five_label_eval.temporal_probe run` 通过 HTTP 发送多图 `image_url` 载荷（暂未提供 `--modality video` 参数），因此跑时序探针前须沿用同一 `CUDA_VISIBLE_DEVICES="${GPU_ID}"` 与 `${MODEL_DIR}` 重启一次允许 16 图输入且开启 `--trust-request-mm-kwargs` 的同 LoRA `vLLM` 服务（`--limit-mm-per-prompt '{"image": 16, "video": 0}' --trust-request-mm-kwargs`），并在报告中注明探针采用 16 帧多图载荷通道。下方直接使用 Step 0.2 生成的 69 条 `${VAL69_PREP}/records_16f.jsonl` 与 `${VAL69_PREP}/frames`（避免 210 条 `eval-dev-v1/frames/records.jsonl` 内嵌的 `eval_subset_id: "eval-dev-v1"` 与 69 条子集清单冲突），且 `--probe-seed 42` 仅在 `shuffle` 模式下传入（其余模式传 `--probe-seed` 会报错）：
 
 ```bash
 for MODE in original reverse shuffle repeat_first single_mid; do
   SEED_ARGS=()
   if [ "${MODE}" = "shuffle" ]; then SEED_ARGS=(--probe-seed 42); fi
 
-  CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.temporal_probe run \
+  CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.temporal_probe run \
     --manifest "${VAL69_PREP}/manifest-reviewed.json" \
     --input-config "${VAL69_PREP}/records_16f.jsonl" \
     --frames-dir "${VAL69_PREP}/frames" \
@@ -362,19 +362,19 @@ for MODE in original reverse shuffle repeat_first single_mid; do
     --run-id "${RUN_TAG}-tp-${MODE}" \
     --model-id qwen3vl-fold0-video-16f \
     --api-model-name qwen3vl-fold0-video-16f \
-    --prompt-file script/five_label_eval/prompts/five_label_v2.txt \
+    --prompt-file script/five_label/five_label_eval/prompts/five_label_v2.txt \
     --backend http --endpoint http://127.0.0.1:18080/v1 \
     --temperature 0.0 --max-tokens 512 --max-pixels 16777216 \
     --output "${EVAL_DIR}/tp_${MODE}_predictions.jsonl"
 
-  CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.score \
+  CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.score \
     --manifest "${VAL69_PREP}/manifest-reviewed.json" \
     --reviews evaluations/eval-dev-v1/reviews.jsonl \
     --predictions "${EVAL_DIR}/tp_${MODE}_predictions.jsonl" \
     --output "${EVAL_DIR}/tp_${MODE}_score"
 done
 
-CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.temporal_probe compare \
+CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label.five_label_eval.temporal_probe compare \
   --baseline-results "${EVAL_DIR}/tp_original_score/results.json" \
   --perturbed-results \
     reverse="${EVAL_DIR}/tp_reverse_score/results.json" \
@@ -391,7 +391,7 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.temporal_probe compa
 
 ## 4. `DEC-005` 独立帧对应取证 CLI 首次真实产物实跑记录（2026-12-09）
 
-此前 [`docs/TODO.md`](../../TODO.md) §2 记录 `script/frame_correspondence/` 尚未在真实运行产物上实跑。2026-12-09 已在训练机（`dell-Precision-3660`，纯 CPU `CUDA_VISIBLE_DEVICES=""`）针对两类真实 `five-label-input-record/3` 产物执行了首次实跑核验，并同步验证了对无 schema 历史记录的 fail-closed 拦截（全部输出目录严格落盘在 Git 仓库之外的 `/tmp/`）：
+此前 [`docs/TODO.md`](../../TODO.md) §2 记录 `script/five_label/frame_correspondence/` 尚未在真实运行产物上实跑。2026-12-09 已在训练机（`dell-Precision-3660`，纯 CPU `CUDA_VISIBLE_DEVICES=""`）针对两类真实 `five-label-input-record/3` 产物执行了首次实跑核验，并同步验证了对无 schema 历史记录的 fail-closed 拦截（全部输出目录严格落盘在 Git 仓库之外的 `/tmp/`）：
 
 | 实跑场景 | 消费的真实输入记录 | 抽取样本（覆盖三画幅档 `fracture`） | 仓外输出目录（训练机） | 实测结果与 DEC-005 边界核验 |
 | --- | --- | --- | --- | --- |
@@ -399,4 +399,4 @@ CUDA_VISIBLE_DEVICES="" ${SFT_PY} -m script.five_label_eval.temporal_probe compa
 | **2. 16f SFT 预抽帧产物（Fold 0 全量 886）** | `evaluations/sft_fold0_full886_20261208/records_16f.jsonl`（`five-label-input-record/3`） | `video_0024_fracture_01` (`174×232`, `w_le_200`) · `video_0003_fracture_01` (`330×440`, `w_200_400`) · `video_0013_fracture_01` (`702×936`, `w_gt_400`) | `/tmp/dec005_real_verify_20261209` | **Exit 0**：处理 3 条记录，`extracted=48`（L2）、`copied=48`（L3）、`skipped=96`（L1/L0 跳过零伪造）；`evidence_manifest.json` 与 `index.md` 均完整写明 DEC-005 证明强度与 `basic` 审计限制 |
 | **3. 负向 fail-closed 拦截验证** | `evaluations/eval-dev-v1-video16f/records_16f.jsonl`（2026-11-27 早期无 `record_schema` 文件） | 同场景 1 的 3 条样本 | `/tmp/dec005_real_verify_20261209` | **Exit 2（符合预期拒接）**：报错 `record_schema None != expected 'five-label-input-record/3'`，证实工具对非标准/遗留输入记录执行严格 fail-closed 拦截 |
 
-本次实跑关闭了 `script/frame_correspondence/`「仅完成合成测试、未在真实产物上验证」的历史留白，同时明确了 §3 Step 0 须先用 `frames.py` 生成合规 `five-label-input-record/3` 16 帧输入记录的工程前置要求。
+本次实跑关闭了 `script/five_label/frame_correspondence/`「仅完成合成测试、未在真实产物上验证」的历史留白，同时明确了 §3 Step 0 须先用 `frames.py` 生成合规 `five-label-input-record/3` 16 帧输入记录的工程前置要求。

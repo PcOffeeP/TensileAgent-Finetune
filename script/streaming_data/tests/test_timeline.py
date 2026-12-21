@@ -133,7 +133,7 @@ def test_cli_requires_explicit_non_data_destination():
 
 def test_build_timeline_fails_when_review_store_missing(monkeypatch, tmp_path):
     from script.streaming_data.init_timeline import build_timeline
-    from script.subvideo_review.server import ReviewApp
+    from script.five_label.subvideo_review.server import ReviewApp
 
     orig_init = ReviewApp.__init__
 

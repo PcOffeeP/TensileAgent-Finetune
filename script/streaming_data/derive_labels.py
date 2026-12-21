@@ -34,11 +34,6 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
     observed = times[-1]
     spans = entry.get("video_anomaly_spans", ())
     hidden = entry.get("state_unjudgeable_spans", ())
-    if entry.get("fracture_window_unjudgeable") and "state_unjudgeable_spans" not in entry:
-        # Legacy drafts only. Normal anomalies outside the fracture window never hide state.
-        low, high = bounds(entry)
-        if low is not None and high is not None and observed > low:
-            hidden = [(a, b) for a, b in spans if a <= high and b > low]
     recent_visible = [t for t in times[-4:] if not any(a <= t < b for a, b in hidden)]
     hits = [any(start <= t < stop for start, stop in spans) for t in times]
     anomaly = any(hits[-4:]) or 2 * sum(hits) >= len(times)

@@ -1,17 +1,17 @@
 # 推理入口：CLI · 身份字段 · 三态 · backend 边界 · 旧实现借鉴
 
-**失效条件：** `script/five_label_eval/infer.py` 的参数、退出码或校验改变；`http` backend 落地或 backend 列表改变；身份字段口径或三态触发条件改变；旧实现借鉴所引 `mVllm_2` 行号随其重构漂移。以上任一发生，本文的接口规格与借鉴条目都须重新核对。
+**失效条件：** `script/five_label/five_label_eval/infer.py` 的参数、退出码或校验改变；`http` backend 落地或 backend 列表改变；身份字段口径或三态触发条件改变；旧实现借鉴所引 `mVllm_2` 行号随其重构漂移。以上任一发生，本文的接口规格与借鉴条目都须重新核对。
 
 ## 1. 入口现状
 
 | 项 | 现状 |
 | --- | --- |
-| 模块 | `script/five_label_eval/infer.py` |
-| 文件位置 | 已合入主线 `main`，可直接读取 `script/five_label_eval/infer.py` |
+| 模块 | `script/five_label/five_label_eval/infer.py` |
+| 文件位置 | 已合入主线 `main`，可直接读取 `script/five_label/five_label_eval/infer.py` |
 | 实际入口 | `main(argv=None) -> int`，无名为 `infer` 的函数 |
 | 退出码 | 0 成功；2 输入身份或文件错误（`InputError`／`OSError`／`UnicodeError`／`NotImplementedError` 统一返回 2） |
 
-**接口契约（已落地）**：入口即 `main(argv=None) -> int`，全部输入走 CLI 参数（完整参数以 `python -m script.five_label_eval.infer --help` 为准），代码里没有名为 `infer` 的函数签名。
+**接口契约（已落地）**：入口即 `main(argv=None) -> int`，全部输入走 CLI 参数（完整参数以 `python -m script.five_label.five_label_eval.infer --help` 为准），代码里没有名为 `infer` 的函数签名。
 
 ## 2. 核心 CLI 参数（完整清单以 `--help` 为准）
 
@@ -48,7 +48,7 @@
 | `clip_sha256` | 清单该候选 `output.sha256` | 清单侧，入口校验一致 |
 | `manifest_sha256` | 评分清单文件字节 sha256；与输入记录里引用的 `data/sub_video/manifest.json` 摘要是两份不同文件，不得混用 | 清单侧 |
 
-`source_type` ∈ `real|virtual`：已退役的旧批次清单（1,621 条候选与 110 条来源）**都没有该字段**；新批次须重新核对，审核工作台按 `real` 回退（`script/subvideo_review/server.py:213`），因此清单必须显式补该字段，否则虚拟候选会被静默计入 `real` 组。
+`source_type` ∈ `real|virtual`：已退役的旧批次清单（1,621 条候选与 110 条来源）**都没有该字段**；新批次须重新核对，审核工作台按 `real` 回退（`script/five_label/subvideo_review/server.py:213`），因此清单必须显式补该字段，否则虚拟候选会被静默计入 `real` 组。
 
 ## 5. 三态与 `raw_output`
 

@@ -1,6 +1,6 @@
 # TensileAgent-Finetune
 
-本仓库是独立的 GitHub 仓库（`PcOffeeP/TensileAgent-Finetune`，长期主线分支 `main`），负责材料拉伸试验视频的源级数据标注、ROI、防泄漏三折划分、**在线因果流式采样与源时间轴质检（`script/streaming_data/`）**、**Route B 四头 Jev 线性分类训练与实时推理服务（`script/jev_cls/`，`tensile-jev-4head/2`）**，并完整保留既有离线五类 11 叶字段评测与生成式 SFT（`script/five_label_eval/`、`script/five_label_sft/`）作为论文对比对照组。
+本仓库是独立的 GitHub 仓库（`PcOffeeP/TensileAgent-Finetune`，长期主线分支 `main`），负责材料拉伸试验视频的源级数据标注、ROI、防泄漏三折划分、**在线因果流式采样与源时间轴质检（`script/streaming_data/`）**、**Route B 四头 Jev 线性分类训练与实时推理服务（`script/jev_cls/`，`tensile-jev-4head/2`）**，并完整保留既有离线五类 11 叶字段评测与生成式 SFT（`script/five_label/five_label_eval/`、`script/five_label/five_label_sft/`）作为论文对比对照组。
 
 原 `mVllm_2`（`tensile-vlm/v4.1` 历史冻结线）已与本仓库彻底解耦并归档至 `archive/mVllm_2`，不与本仓库混用。
 
@@ -26,7 +26,7 @@
 
 | 角色 | 仓库 / 工作区 | 职责与协作边界 |
 | --- | --- | --- |
-| 上游（虚拟数据） | `BlenderTensileVideo` | 提供只读整片虚拟数据集包，按版本导入至 `data/virtual/<version>/`，与真实数据物理隔离；旧 50 条纯 dev 视频不混入纯真实 v1 训练，Phase 3 将按 6 轴隔离生成含同步曲线的稀缺异常虚拟集；校验契约见[虚拟数据集交接契约](docs/virtual-dataset-handoff-contract.md)与 `script/checks/virtual_dataset.py`。 |
+| 上游（虚拟数据） | `BlenderTensileVideo` | 提供只读整片虚拟数据集包，与真实数据物理隔离；旧 `video-V1` 与初代契约已清退，跨仓库流式对齐契约待上游完成 3:4 画幅调整后单独制定。 |
 | 本仓库（数据与微调演进） | `TensileAgent-Finetune`（`main`） | 负责真实/虚拟数据治理、源时间轴与 ZPD 质检（`script/streaming_data/`）、Route B 四头 Jev 流式模型微调与 FastAPI 服务（`script/jev_cls/`），并保留旧离线五类评测/SFT 对照组。 |
 | 历史冻结线 | `archive/mVllm_2`（`main`，已归档） | 保留旧 `tensile-vlm/v4.1` 冻结链路、旧契约与历史结果证据，已独立只读归档，不作为本仓库的开发主线。 |
 | 下游（运行时与前端） | `TensileAgent` | Agent 决策运行时与 Web 工作台；当前仍运行冻结的 `v4.1` 契约，待本仓 Route B Fold 0 达标后在 Phase 3 统一按 `tensile-jev-4head/2`（`script/jev_cls/schema.py`）接入实时流式与曲线耦合。 |
@@ -43,7 +43,7 @@
 | [项目 TODO](docs/TODO.md) | 项目唯一任务台账、当前状态与下一步 |
 | [项目事实](docs/facts.yaml) | 设计与代码事实及其证据台账 |
 | [训练机生成 + 本机 SSH 审查运行手册](docs/training-machine-review-runbook.md) | 跨机子视频生成、SSH 隧道审查、同步边界与收尾流程 |
-| [虚拟数据集交接契约](docs/virtual-dataset-handoff-contract.md) | 真实数据与 `data/virtual/<version>/` 虚拟数据的物理隔离与 SHA-256 导入校验 |
+| [原视频时间轴标注指南](docs/streaming-timeline-label.md) | Phase 1 流式原视频事件时间轴标注流程、四开关规则与因果前缀派生 |
 
 > 注：原 `mVllm_2` 的系统架构文档（`ARCHITECTURE.md`）、历史模型清单（`docs/results/model-inventory.md`）、旧 v4.1 契约（`pipeline/contracts/tensile_vlm_v4_1.json`）及旧版本管理脚本索引（`versioning/SCRIPTS.md`）均属于 `v4.1` 历史冻结线，已随 `mVllm_2` 归档至 `archive/mVllm_2`，不再包含于本独立仓库；查阅历史信息请查看 `archive/mVllm_2`。
 
@@ -62,8 +62,8 @@
 
 | 路径 | 用途 |
 | --- | --- |
-| [script/](script/) | **当前主线脚本**：在线流式 12+4 采样与源时间轴质检（[`streaming_data/`](script/streaming_data/README.md)）、Route B 四头 Jev 分类训练/校准与 FastAPI 服务（[`jev_cls/`](script/jev_cls/README.md)）、一致性与交接契约检查（`checks/`）、工作树同步清理（`sync_and_clean.sh`）。**上游基础与封存对照脚本**：标注（`annotation/`）、ROI（`roi/`）、数据划分（`data_split/`）、子视频生成（`subvideo_generation/`）、人工审核（`subvideo_review/`）、帧对应取证（`frame_correspondence/`）、旧离线五类评测与时序探针（`five_label_eval/`）、旧离线 SFT 管线（`five_label_sft/`，已封存作 Ch3 对照）、集成测试（`integration_tests/`） |
-| [data/](data/) | 真实视频链路记录（标注表、ROI、划分、子视频清单、审核记录）与 `virtual/<version>/` 虚拟数据集（视频媒体由 `.gitignore` 忽略，虚拟数据校验见 `script/checks/virtual_dataset.py`） |
+| [script/](script/) | **当前主线脚本**：在线流式 12+4 采样与源时间轴质检（[`streaming_data/`](script/streaming_data/README.md)）、Route B 四头 Jev 分类训练/校准与 FastAPI 服务（[`jev_cls/`](script/jev_cls/README.md)）、源标注（`annotation/`）、ROI（`roi/`）、数据划分与排除守卫（`data_split/`）、一致性检查（`checks/`）、工作树同步清理（`sync_and_clean.sh`）。**历史离线五类对照归档**：[`five_label/`](script/five_label/)（收拢 `five_label_eval/`、`five_label_sft/`、`subvideo_generation/`、`subvideo_review/`、`frame_correspondence/`、`integration_tests/`，保持可运行与 CI 覆盖） |
+| [data/](data/) | 真实视频链路记录（标注表、ROI、划分、子视频清单、审核记录；视频媒体由 `.gitignore` 忽略） |
 | [config/](config/) | 离线评测路径等配置文件（如 `eval_paths.json`） |
 | [docs/](docs/) | 专题设计、规则导航、决策记录（`decisions/`）、评测契约（`eval/`）、任务台账与事实库 |
 | [tests/](tests/) | 工作区布局守卫与项目级测试 |

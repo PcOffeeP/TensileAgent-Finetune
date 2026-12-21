@@ -1,6 +1,6 @@
 # Fold 0 `Qwen3-VL-8B-Instruct` `video/16f` v3 已断裂 2× 上采样 + 纯拒答配方 QLoRA 训练归档（2026-12-10）
 
-**失效条件：** 当 Fold 0 训练集（`data/splits/three-fold/fold_0_train.json` 扣除 `DEC-007` 后的 58 个干净开发源 / 886 条已确认子视频）、纯拒答与上采样构造（`script/five_label_sft/build_dataset.py` `--no-image-refusal-count 40 --visual-refusal-count 24 --post-fracture-upsample-factor 2 --refusal-seed 42`）、`Qwen3-VL-8B-Instruct` 基座权重指纹、`LlamaFactory` 锁定提交（`4447137e`）或 QLoRA 配方重新训练并取代本轮 Adapter 时，本目录仅作历史实验记录保留。
+**失效条件：** 当 Fold 0 训练集（`data/splits/three-fold/fold_0_train.json` 扣除 `DEC-007` 后的 58 个干净开发源 / 886 条已确认子视频）、纯拒答与上采样构造（`script/five_label/five_label_sft/build_dataset.py` `--no-image-refusal-count 40 --visual-refusal-count 24 --post-fracture-upsample-factor 2 --refusal-seed 42`）、`Qwen3-VL-8B-Instruct` 基座权重指纹、`LlamaFactory` 锁定提交（`4447137e`）或 QLoRA 配方重新训练并取代本轮 Adapter 时，本目录仅作历史实验记录保留。
 
 ---
 
@@ -23,7 +23,7 @@
 
 - **数据集构建与静态强校验（`build_dataset.py`）**：
   - 导出 `tensile_five_label_fold0_v3_video_16f.json`（**1,011 条**，`verified_frame_count = 14,560` 张 PNG 全量 SHA-256 校验通过，上采样副本零额外写图，零预缩放、零 vLLM 网格失配，`max_est_tokens = 7612 / 8192`）。
-- **纯 CPU 运行时输入验真（`script.five_label_sft.verify_runtime_input`）**：
+- **纯 CPU 运行时输入验真（`script.five_label.five_label_sft.verify_runtime_input`）**：
   - 样本通过：**1,011 / 1,011**（`failed_sample_count = 0`；含 `real: 886`、`real_upsample: 61`、`synthetic_visual_refusal: 24`、`synthetic_no_image_refusal: 40`）
   - 对齐守卫：`grid_mismatch = 0`、`truncation = 0`、`timestamps_mismatch = 0`，实测最大 `input_ids` 长度 **`7,574 / 8192`**
   - 40 条纯文本无图样本全部通过真实 `SFTDataCollatorWith4DAttentionMask` 掩码校验（`dummy_tokens_fully_masked = True`），所有 61 条上采样副本独立 L4 输出零路径碰撞。
