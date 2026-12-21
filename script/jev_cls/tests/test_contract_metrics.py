@@ -115,6 +115,21 @@ def test_composite_and_early_warning():
     assert pre["mean_lead_seconds"] == 5 and pre["warned_ductile_sources"] == 2
 
 
+def test_brittle_false_warning_excludes_masked_and_visible_precursors():
+    masked_brittle = row("B1", (0, -100, -100), (0, 0, 1), "金属", authoritative_mode="脆性断裂")
+    masked_brittle["targets"]["is_pre_fracture_warning"] = None
+    visible_brittle = row("B2", (0, 0, 0), (0, 0, 0), "金属", authoritative_mode="脆性断裂")
+    visible_brittle["targets"]["is_pre_fracture_warning"] = True
+    out_excluded = aggregate_metrics([masked_brittle, visible_brittle])
+    assert out_excluded["pre_fracture"]["warning_accuracy"] == dict(correct=1, n=1, rate=1.0)
+    assert out_excluded["pre_fracture"]["brittle_false_warning_rate"] == dict(correct=0, n=0, rate=None)
+
+    normal_brittle = row("B3", (0, 3, 3), (0, 0, 1), "金属", authoritative_mode="脆性断裂")
+    normal_brittle["targets"]["is_pre_fracture_warning"] = False
+    out_mixed = aggregate_metrics([masked_brittle, visible_brittle, normal_brittle])
+    assert out_mixed["pre_fracture"]["brittle_false_warning_rate"] == dict(correct=1, n=1, rate=1.0)
+
+
 def test_unclamped_and_explosive_fracture_metrics():
     rows = [
         row("U1", (0, 3, 3), (0, 3, 3), "高分子", unclamped=1, explosive=0, aux_mask=(1, 0, 1, 1), aux_pred=(0.1, 0.1, 0.9, 0.1)),

@@ -182,7 +182,7 @@ def aggregate_metrics(rows):
             visible = t["mode"] != 3 or t["site"] != 3
         if visible is not None:
             pre.append(warned == visible)
-        if r.get("authoritative_mode") == "脆性断裂":
+        if r.get("authoritative_mode") == "脆性断裂" and visible is False:
             brittle.append(warned)
         if r.get("authoritative_mode") == "韧性断裂" and r.get("t_frac_post") is not None:
             ductile.add(sid)
