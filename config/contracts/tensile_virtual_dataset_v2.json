@@ -1,0 +1,209 @@
+{
+  "contract_version": "tensile-virtual-dataset/2",
+  "contract_hash": "1b8471a936ac689df1ef4807d2979495fb6865b024593178b77c9edc277b37e6",
+  "aspect_ratio": {
+    "width_multiplier": 4,
+    "height_multiplier": 3,
+    "require_even_dimensions": true,
+    "min_short_edge_px": 160,
+    "max_pixels": 865000
+  },
+  "splits": {
+    "train": {
+      "use": "train_augment",
+      "fold_role": "train",
+      "formal_acceptance_statuses": [
+        "sampled_accepted",
+        "human_accepted"
+      ],
+      "require_pairs": false,
+      "require_curves": false,
+      "allow_training": true
+    },
+    "validation": {
+      "use": "virtual_val",
+      "fold_role": "val",
+      "formal_acceptance_statuses": [
+        "human_accepted"
+      ],
+      "require_pairs": true,
+      "require_curves": false,
+      "allow_training": false
+    },
+    "test": {
+      "use": "held_out",
+      "fold_role": "test",
+      "formal_acceptance_statuses": [
+        "human_accepted"
+      ],
+      "require_pairs": true,
+      "require_curves": false,
+      "allow_training": false
+    },
+    "curves": {
+      "use": "paired_curves",
+      "fold_role": "paired_only",
+      "formal_acceptance_statuses": [
+        "sampled_accepted",
+        "human_accepted"
+      ],
+      "require_pairs": false,
+      "require_curves": true,
+      "allow_training": false
+    }
+  },
+  "acceptance": {
+    "statuses": [
+      "preview",
+      "sampled_accepted",
+      "human_accepted"
+    ],
+    "methods": [
+      "none",
+      "stratified_sampling",
+      "full_human_review"
+    ],
+    "status_methods": {
+      "preview": [
+        "none",
+        "stratified_sampling",
+        "full_human_review"
+      ],
+      "sampled_accepted": [
+        "stratified_sampling"
+      ],
+      "human_accepted": [
+        "full_human_review"
+      ]
+    }
+  },
+  "vocabularies": {
+    "materials": [
+      "金属",
+      "复材",
+      "高分子",
+      "其他(编织结构)",
+      "其他(无机非)"
+    ],
+    "source_states": [
+      "未断裂",
+      "发生断裂",
+      "无法判断"
+    ],
+    "fracture_modes": [
+      "韧性断裂",
+      "半脆半韧断裂",
+      "脆性断裂",
+      "无法判断"
+    ],
+    "fracture_sites": [
+      "标距内",
+      "标距外非根部",
+      "夹持根部",
+      "无法判断"
+    ],
+    "necking_statuses": [
+      "has_necking",
+      "no_visible_necking",
+      "unjudgeable"
+    ],
+    "qa_statuses": [
+      "machine_ready",
+      "reviewed"
+    ],
+    "pair_criteria": [
+      "局部开裂",
+      "未夹紧",
+      "爆炸性断裂",
+      "界面分离",
+      "视频异常"
+    ],
+    "audit_flags": [
+      "simulated_fracture_boundary",
+      "delamination_unknown",
+      "projected_slip_needs_visual_confirmation",
+      "visibility_during_anomaly_pending"
+    ],
+    "strain_methods": [
+      "simulation_gauge",
+      "extensometer",
+      "dic_2d",
+      "crosshead_displacement",
+      "mixed",
+      "unknown"
+    ],
+    "curve_origins": [
+      "kinematic_model",
+      "fea_calculix",
+      "fea_opencourant"
+    ]
+  },
+  "timeline": {
+    "version": 2,
+    "domain": "virtual",
+    "fold_key": "virtual",
+    "forbidden_fold_prefixes": [
+      "fold_"
+    ],
+    "allow_span_stop_at_duration": true
+  },
+  "timestamps": {
+    "file": "timestamps.jsonl.gz",
+    "required_fields": [
+      "id",
+      "time_base",
+      "frame_ticks",
+      "pts_sha256",
+      "timestamp_sec"
+    ],
+    "pts_hash_format": "sha256(json.dumps(timestamp_sec,separators=(',',':')).encode('utf-8'))"
+  },
+  "pairs": {
+    "file": "pairs.json",
+    "required_fields": [
+      "group_id",
+      "criterion",
+      "positive",
+      "control",
+      "original_common_end_frames"
+    ]
+  },
+  "curves": {
+    "required_columns": [
+      "frame",
+      "time_s",
+      "crosshead_mm",
+      "load_N",
+      "engineering_strain",
+      "engineering_stress_MPa"
+    ],
+    "column_matching": "by_unique_name",
+    "time_tolerance_sec": 1e-06,
+    "units": {
+      "time_s": "s",
+      "crosshead_mm": "mm",
+      "load_N": "N",
+      "engineering_strain": "1",
+      "engineering_stress_MPa": "MPa"
+    }
+  },
+  "isolation": {
+    "forbidden_training_id_prefixes": [
+      "veval_",
+      "t1b_",
+      "vval_",
+      "vtest_"
+    ],
+    "forbidden_virtual_id_prefixes": [
+      "video_"
+    ],
+    "required_cross_split_disjoint": [
+      "source_ids",
+      "video_sha256s"
+    ],
+    "optional_cross_split_disjoint": [
+      "scene_families",
+      "physics_signatures"
+    ]
+  }
+}

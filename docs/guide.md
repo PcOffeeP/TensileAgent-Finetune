@@ -47,7 +47,7 @@
 | 在线流式与四头 Jev 分类（**当前主线**） | [DEC-009 在线流式 12+4 与 Route B 四头 Jev 分类](decisions/0009-streaming-4head-jev-route-b.md)：2026-12-11 确认，落地于 [`script/streaming_data/`](../script/streaming_data/README.md)（12+4 因果采样、110 源时间轴与 ZPD 分筐）与 [`script/jev_cls/`](../script/jev_cls/README.md)（去 `lm_head` 4 头分类模型、全 `bf16` LoRA 训练校准与 `tensile-jev-4head/2` FastAPI 服务）。 |
 | SFT 双通道数据与 Colab 套件（已封存对照） | [SFT 数据准备、三层帧血缘审计与 QLoRA 配置管线](../script/five_label/five_label_sft/README.md)：PR #33 / #34 / #1 落地；保留作旧离线生成式 Fold 0 v1–v3 对照组，不再用于新主线训练。 |
 | 帧对应抽帧取证 | [帧对应抽帧取证](frame-correspondence-evidence.md)：设计已定、独立 CLI 已落地（PR #21，`script/five_label/frame_correspondence/`），前置条件 1 已按 [DEC-006](decisions/0006-eval-frame-sampling-and-model-lineup.md) 拍板。 |
-| 跨仓交接契约 | 现行视觉流式契约 [`script/jev_cls/schema.py`](../script/jev_cls/schema.py)（`tensile-jev-4head/2`）；旧版 `video-V1` 虚拟交接契约与 `tensile-vlm/v5` 草案已清退，待上游完成 3:4 画幅调整后另行制定新版跨仓契约。 |
+| 跨仓交接契约 | 现行模型输出契约 [`script/jev_cls/schema.py`](../script/jev_cls/schema.py)（`tensile-jev-4head/2`）；上游虚拟数据集跨仓传输契约 [`tensile-virtual-dataset/2`](virtual-dataset-contract-v2.md)（[`config/contracts/tensile_virtual_dataset_v2.json`](../config/contracts/tensile_virtual_dataset_v2.json) + [`script/checks/virtual_dataset.py`](../script/checks/virtual_dataset.py)）已定案并解耦模型层。 |
 
 ### 检查台账、调研与变更窗口
 

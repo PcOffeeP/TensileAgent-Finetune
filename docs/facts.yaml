@@ -936,6 +936,31 @@ facts:
     supersedes: null
     affects: [data, code, eval, contract, ops]
 
+  - id: DF-057
+    state: active
+    topic: 跨仓虚拟拉伸数据集传输契约 tensile-virtual-dataset/2（双仓镜像 JSON 工件与模型层解耦）
+    claim: >
+      2026-12-21 定案并落地跨仓虚拟拉伸数据集传输契约 tensile-virtual-dataset/2，承接已退役的 tensile-virtual-dataset/1。
+      双仓逐字节镜像 JSON 契约工件（本仓 config/contracts/tensile_virtual_dataset_v2.json 与上游 BlenderTensileVideo/contracts/tensile_virtual_dataset_v2.json，
+      规范化 UTF-8 contract_hash 为 1b8471a936ac689df1ef4807d2979495fb6865b024593178b77c9edc277b37e6），
+      彻底解耦下游模型头契约（不绑定 tensile-jev-4head/2）。上游仅交付源级只读静态资产（3:4 视频、ffprobe 逐帧 PTS、唯一 timeline_v2.json、pairs.json 与 6 核心列牛顿载荷同步曲线），
+      采样与回放全归下游；四分区实行分层签收门禁（train/curves 需 sampled_accepted 或 human_accepted，validation/test 需 human_accepted 且永久禁训），
+      强制通过 dataset_manifest.json 与 non_train_guard 拦截跨分区 source_id/video_sha256 泄漏，scene_family 与 physics 为可选审计字段；
+      同步在 script/data_split/exclusions.py 扩展永久禁训前缀至 veval_/t1b_/vval_/vtest_，真实 87 源守卫零放松。
+    evidence:
+      - ref: config/contracts/tensile_virtual_dataset_v2.json:2
+        expect: '"contract_version": "tensile-virtual-dataset/2"'
+      - ref: script/checks/virtual_dataset.py:27
+        expect: 'EXPECTED_CONTRACT_HASH = "1b8471a936ac689df1ef4807d2979495fb6865b024593178b77c9edc277b37e6"'
+      - ref: script/data_split/exclusions.py:37
+        expect: 'FORBIDDEN_TRAINING_ID_PREFIXES: tuple[str, ...] = ("veval_", "t1b_", "vval_", "vtest_")'
+      - ref: docs/virtual-dataset-contract-v2.md:1
+        expect: '# 跨仓虚拟拉伸数据集传输契约（`tensile-virtual-dataset/2`）'
+    established: 2026-12-21
+    established_by: 2026-12-21 跨仓契约 brainstorming 定案、Codex 与本机 reviewer 双审闭环及离线回归测试验证
+    supersedes: null
+    affects: [data, code, contract, ops]
+
 misreadings:
   - wrong: 父子窗口状态不同 = 数据矛盾
     correct: 旧候选链路中，子窗口按事件时刻重新裁剪，可以落在不同事件阶段，父子窗口状态不同并不自动构成矛盾。本轮人工标注仍需按各自片段的可见证据判断，不能仅凭父子关系自动验真。
