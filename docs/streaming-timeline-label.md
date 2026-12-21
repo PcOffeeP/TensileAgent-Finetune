@@ -170,7 +170,7 @@ python -m script.streaming_data.timeline_annotator --port 8767
   - `界面分离`（位 1）：仅对复材生效（非复材 `aux_mask[1]=0`，推理门控输出 `不适用`）；近期完全遮挡，或刚跨过分层起点但近期缺少可见未遮挡帧时，屏蔽分层监督。
   - `未夹紧`（位 2）：由 `has_unclamped` 与 `unclamped_start_sec` 派生（87 条开发源初值从源表 `异常_未夹紧` 继承，`video_0002` 为 `true` 且待标起点，其余默认 `false`）。若已标 `unclamped_start_sec`，按 `t_observed >= unclamped_start_sec` 取 `1/0`，但近期无可见帧或 `t_observed >= unclamped_start_sec > recent_visible[-1]` 时屏蔽（`aux_mask[2]=0`）；确认无未夹紧（`has_unclamped=false`）时在存在近期可见帧时监督为 `(0, 1)`，否则 `(0, 0)`；未定位或未知时屏蔽为 `(0, 0)`。确认提交时 `has_unclamped=true` 必须提供有效 ROI 帧起点且不得位于严重遮挡区间，非 `true` 时起点必须为空。
   - `爆炸性断裂`（位 3）：由 `has_explosive_fracture` 与当前派生状态联动（87 条开发源初值从源表 `异常_爆炸性断裂` 继承，`video_0040` 为 `true`，其余默认 `false`）。当 `head_state == "未断裂"` 时与未断裂互斥监督为 `(0, 1)`；当 `head_state == "发生断裂"` 时按 `has_explosive_fracture` 为 `true/false/null` 分别监督为 `(1, 1)` / `(0, 1)` / `(0, 0)`；当 `head_state == "无法判断"` 时屏蔽为 `(0, 0)`。源表为 `未断裂` 时拒绝将 `has_explosive_fracture` 设为 `true`。
-  - 既有已确认的 v2 记录（例如已审记录缺少上述 3 个新增字段时）重载会自动按源表补齐默认值并保留 `qa_status="reviewed"`，无需重复重审。
+  - 既有已确认的 v2 记录（例如缺少上述 3 个新增字段时）重载或导出会自动按源表补齐默认值并保留显式 `null` 与其他人工判断；无需补标起点的记录（含 `video_0040` 等）保持 `qa_status="reviewed"`，仅迁入 `has_unclamped=true` 且缺少必填 `unclamped_start_sec` 的记录（如 `video_0002`）会在标注器重载时自动转为 `pending` 待补标起点，正式导出在补齐前同样拒绝导出。
 - **严格纯视觉输入**：模型只接收帧画面和时间戳；源表结局、人工记录的 `necking_site` 和参考答案绝不进入模型输入。
 
 ### 5.2 批量生成事件训练集与固定节拍回放清单

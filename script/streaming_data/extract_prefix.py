@@ -23,7 +23,7 @@ from script.five_label_eval.exclusions import assert_training_ids_allowed, load_
 
 from .derive_labels import derive_streaming_target
 from .sampler import StreamingFrameBuffer
-from .review import check_authority, check_review
+from .review import backfill_aux_fields, check_authority, check_review
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
@@ -396,8 +396,10 @@ def build_training_row(
     """Build one JSONL record compatible with script.jev_cls.train.load_rows()."""
     if len(frame_paths) != len(frame_indices):
         raise ValueError("frame paths must match indices")
+    orig = original if original is not None else _source_record(entry["source_id"])
+    entry = backfill_aux_fields(entry, orig)
     _validate_training_entry(entry, fold=fold, split=split, test_split_path=test_split_path)
-    check_authority(entry, original if original is not None else _source_record(entry["source_id"]))
+    check_authority(entry, orig)
     check_prefix(entry, t_end, frame_indices, frame_timestamps)
     targets = derive_streaming_target(entry, t_end, frame_timestamps)
     base_dir = Path(output_jsonl).resolve().parent
@@ -492,8 +494,9 @@ def main(argv: list[str] | None = None) -> int:
         entry = _find_timeline_entry(args.timeline_json, args.source_id)
     if mode_a:
         assert entry is not None
-        _validate_training_entry(entry, fold=args.fold, split=args.split)
         original = _source_record(args.source_id)
+        entry = backfill_aux_fields(entry, original)
+        _validate_training_entry(entry, fold=args.fold, split=args.split)
         check_authority(entry, original)
 
     if args.roi_jitter and (not mode_a or args.split != "train" or mode_b or args.seed is None):

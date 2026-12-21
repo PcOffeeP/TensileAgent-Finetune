@@ -15,7 +15,7 @@ from .extract_prefix import (
 )
 from .init_timeline import build_timeline
 from .qa_gate import classify_sample_bin, render_4x4_contact_sheet
-from .review import check_authority, check_review
+from .review import backfill_aux_fields, check_authority, check_review
 from .sampler import StreamingFrameBuffer
 
 
@@ -35,7 +35,7 @@ def _entries(path, fold, selected):
         raise ValueError("missing or forbidden development sources")
     media = {s["video_id"]: s for s in json.loads(DEFAULT_SUBVIDEO_MANIFEST.read_text())["sources"]}
     for sid in sorted(ids):
-        entry = index[sid]
+        entry = backfill_aux_fields(index[sid], base[sid])
         role = base[sid]["fold_assignment"][key]
         _validate_training_entry(entry, fold=fold, split=role)
         check_authority(entry, base[sid])

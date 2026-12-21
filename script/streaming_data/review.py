@@ -4,6 +4,17 @@ from math import isfinite
 from .timeline import bounds, merge_spans
 from .derive_labels import SITE_LABELS
 
+AUX_MIGRATION_FIELDS = ("has_unclamped", "unclamped_start_sec", "has_explosive_fracture")
+
+
+def backfill_aux_fields(entry, original):
+    """Backfill missing v2 aux fields from authoritative source metadata without overwriting explicit values."""
+    out = dict(entry)
+    for field in AUX_MIGRATION_FIELDS:
+        if field not in out:
+            out[field] = original.get(field)
+    return out
+
 
 def check_review(entry, *, pts=None, require_review=True):
     """Reject inconsistent edits even in drafts. Never infer a decision from a blank."""
@@ -68,6 +79,8 @@ def check_review(entry, *, pts=None, require_review=True):
             (has is True) != (onset is not None) and (require_review or onset is not None)):
         raise ValueError("分层判断和分层起点不一致")
 
+    if require_review and ("has_unclamped" not in entry or "has_explosive_fracture" not in entry):
+        raise ValueError("缺少未夹紧或爆炸性断裂字段，请先完成 v2 迁移或核对")
     has_unclamped = entry.get("has_unclamped", False)
     if (has_unclamped is not None and type(has_unclamped) is not bool) or (
             (has_unclamped is True) != (unclamped_onset is not None) and (require_review or unclamped_onset is not None)):

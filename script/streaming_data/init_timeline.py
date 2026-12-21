@@ -84,6 +84,15 @@ def _range_bound_pts(seconds_str, label_fps_str, media):
     return media["timestamps"][frame]
 
 
+def _clip_roi_span(clip, media):
+    start_frame, end_frame = clip["source_frame_range"]
+    pts = media["timestamps"]
+    total = media["total_frames"]
+    if not 0 <= start_frame < end_frame <= total:
+        raise ValueError(f"clip frame range {[start_frame, end_frame]} outside ROI [0, {total}]")
+    return (pts[start_frame], media["duration"] if end_frame == total else pts[end_frame])
+
+
 def _tribool(value):
     if value == "是":
         return True
@@ -154,9 +163,9 @@ def build_timeline(data=DATA):
             delam_observed.add(labels["断裂现象"]["界面分离"])
             clip_anomaly = labels["异常情况"]["视频异常"]
             if clip_anomaly == "是":
-                anomalies.append((clip["source_start_pts"], clip["source_end_pts"]))
+                anomalies.append(_clip_roi_span(clip, metadata))
             elif clip_anomaly == "无法判断":
-                unknown_anomalies.append((clip["source_start_pts"], clip["source_end_pts"]))
+                unknown_anomalies.append(_clip_roi_span(clip, metadata))
             if (labels["断裂状态"] == "未断裂" and labels["断裂现象"]["颈缩"] == "否"
                     and labels["断裂模式"] == "韧性断裂"):
                 checks.append(clip["candidate_id"])

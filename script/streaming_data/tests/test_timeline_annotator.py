@@ -195,6 +195,82 @@ def test_lossless_migration_preserves_reviewed_v2_entries_and_backfills_aux_defa
     assert ok.json()["priority_group"] != "unclamped_pending"
 
 
+def test_legacy_v2_reviewed_video_0002_demotes_to_pending_and_remaps_legacy_spans(tmp_path: Path) -> None:
+    timeline_path = tmp_path / "dev-timeline-v2.json"
+    client = TestClient(create_app(timeline_path, media_root=tmp_path))
+    pts34 = client.get("/api/timestamps/video_0034").json()
+    assert client.put(
+        "/api/sources/video_0034",
+        json={
+            "fracture_range_lower_sec": pts34[1424],
+            "boundary_reviewed": True,
+            "necking_status": "no_visible_necking",
+            "has_delamination": False,
+            "delamination_reviewed": True,
+            "video_anomaly_spans": [[47.6, 48.4]],
+            "anomaly_reviewed": True,
+            "qa_status": "reviewed",
+        },
+    ).status_code == 200
+
+    # Simulate an old 1c86f2f file where video_0002 was already reviewed without the 3 new aux fields,
+    # and video_0056 / video_0064 carry pre-fix source-PTS anomaly spans slightly exceeding ROI duration.
+    raw = json.loads(timeline_path.read_text(encoding="utf-8"))
+    for src in raw["sources"]:
+        for key in ("has_unclamped", "unclamped_start_sec", "has_explosive_fracture"):
+            src.pop(key, None)
+        if src["source_id"] == "video_0002":
+            src.update(
+                qa_status="reviewed",
+                necking_status="no_visible_necking",
+                anomaly_reviewed=True,
+                qa_note="保留历史核对备注",
+            )
+        elif src["source_id"] == "video_0056":
+            src["video_anomaly_spans"] = [[53.600367, 73.6017]]
+        elif src["source_id"] == "video_0064":
+            src["video_anomaly_spans"] = [[54.944033, 74.945266]]
+    timeline_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # App startup must succeed instead of crashing in check_review; video_0002 becomes pending while preserving notes.
+    reloaded = TestClient(create_app(timeline_path, media_root=tmp_path))
+    res = reloaded.get("/api/sources")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["clean_dev_count"] == 87
+    by_id = {s["source_id"]: s for s in body["sources"]}
+    assert by_id["video_0034"]["qa_status"] == "reviewed"
+    assert by_id["video_0002"]["qa_status"] == "pending"
+    assert by_id["video_0002"]["has_unclamped"] is True
+    assert by_id["video_0002"]["unclamped_start_sec"] is None
+    assert by_id["video_0002"]["necking_status"] == "no_visible_necking"
+    assert by_id["video_0002"]["anomaly_reviewed"] is True
+    assert by_id["video_0002"]["qa_note"] == "保留历史核对备注"
+
+    # Legacy out-of-range prefilled spans on video_0056 & video_0064 are remapped onto ROI clock and pass preview/PUT.
+    for sid in ("video_0056", "video_0064"):
+        src = by_id[sid]
+        assert all(b <= src["duration_sec"] for _, b in src["video_anomaly_spans"])
+        assert reloaded.post(
+            f"/api/preview_samples/{sid}?t_end=1.0",
+            json={"video_anomaly_spans": src["video_anomaly_spans"]},
+        ).status_code == 200
+        review_payload = {
+            "video_anomaly_spans": src["video_anomaly_spans"],
+            "necking_status": "no_visible_necking",
+            "anomaly_reviewed": True,
+            "qa_status": "reviewed",
+        }
+        if src["is_composite"]:
+            review_payload.update(delamination_reviewed=True, has_delamination=False)
+        if src["t_frac_pre"] is None:
+            review_payload["boundary_reviewed"] = True
+        if src["source_state"] == "无法判断":
+            review_payload["fracture_range_lower_sec"] = None
+        put_res = reloaded.put(f"/api/sources/{sid}", json=review_payload)
+        assert put_res.status_code == 200, f"{sid}: {put_res.text}"
+
+
 def test_refuses_writing_timeline_inside_controlled_data_dir(tmp_path: Path) -> None:
     with pytest.raises(UnsafeOutputPathError):
         create_app(DATA_DIR / "forbidden-timeline.json", media_root=tmp_path)

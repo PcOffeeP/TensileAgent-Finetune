@@ -224,3 +224,95 @@ def test_stale_authoritative_mode_rejected_before_io(dev, tmp_path):
                              "--fold", "0", "--split", "val", "--video", "unread.mp4",
                              "--frames-dir", str(output), "--t-end", "5.5", "--output-jsonl", str(output / "x")])
     assert not output.exists()
+
+
+def test_legacy_v2_export_backfills_aux_and_preserves_explicit_null(dev, tmp_path):
+    from script.streaming_data import extract_prefix
+    from script.streaming_data.generate import _entries
+
+    app, _, entries = dev
+    # Simulate old 1c86f2f reviewed records missing the 3 newly added aux fields.
+    legacy_v2 = dict(entries["video_0002"], qa_status="reviewed", necking_status="no_visible_necking",
+                     anomaly_reviewed=True)
+    legacy_v40 = dict(entries["video_0040"], qa_status="reviewed", necking_status="no_visible_necking",
+                      anomaly_reviewed=True, delamination_reviewed=True, has_delamination=False)
+    for rec in (legacy_v2, legacy_v40):
+        for key in ("has_unclamped", "unclamped_start_sec", "has_explosive_fracture"):
+            rec.pop(key, None)
+
+    legacy_path = tmp_path / "legacy-v2.json"
+    legacy_path.write_text(json.dumps({"version": 2, "sources": [legacy_v2, legacy_v40]}, ensure_ascii=False))
+
+    # 1. video_0002 inherits has_unclamped=True with no onset -> blocked by both batch and single export.
+    with pytest.raises(ValueError, match="未夹紧"):
+        list(_entries(legacy_path, 0, ["video_0002"]))
+    pts2 = app.get("/api/timestamps/video_0002").json()
+    with pytest.raises(ValueError, match="未夹紧"):
+        extract_prefix.build_training_row(
+            legacy_v2, fold=0, split="train", t_end=pts2[193],
+            frame_indices=[0, 193], frame_timestamps=[pts2[0], pts2[193]],
+            frame_paths=[tmp_path / "a.png", tmp_path / "b.png"], output_jsonl=tmp_path / "out.jsonl",
+        )
+    with pytest.raises(ValueError, match="未夹紧"):
+        extract_prefix.main([
+            "--timeline-json", str(legacy_path), "--source-id", "video_0002",
+            "--fold", "0", "--split", "train", "--video", "unread.mp4",
+            "--frames-dir", str(tmp_path / "f2"), "--t-end", str(pts2[193]),
+            "--output-jsonl", str(tmp_path / "v2.jsonl"),
+        ])
+
+    # 2. video_0040 inherits has_explosive_fracture=True -> post-fracture slot 3 is (1, 1), not (0, 1).
+    migrated = list(_entries(legacy_path, 0, ["video_0040"]))
+    assert len(migrated) == 1 and migrated[0][0]["has_explosive_fracture"] is True
+    pts40 = app.get("/api/timestamps/video_0040").json()
+    post_idx = entries["video_0040"]["fracture_frame_post"]
+    row40 = extract_prefix.build_training_row(
+        legacy_v40, fold=0, split="train", t_end=pts40[post_idx],
+        frame_indices=[0, post_idx], frame_timestamps=[pts40[0], pts40[post_idx]],
+        frame_paths=[tmp_path / "a.png", tmp_path / "b.png"], output_jsonl=tmp_path / "out.jsonl",
+    )
+    assert row40["targets"]["head_aux"][3] == 1 and row40["targets"]["aux_mask"][3] == 1
+
+    # 3. Explicit null (human judged unknown) is preserved and NOT overwritten by CSV defaults.
+    explicit_null_v2 = dict(legacy_v2, has_unclamped=None, unclamped_start_sec=None, has_explosive_fracture=False)
+    row2_null = extract_prefix.build_training_row(
+        explicit_null_v2, fold=0, split="train", t_end=pts2[193],
+        frame_indices=[0, 193], frame_timestamps=[pts2[0], pts2[193]],
+        frame_paths=[tmp_path / "a.png", tmp_path / "b.png"], output_jsonl=tmp_path / "out.jsonl",
+    )
+    assert row2_null["targets"]["head_aux"][2] == 0 and row2_null["targets"]["aux_mask"][2] == 0
+    explicit_null_v40 = dict(legacy_v40, has_unclamped=False, unclamped_start_sec=None, has_explosive_fracture=None)
+    row40_null = extract_prefix.build_training_row(
+        explicit_null_v40, fold=0, split="train", t_end=pts40[post_idx],
+        frame_indices=[0, post_idx], frame_timestamps=[pts40[0], pts40[post_idx]],
+        frame_paths=[tmp_path / "a.png", tmp_path / "b.png"], output_jsonl=tmp_path / "out.jsonl",
+    )
+    assert row40_null["targets"]["head_aux"][3] == 0 and row40_null["targets"]["aux_mask"][3] == 0
+
+
+def test_all_87_dev_sources_accept_default_web_post_and_reject_out_of_range_edits(tmp_path):
+    import re
+    from script.streaming_data.timeline_annotator import HTML_PATH
+
+    app = TestClient(create_app(tmp_path / "fresh-v2.json"))
+    entries = {s["source_id"]: s for s in app.get("/api/sources").json()["sources"]}
+    match = re.search(r"const\s+WORKING_KEYS\s*=\s*\[(.*?)\];", HTML_PATH.read_text(encoding="utf-8"), re.S)
+    assert match is not None
+    working_keys = re.findall(r"['\"]([a-zA-Z0-9_]+)['\"]", match.group(1))
+    assert len(entries) == 87
+
+    for sid, entry in entries.items():
+        payload = {k: entry.get(k) for k in working_keys}
+        resp = app.post(f"/api/preview_samples/{sid}?t_end=1.0", json=payload)
+        assert resp.status_code == 200, f"{sid} failed default POST preview: {resp.text}"
+
+    # video_0056 and video_0064 must also accept draft PUT and still reject genuinely out-of-range user edits.
+    for sid in ("video_0056", "video_0064"):
+        entry = entries[sid]
+        payload = {k: entry.get(k) for k in working_keys}
+        assert all(b <= entry["duration_sec"] for _, b in entry["video_anomaly_spans"])
+        assert app.put(f"/api/sources/{sid}", json=payload).status_code == 200
+        refreshed = {s["source_id"]: s for s in app.get("/api/sources").json()["sources"]}[sid]
+        bad = {**{k: refreshed.get(k) for k in working_keys}, "video_anomaly_spans": [[0.0, entry["duration_sec"] + 0.05]]}
+        assert app.post(f"/api/preview_samples/{sid}?t_end=1.0", json=bad).status_code == 422
+        assert app.put(f"/api/sources/{sid}", json=bad).status_code == 422

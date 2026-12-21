@@ -27,7 +27,7 @@ from script.five_label_eval.exclusions import assert_training_ids_allowed, load_
 from .derive_labels import derive_streaming_target
 from .init_timeline import build_timeline
 from .extract_prefix import sample_causal_prefix
-from .review import check_review, window_hidden
+from .review import AUX_MIGRATION_FIELDS, backfill_aux_fields, check_review, window_hidden
 from .timeline import merge_spans
 
 HERE = Path(__file__).resolve().parent
@@ -168,9 +168,20 @@ class TimelineStore:
                     s["fracture_window_unjudgeable"] = False
                 if not s["is_composite"]:
                     s["has_delamination"] = False
-            s.setdefault("has_unclamped", original["has_unclamped"])
-            s.setdefault("unclamped_start_sec", None)
-            s.setdefault("has_explosive_fracture", original["has_explosive_fracture"])
+            missing_aux = any(field not in s for field in AUX_MIGRATION_FIELDS)
+            s = backfill_aux_fields(s, original)
+            if (
+                missing_aux
+                and s.get("qa_status") == "reviewed"
+                and s.get("has_unclamped") is True
+                and s.get("unclamped_start_sec") is None
+            ):
+                s["qa_status"] = "pending"
+            if s.get("qa_status") != "reviewed" and not s.get("anomaly_reviewed"):
+                raw_spans = s.get("video_anomaly_spans") or ()
+                if s.get("qa_updated_at") is None or any(b > original["duration_sec"] for _, b in raw_spans):
+                    s["video_anomaly_spans"] = [list(span) for span in original["video_anomaly_spans"]]
+                    s["video_anomaly_unknown_spans"] = [list(span) for span in original["video_anomaly_unknown_spans"]]
             s["requires_anomaly_span"] = original["source_video_anomaly_unlocalized"]
             if s.get("qa_status") == "reviewed":
                 check_review(s, pts=self._pts[sid])
