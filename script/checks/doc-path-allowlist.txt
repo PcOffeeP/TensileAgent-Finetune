@@ -22,4 +22,3 @@ refs: data/roi/imports/(?:media-manifest|roi_decisions)\.legacy\.json files: scr
 
 # 4. 历史审计记录中的旧路径追溯（冻结产物不回改）
 refs: (?:data/virtual/video-V1/(?:labels\.csv|manifest\.json)|script/checks/virtual_dataset\.py|script/five_label/subvideo_generation/virtual\.py) files: docs/research/source-video-dedup-audit\.md
-refs: docs/eval/agent-handoff-contract-draft\.md files: docs/research/eval-preflight-and-adapter-plan\.md

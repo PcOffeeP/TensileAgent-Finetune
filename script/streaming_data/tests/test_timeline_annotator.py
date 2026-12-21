@@ -276,6 +276,16 @@ def test_refuses_writing_timeline_inside_controlled_data_dir(tmp_path: Path) -> 
         create_app(DATA_DIR / "forbidden-timeline.json", media_root=tmp_path)
 
 
+def test_rejects_non_v2_timeline_file(tmp_path: Path) -> None:
+    timeline_path = tmp_path / "dev-timeline-v2.json"
+    create_app(timeline_path, media_root=tmp_path)
+    raw = json.loads(timeline_path.read_text(encoding="utf-8"))
+    raw["sources"][0]["review_version"] = 1
+    timeline_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+    with pytest.raises(ValueError, match="仅支持 v2 时间轴格式"):
+        create_app(timeline_path, media_root=tmp_path)
+
+
 def test_html_working_keys_match_backend_update_payload() -> None:
     import re
     from script.streaming_data.timeline_annotator import HTML_PATH, TimelineUpdatePayload

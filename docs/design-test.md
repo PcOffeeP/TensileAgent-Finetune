@@ -250,7 +250,7 @@
 | G. 微调训练 | F 的样本和 Prompt、基础模型、预处理器及训练配置 → 日志、checkpoint／adapter、配置和验证记录。 | LlamaFactory 版本和适配、实际加载身份、资源与恢复策略、checkpoint 选择及产物对应。训练在训练机执行，loss 下降不代替任务效果。 |
 | H. 模型合并（如需） | 指定 checkpoint／adapter、基础模型与配置 → 合并模型、来源记录和可加载检查。 | 是否需要合并；基础模型、step、tokenizer、processor 和模板是否对应；失败或不一致如何留证。加载和简单推理成功不替代完整评价。 |
 | I. 模型测评与验收 | 身份明确的模型、获准数据、冻结 Prompt、输入处理和评分规则 → 原始预测、失败与未处理记录、逐类评价与性能报告。 | 五类评分的分母、无法判断、多选、缺字段、失败和冲突；形式合法与语义正确分别报告；基础／微调模型和多模型的比较边界；超时和身份记录；测试准入、运行与晋级衔接。 |
-| J. 视觉推理服务封装与向 `TensileAgent` 交付 | I 阶段验收通过的模型身份、冻结的五类输出契约与部署配置 → OpenAI-compatible 推理服务（含 `/v1/tensile/contract` 与每轮 `deployment_manifest`）、轻量 `model_component.json` / `service_component.json` 及 110 源视频只读标注快照交接清单。 | 契约版本与 `contract_hash` 一致性、`断裂状态` 方向语义映射与运行时不变量、fail-closed 身份校验、跨仓零权重与零绝对路径依赖，以及切片级单轮评测与整片级 Agent 端到端评测的口径隔离。**当前仅为契约草案阶段、未启动实施**，详见 [Agent 跨仓契约草案](eval/agent-handoff-contract-draft.md)。 |
+| J. 视觉推理服务封装与向 `TensileAgent` 交付 | I 阶段验收通过的模型身份、冻结的五类输出契约与部署配置 → OpenAI-compatible 推理服务（含 `/v1/tensile/contract` 与每轮 `deployment_manifest`）、轻量 `model_component.json` / `service_component.json` 及 110 源视频只读标注快照交接清单。 | 契约版本与 `contract_hash` 一致性、`断裂状态` 方向语义映射与运行时不变量、fail-closed 身份校验、跨仓零权重与零绝对路径依赖，以及切片级单轮评测与整片级 Agent 端到端评测的口径隔离。**原离线跨仓草案已按 DEC-009 清退，现行视觉流式服务契约见 [`script/jev_cls/schema.py`](../script/jev_cls/schema.py)（`tensile-jev-4head/2`）。** |
 
 F–I 的边界按本轮已确认口径执行，与原文表述不同处依决议：
 

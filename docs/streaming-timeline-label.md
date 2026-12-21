@@ -23,8 +23,7 @@ python -m script.streaming_data.timeline_annotator --port 8767
 
 ### 保存文件与断点续标
 
-- 新版进度默认保存在 `audits/phase1-timeline/dev-timeline-v2.json`，随时可以关闭，下次启动自动接着标。
-- **如果目录里已有旧版 `dev-timeline-87.json`**：首次启动会一次性导入 87 条开发源及已有人工值（保留旧文件不动）。因为旧版确认缺少逐项判断，已导入记录会重新回到「待审」；旧打点如果落在两帧之间，请按真实 ROI 帧重新定位；旧版单独的断裂窗口遮挡开关需要补成具体遮挡区间。**启用 v2 后不要再与旧版交替使用。**
+- 进度默认保存在 `audits/phase1-timeline/dev-timeline-v2.json`（仅支持 `review_version=2` 的 v2 格式；早期 v1 草稿 `dev-timeline-87.json` 的自动迁移兜底已清退），随时可以关闭，下次启动自动接着标。
 
 ### 看片与快捷键速查
 

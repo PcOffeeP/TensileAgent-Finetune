@@ -189,7 +189,7 @@ def _has_rules(manifest):
 
 def _check_identity(recorded, expected):
     have, want = _compare_identity(recorded), _compare_identity(expected)
-    if have["rules_digest"] != want["rules_digest"]:
+    if not rules_registry.matches_recorded_rules(recorded.get("rules"), want["rules_digest"]):
         raise base.PilotError("rules digest differs: the generation rules changed since this batch was written")
     if (have["schema"], have["input_mode"], have["inputs"]) != (want["schema"], want["input_mode"], want["inputs"]):
         raise base.PilotError("input identity differs: the inputs, batch schema or input mode changed")

@@ -41,5 +41,5 @@
 
 ## 取代关系与失效条件
 
-- **取代关系**：本决定取代 [DEC-008](0008-finetune-base-model-and-sft-recipe.md) 中「离线五类生成式 QLoRA 作为正式训练主线」以及 [agent-handoff-contract-draft.md](../eval/agent-handoff-contract-draft.md) 中 `tensile-vlm/v5` 离线生成式跨仓草案；保留 [DEC-006](0006-eval-frame-sampling-and-model-lineup.md)、[DEC-007](0007-dev-test-dedup-exclusion.md) 与 [DEC-008](0008-finetune-base-model-and-sft-recipe.md) 关于主基座选型、源级三折隔离与近重复排除的有效结论。
+- **取代关系**：本决定取代 [DEC-008](0008-finetune-base-model-and-sft-recipe.md) 中「离线五类生成式 QLoRA 作为正式训练主线」以及已清退的旧 `tensile-vlm/v5` 离线生成式跨仓草案；保留 [DEC-006](0006-eval-frame-sampling-and-model-lineup.md)、[DEC-007](0007-dev-test-dedup-exclusion.md) 与 [DEC-008](0008-finetune-base-model-and-sft-recipe.md) 关于主基座选型、源级三折隔离与近重复排除的有效结论。
 - **失效条件**：当 Route B 4 头架构变更、新增/激活禁用分类槽位（如 `未夹紧`/`爆炸性断裂` 正式纳入监督）、采样窗口预算改变或进入 `eval-test-v1` 终测阶段时，须修订本决定或新增后续 DEC 记录。

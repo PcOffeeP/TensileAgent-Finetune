@@ -226,3 +226,28 @@ def stored_rules() -> dict:
     otherwise not read back equal to the dict it was produced from.
     """
     return {"digest": digest(), "fields": _jsonable(registry())}
+
+
+_RETIRED_VIRTUAL_RULE_FIELDS = {
+    "virtual_schema": "tensile-virtual-sub-video/1",
+    "virtual_window_seconds": 20,
+    "virtual_step_seconds": 15,
+    "virtual_role": "window",
+}
+
+
+def matches_recorded_rules(recorded_rules: dict | None, expected_digest: str) -> bool:
+    """Match current digest, or exact frozen pre-retirement real batch (all live real rules + 4 retired virtual constants)."""
+    if not isinstance(recorded_rules, dict):
+        return False
+    rec_digest = recorded_rules.get("digest")
+    if rec_digest == expected_digest:
+        return True
+    rec_fields = recorded_rules.get("fields")
+    if not isinstance(rec_fields, dict):
+        return False
+    expected_legacy = _jsonable({**registry(), **_RETIRED_VIRTUAL_RULE_FIELDS})
+    if rec_fields != expected_legacy:
+        return False
+    legacy_payload = json.dumps(expected_legacy, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return rec_digest == hashlib.sha256(legacy_payload.encode("utf-8")).hexdigest()
