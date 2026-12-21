@@ -26,7 +26,7 @@
 
 | 角色 | 仓库 / 工作区 | 职责与协作边界 |
 | --- | --- | --- |
-| 上游（虚拟数据） | `BlenderTensileVideo` | 提供只读整片虚拟数据集包，与真实数据物理隔离；旧 `video-V1` 与初代契约已清退，跨仓库流式对齐契约待上游完成 3:4 画幅调整后单独制定。 |
+| 上游（虚拟数据） | `BlenderTensileVideo` | 提供只读 3:4 源级虚拟数据集包，与真实数据物理隔离；现行跨仓传输契约为 [`tensile-virtual-dataset/2`](docs/virtual-dataset-contract-v2.md)（[`config/contracts/tensile_virtual_dataset_v2.json`](config/contracts/tensile_virtual_dataset_v2.json) + [`script/checks/virtual_dataset.py`](script/checks/virtual_dataset.py)），与下游模型头契约解耦。 |
 | 本仓库（数据与微调演进） | `TensileAgent-Finetune`（`main`） | 负责真实/虚拟数据治理、源时间轴与 ZPD 质检（`script/streaming_data/`）、Route B 四头 Jev 流式模型微调与 FastAPI 服务（`script/jev_cls/`），并保留旧离线五类评测/SFT 对照组。 |
 | 历史冻结线 | `archive/mVllm_2`（`main`，已归档） | 保留旧 `tensile-vlm/v4.1` 冻结链路、旧契约与历史结果证据，已独立只读归档，不作为本仓库的开发主线。 |
 | 下游（运行时与前端） | `TensileAgent` | Agent 决策运行时与 Web 工作台；当前仍运行冻结的 `v4.1` 契约，待本仓 Route B Fold 0 达标后在 Phase 3 统一按 `tensile-jev-4head/2`（`script/jev_cls/schema.py`）接入实时流式与曲线耦合。 |

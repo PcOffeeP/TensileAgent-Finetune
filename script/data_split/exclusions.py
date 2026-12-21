@@ -34,10 +34,13 @@ def _decode_json_object(text: str, label: str, error_cls: type[Exception] = Valu
         raise error_cls(f"{label}: invalid JSON ({exc})") from exc
 
 
+FORBIDDEN_TRAINING_ID_PREFIXES: tuple[str, ...] = ("veval_", "t1b_", "vval_", "vtest_")
+
+
 def assert_training_ids_allowed(*identifiers: Any, error_cls: type[Exception] = ValueError) -> None:
-    """The independent virtual diagnostic namespace is permanently held out of SFT."""
+    """Virtual eval/test and Track 1B diagnostic namespaces are permanently held out of training."""
     for value in identifiers:
-        if isinstance(value, str) and value.startswith("veval_"):
+        if isinstance(value, str) and value.startswith(FORBIDDEN_TRAINING_ID_PREFIXES):
             raise error_cls(f"virtual eval ID permanently forbidden in training: {value}")
 
 

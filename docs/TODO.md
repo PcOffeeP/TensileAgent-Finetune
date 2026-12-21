@@ -11,7 +11,7 @@
   - **共归档 14 组标准 Run + 1 组 5 模式时序敏感度探针就位**：在 [正式评测结果总入口](eval/runs/README.md) 与 [三画幅档完整必报项分档报告](eval/runs/width-band-breakdown.md) 共归档 `eval-dev-v1`（210 条 / 87 源）**14 组标准 Run** 与 **1 组时序敏感度探针**（含 2026-12-07 新归档的 `Qwen3-VL-8B-Instruct` 原生 `<video>` 8f/16f 基线及自动配对报告、`Qwen3-VL-8B-Instruct` 5 模式 1,050 请求时序探针，以及补齐静态快照/processor 逐帧像素上限核验并完成严格配对 Run B 的 `MiniCPM-V-4.5` 正式主榜）；`config/eval_paths.json` 已并列维护当前 Fold 0 训练集群 `gpu-cluster`（`ibgua05` / `10.64.199.65`，4× NVIDIA A40 46 GB）与备用训练机 `gpu-train`（`dell-Precision-3660` / `100.70.83.68`，1× RTX 4090 24 GB）真实路径，并已登记后续迁移目标集群 `liuyang@10.64.199.70`（待配免密并实探路径后补 profile）。
   - **旧离线生成式 SFT 主基座与 Fold 0 v1–v3 已封存归档（[DEC-008](decisions/0008-finetune-base-model-and-sft-recipe.md) → [DEC-009](decisions/0009-streaming-4head-jev-route-b.md)）**：主基座 **`Qwen3-VL-8B-Instruct`**、`vlm-sft` 环境（`transformers==4.57.6`）与三折隔离红线继续沿用；Fold 0 满编 886 条 16 帧离线生成式 SFT（v1/v2/v3）已于 2026-12-09 ~ 2026-12-10 在训练机完成并在 `eval-dev-v1 ∩ fold_0_val`（69 条）上归档于 [正式评测结果总入口](eval/runs/README.md)，现按 `DEC-009` **封存为论文 Ch3 对照组，不再启动旧 Fold 1/2 离线训练**。
   - **SFT 数据管线、评测扩展与质量护栏工具链已合入主线（PR #33–#34、PR #1–#5）**：双通道三折隔离 SFT 数据准备、三层帧血缘审计与 Colab 套件（[`script/five_label/five_label_sft/`](../script/five_label/five_label_sft/README.md)，PR #33 / #34 / #1）、时序敏感度与防捷径探针（[`temporal_probe.py`](../script/five_label/five_label_eval/temporal_probe.py)，PR #3，已完成零样本 1,050 请求实跑归档）、`8f/16f <video>` 评测链路与自动三画幅档分档报告（[`width_band_report.py`](../script/five_label/five_label_eval/width_band_report.py)，PR #4，已完成零样本 8f/16f 实跑归档）、B3 分层覆盖率看板/`pre` 推荐/防漂移盲审工具（[`b3_coverage.py`](../script/five_label/subvideo_review/b3_coverage.py) 与 [说明](subvideo-b3-coverage-and-drift.md)，PR #5）均已归整入 `script/five_label/`；旧版 `video-V1` 虚拟数据集与初代交接契约已清退。
-  - **虚拟视频路线更新**：旧版 `video-V1` 与初代虚拟补充测评设计方案已清退；上游虚拟视频待完成 3:4 画幅调整后再按新主线另行对齐跨仓契约。
+  - **虚拟视频路线更新**：旧版 `video-V1` 与初代 `tensile-virtual-dataset/1` 已清退；新版跨仓传输契约 [`tensile-virtual-dataset/2`](virtual-dataset-contract-v2.md)（双仓镜像 JSON 工件 + 哈希守卫 + 独立校验与防泄漏加载器）已定案落地。
 - **尚未启动项与最新路线切换（[DEC-009](decisions/0009-streaming-4head-jev-route-b.md)）**：旧离线生成式 Fold 0 v1/v2/v3 已封存为论文 Ch3 对照基线，**正式取消旧 Fold 1/2 离线训练与 `fold_0_val` 223 条旧切片续审**；新主线 **在线因果流式（12+4）+ Route B 四头 Jev 线性分类** 代码框架已通过 PR #23、#24、#25 合入 `main`，下一步进入 `§9` 的 Phase 1（110 源时间轴冻结与 ZPD 抽检）与 Phase 2（`cub20` Route B Fold 0 首轮训练）；固定封存测试集 `eval-test-v1` 终测与旧 `versioning` 晋级接入均**未执行**；`§8 SOURCE-RELABEL` 登记的 10 源 13 处源标注勘误已于 2026-12-11 按「四不动」原地修订结项（新 SHA-256 `b4c687ba…9a57d93e`）。
 
 | 编号与代号 | 任务名称 | 当前状态 | 当前关键进展／下一步 |
@@ -166,7 +166,7 @@
 - [x] 重生成后按新批次身份完成 B0 校准批（32/32，2026-11-23）与 B1 固定 test 批（314/314，2026-11-24）；旧批次 37 条修订按历史保留、不改写不删除。
 - [x] 清理 4 条既有 `facts.yaml` 原文消失条目（DF-022、DF-027、DF-047×2）：已于 PR #9（2026-11-21）归零（`gone = 0`）。
 - [ ] 结合人工审核反馈归纳重复问题；如确需调整规则或重生成真实／虚拟媒体，先提交方案并取得用户明确授权。
-- [x] 旧版 `video-V1` 虚拟视频滑窗脚本与 `tensile-virtual-dataset/1` 初代交接契约已清退；上游虚拟视频待完成 3:4 画幅改造后按 `DEC-009` 流式主线另行制定跨仓契约。
+- [x] 旧版 `video-V1` 虚拟视频滑窗脚本与 `tensile-virtual-dataset/1` 初代交接契约已清退；新版 3:4 源级跨仓传输契约 [`tensile-virtual-dataset/2`](virtual-dataset-contract-v2.md)（`config/contracts/tensile_virtual_dataset_v2.json` + `script/checks/virtual_dataset.py`）已落地。
 - [ ] 明确仅有断裂时间点（无帧号）时的源帧定位办法，以及人工审核完成后的数据发布接口。
 
 ### 完成标准
