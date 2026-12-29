@@ -720,6 +720,18 @@ function resetSourceOverride() {
     }
   } else if (workingState.source_state === '无法判断') {
     workingState.fracture_range_upper_sec = null;
+    if (workingState.fracture_range_lower_sec == null) {
+      workingState.fracture_range_lower_sec = e.fracture_range_lower_sec ?? orig.fracture_range_lower_sec ?? null;
+      workingState.boundary_reviewed = Boolean(e.boundary_reviewed);
+    }
+  } else {
+    // 范围断裂源：若试标精确帧曾清空区间上下界，恢复已保存的人工边界或原始 CSV 区间
+    if (workingState.fracture_range_lower_sec == null && workingState.fracture_range_upper_sec == null) {
+      const hasSavedBounds = e.fracture_range_lower_sec != null || e.fracture_range_upper_sec != null;
+      workingState.fracture_range_lower_sec = hasSavedBounds ? e.fracture_range_lower_sec : (orig.fracture_range_lower_sec ?? null);
+      workingState.fracture_range_upper_sec = hasSavedBounds ? e.fracture_range_upper_sec : (orig.fracture_range_upper_sec ?? null);
+      workingState.boundary_reviewed = hasSavedBounds ? Boolean(e.boundary_reviewed) : false;
+    }
   }
   changed();
 }

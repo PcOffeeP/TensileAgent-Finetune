@@ -405,3 +405,54 @@ def test_source_label_override_persists_and_passes_authority_check(tmp_path: Pat
     assert by_id["video_0056"]["original_source_meta"]["source_state"] == "无法判断"
     base_by_id = {s["source_id"]: s for s in build_timeline()["sources"]}
     check_authority(by_id["video_0056"], base_by_id["video_0056"])
+
+    # Range-fracture source video_0024 exposes original range bounds so resetting a trial exact-frame edit restores them.
+    v24 = by_id["video_0024"]
+    orig24 = v24["original_source_meta"]
+    assert orig24["fracture_range_lower_sec"] == v24["fracture_range_lower_sec"]
+    assert orig24["fracture_range_upper_sec"] == v24["fracture_range_upper_sec"]
+    assert orig24["fracture_range_lower_sec"] is not None and orig24["fracture_range_upper_sec"] is not None
+    # Simulate restoring original range bounds after trying an exact-frame edit -> both pending and reviewed saves pass.
+    r24_draft = reloaded.put(
+        "/api/sources/video_0024",
+        json={
+            "source_state": orig24["source_state"],
+            "authoritative_mode": orig24["authoritative_mode"],
+            "authoritative_site": orig24["authoritative_site"],
+            "t_frac_pre": None,
+            "t_frac_post": None,
+            "fracture_frame_pre": None,
+            "fracture_frame_post": None,
+            "fracture_range_lower_sec": orig24["fracture_range_lower_sec"],
+            "fracture_range_upper_sec": orig24["fracture_range_upper_sec"],
+            "boundary_reviewed": False,
+            "qa_status": "pending",
+        },
+    )
+    assert r24_draft.status_code == 200, r24_draft.text
+    r24_rev = reloaded.put(
+        "/api/sources/video_0024",
+        json={
+            "qa_updated_at": r24_draft.json()["qa_updated_at"],
+            "source_state": orig24["source_state"],
+            "authoritative_mode": orig24["authoritative_mode"],
+            "authoritative_site": orig24["authoritative_site"],
+            "t_frac_pre": None,
+            "t_frac_post": None,
+            "fracture_frame_pre": None,
+            "fracture_frame_post": None,
+            "fracture_range_lower_sec": orig24["fracture_range_lower_sec"],
+            "fracture_range_upper_sec": orig24["fracture_range_upper_sec"],
+            "boundary_reviewed": True,
+            "necking_status": "no_visible_necking",
+            "anomaly_records": [],
+            "anomaly_reviewed": True,
+            "qa_status": "reviewed",
+        },
+    )
+    assert r24_rev.status_code == 200, r24_rev.text
+    reloaded2 = TestClient(create_app(timeline_path, media_root=tmp_path))
+    v24_after = {s["source_id"]: s for s in reloaded2.get("/api/sources").json()["sources"]}["video_0024"]
+    assert v24_after["qa_status"] == "reviewed"
+    assert v24_after["fracture_range_lower_sec"] == orig24["fracture_range_lower_sec"]
+    assert v24_after["fracture_range_upper_sec"] == orig24["fracture_range_upper_sec"]

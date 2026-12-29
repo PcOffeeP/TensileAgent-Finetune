@@ -182,7 +182,11 @@ class TimelineStore:
             if original["fold_assignment"]["fold_0"] not in ("train", "val"):
                 continue
             sid = original["source_id"]
-            self._original_source_meta[sid] = {k: original[k] for k in OVERRIDABLE_SOURCE_FIELDS}
+            self._original_source_meta[sid] = {
+                **{k: original[k] for k in OVERRIDABLE_SOURCE_FIELDS},
+                "fracture_range_lower_sec": original.get("fracture_range_lower_sec"),
+                "fracture_range_upper_sec": original.get("fracture_range_upper_sec"),
+            }
             s = source_map[sid]
             override_orig = (s.get("source_label_override") or {}).get("original") if isinstance(s.get("source_label_override"), dict) else None
             if any(s.get(k) != original[k] for k in ("fold_assignment", "material_type", "duration_sec")):
