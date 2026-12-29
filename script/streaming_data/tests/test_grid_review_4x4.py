@@ -1,4 +1,4 @@
-"""Black-box acceptance tests for script.streaming_data.blind_review."""
+"""Black-box acceptance tests for script.streaming_data.grid_review_4x4."""
 from __future__ import annotations
 
 from html.parser import HTMLParser
@@ -14,11 +14,11 @@ import sys
 from PIL import Image
 import pytest
 
-from script.streaming_data.blind_review import (
+from script.streaming_data.grid_review_4x4 import (
     classify_review_group,
     evaluate_green_bin_verdict,
     load_review_items,
-    render_blind_review_html,
+    render_grid_review_4x4_html,
 )
 
 
@@ -319,7 +319,7 @@ def test_load_review_items_pairing_relpath_and_schedule_fallback(tmp_path: Path,
         val_rows=val_rows,
         with_schedule=with_schedule,
     )
-    outside_output = tmp_path / "nested" / "out" / "blind_review.html"
+    outside_output = tmp_path / "nested" / "out" / "grid_review_4x4.html"
     payload = load_review_items(review_dir, timeline_path, output_path=outside_output)
     items = payload["items"]
     assert len(items) == 5
@@ -430,7 +430,7 @@ def test_load_review_items_backfills_aux_fields_with_and_without_base_sources(tm
     assert len(payload2["items"]) == 1
 
 
-def test_render_blind_review_html_offline_escaping_and_node_verdict(tmp_path: Path) -> None:
+def test_render_grid_review_4x4_html_offline_escaping_and_node_verdict(tmp_path: Path) -> None:
     entries = [
         _make_entry("video_9001", fold_0_role="val"),
         _make_entry("video_9002", fold_0_role="train", audit_flags=["</script><script>alert('xss')</script>&"]),
@@ -452,7 +452,7 @@ def test_render_blind_review_html_offline_escaping_and_node_verdict(tmp_path: Pa
         tmp_path, entries=entries, train_rows=train_rows, val_rows=val_rows
     )
     payload = load_review_items(review_dir, timeline_path)
-    html = render_blind_review_html(payload)
+    html = render_grid_review_4x4_html(payload)
 
     lower_html = html.lower()
     assert "<script src" not in lower_html
@@ -476,7 +476,7 @@ def test_render_blind_review_html_offline_escaping_and_node_verdict(tmp_path: Pa
     assert lower_html.count("</script>") == len(parser.scripts)
     json_scripts = [body for attrs, body in parser.scripts if (attrs.get("type") or "").lower() == "application/json"]
     js_scripts = [body for attrs, body in parser.scripts if (attrs.get("type") or "").lower() != "application/json"]
-    assert js_scripts, "expected inline JavaScript in blind_review.html"
+    assert js_scripts, "expected inline JavaScript in grid_review_4x4.html"
     for body in json_scripts:
         assert "</script>" not in body.lower()
 
@@ -567,12 +567,12 @@ def test_cli_writes_html_and_rejects_protected_data_dir(tmp_path: Path) -> None:
     row = _make_sample("video_9001", split="train", t_end=2.0, last_frame_idx=20, qa_bin="train_green_bin")
     review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[entry], train_rows=[row], val_rows=[])
 
-    # Default output -> <review_dir>/blind_review.html
+    # Default output -> <review_dir>/grid_review_4x4.html
     ok = subprocess.run(
         [
             sys.executable,
             "-m",
-            "script.streaming_data.blind_review",
+            "script.streaming_data.grid_review_4x4",
             "--review-dir",
             str(review_dir),
             "--timeline",
@@ -584,7 +584,7 @@ def test_cli_writes_html_and_rejects_protected_data_dir(tmp_path: Path) -> None:
         check=False,
     )
     assert ok.returncode == 0, ok.stderr
-    default_html = review_dir / "blind_review.html"
+    default_html = review_dir / "grid_review_4x4.html"
     assert default_html.is_file() and default_html.stat().st_size > 0
 
     # Custom output outside review_dir keeps relative image path valid
@@ -593,7 +593,7 @@ def test_cli_writes_html_and_rejects_protected_data_dir(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "script.streaming_data.blind_review",
+            "script.streaming_data.grid_review_4x4",
             "--review-dir",
             str(review_dir),
             "--timeline",
@@ -611,13 +611,13 @@ def test_cli_writes_html_and_rejects_protected_data_dir(tmp_path: Path) -> None:
     assert "../review_dir/train_green_bin/video_9001_000020.png" in custom_html.read_text(encoding="utf-8")
 
     # Protected data/ path MUST be rejected before any write
-    forbidden = REPO_ROOT / "data" / "tmp_forbidden_blind_review.html"
+    forbidden = REPO_ROOT / "data" / "tmp_forbidden_grid_review_4x4.html"
     assert not forbidden.exists()
     bad = subprocess.run(
         [
             sys.executable,
             "-m",
-            "script.streaming_data.blind_review",
+            "script.streaming_data.grid_review_4x4",
             "--review-dir",
             str(review_dir),
             "--timeline",
@@ -661,7 +661,7 @@ def test_unreviewed_filter_mark_pass_does_not_skip_next_item(tmp_path: Path) -> 
         _make_sample("video_9001", split="val", t_end=3.0, last_frame_idx=22, qa_bin="val_all_review"),
     ]
     review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[entry], train_rows=[], val_rows=val_rows)
-    html = render_blind_review_html(load_review_items(review_dir, timeline_path))
+    html = render_grid_review_4x4_html(load_review_items(review_dir, timeline_path))
 
     parser = _ScriptExtractor()
     parser.feed(html)
@@ -851,7 +851,7 @@ def test_filter_mark_error_pins_note_and_exports_cleanly(tmp_path: Path) -> None
         _make_sample("video_9001", split="val", t_end=2.5, last_frame_idx=21, qa_bin="val_all_review"),
     ]
     r1, t1 = _write_fixture_bundle(tmp_path / "two", entries=[entry], train_rows=[], val_rows=rows_two)
-    html_two = render_blind_review_html(load_review_items(r1, t1))
+    html_two = render_grid_review_4x4_html(load_review_items(r1, t1))
 
     # 1a. unreviewed mode with [A, B]: mark A error ('2'), type note, export
     _run_viewer_js_harness(
@@ -903,7 +903,7 @@ if (report.decisions['video_9001:21'].decision !== 'pass' || report.decisions['v
 
     # 1c. unreviewed mode with only 1 item [A] remaining: mark A error ('2') -> #noteInput stays enabled
     r_one, t_one = _write_fixture_bundle(tmp_path / "one", entries=[entry], train_rows=[], val_rows=[rows_two[0]])
-    html_one = render_blind_review_html(load_review_items(r_one, t_one))
+    html_one = render_grid_review_4x4_html(load_review_items(r_one, t_one))
     _run_viewer_js_harness(
         tmp_path / "one_unrev",
         html_one,
@@ -964,7 +964,7 @@ def test_green_bin_seeded_shuffle_and_required_coverage(tmp_path: Path, total_n:
         )
 
         # End-to-end JS verdict checks on rendered 130-item viewer
-        html = render_blind_review_html(payload1)
+        html = render_grid_review_4x4_html(payload1)
         _run_viewer_js_harness(
             tmp_path / "js_cov",
             html,
@@ -1090,7 +1090,7 @@ def test_hotkey_repeat_guard_ignores_held_keys(tmp_path: Path) -> None:
         _make_sample("video_9001", split="val", t_end=3.0, last_frame_idx=22, qa_bin="val_all_review"),
     ]
     review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[entry], train_rows=[], val_rows=rows)
-    html = render_blind_review_html(load_review_items(review_dir, timeline_path))
+    html = render_grid_review_4x4_html(load_review_items(review_dir, timeline_path))
     _run_viewer_js_harness(
         tmp_path / "repeat",
         html,
@@ -1124,7 +1124,7 @@ def test_noop_jump_unreviewed_preserves_pinned_item_and_note(tmp_path: Path) -> 
         _make_sample("video_9001", split="val", t_end=2.5, last_frame_idx=21, qa_bin="val_all_review"),
     ]
     r_two, t_two = _write_fixture_bundle(tmp_path / "two", entries=[entry], train_rows=[], val_rows=rows_two)
-    html_two = render_blind_review_html(load_review_items(r_two, t_two))
+    html_two = render_grid_review_4x4_html(load_review_items(r_two, t_two))
 
     # Case A: pass filter with A and B both passed -> mark A error, no-op jump, edit note, export, clear
     _run_viewer_js_harness(
@@ -1168,7 +1168,7 @@ if (!rep.decisions['video_9001:21'] || rep.decisions['video_9001:21'].decision !
 
     # Case B: unreviewed filter with only 1 unreviewed item A left -> mark A error, no-op jump, edit note, export
     r_one, t_one = _write_fixture_bundle(tmp_path / "one", entries=[entry], train_rows=[], val_rows=[rows_two[0]])
-    html_one = render_blind_review_html(load_review_items(r_one, t_one))
+    html_one = render_grid_review_4x4_html(load_review_items(r_one, t_one))
     _run_viewer_js_harness(
         tmp_path / "case_b",
         html_one,
@@ -1201,7 +1201,7 @@ def test_80_item_green_bin_uses_total_80_denominator_and_wording(tmp_path: Path)
         for i in range(80)
     ]
     review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[entry], train_rows=rows, val_rows=[])
-    html = render_blind_review_html(load_review_items(review_dir, timeline_path))
+    html = render_grid_review_4x4_html(load_review_items(review_dir, timeline_path))
     _run_viewer_js_harness(
         tmp_path / "green80",
         html,
@@ -1228,3 +1228,16 @@ for (let slot = 60; slot <= 80; slot++) {
 }
 """,
     )
+
+
+def test_custom_output_url_encodes_reserved_chars_in_img_src(tmp_path: Path) -> None:
+    entry = _make_entry("video_9001", fold_0_role="val", audit_flags=[])
+    row = _make_sample("video_9001", split="val", t_end=2.0, last_frame_idx=30, qa_bin="val_all_review")
+    special_root = tmp_path / "review#1?q%20dir"
+    special_root.mkdir()
+    review_dir, timeline_path = _write_fixture_bundle(special_root, entries=[entry], train_rows=[], val_rows=[row])
+    custom_out = tmp_path / "export" / "custom_review.html"
+    payload = load_review_items(review_dir, timeline_path, output_path=custom_out)
+    img_src = payload["items"][0]["img_src"]
+    assert img_src == "../review%231%3Fq%2520dir/review_dir/val_all_review/video_9001_000030.png"
+    assert "#" not in img_src and "?" not in img_src

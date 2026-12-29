@@ -19,7 +19,7 @@
 | `init_timeline.py` | 读取勘误后 `data/annotation-table-full.csv`（含 `异常_未夹紧`、`异常_爆炸性断裂` 初值）、`data/sub_video/manifest.json`、三折划分与 `DEC-007` 排除清单，经 `ReviewApp.matches` 身份核验导出 110 源时间轴草案（含 `video_0024` 等断裂范围上下界、223 条 `fold_0_val` 跳审区间、异常未知/未定位标记与审计标记；拒绝写入 `data/` 受保护目录） |
 | `derive_labels.py` | 确定性四头标签派生 `derive_streaming_target()`（含颈缩前兆预警 `is_pre_fracture_warning`、4 维 `head_aux`/`aux_mask`：`视频异常 / 界面分离 / 未夹紧 / 爆炸性断裂`，以及未知/未定位/遮挡屏蔽）及与 `script/jev_cls/schema.py` 对齐的阶段门控 `apply_inference_gate()`（`DISABLED_SLOTS = ()`） |
 | `qa_gate.py` | ZPD 三尺度分筐 `classify_sample_bin()`（强制校验非空 `fold_assignment` 与当前折一致，拒绝固定 test 源进入训练/验证；黄筐路由所有审计/待判/未定位异常/未定位未夹紧/边界样本）、绿筐 `59-0 / 118-1` 验收判定 `evaluate_green_bin_audit()` 与 4×4 拼图渲染 `render_4x4_contact_sheet()` |
-| `blind_review.py` | 零后端离线单文件 HTML 盲审页生成器：按 `val_all_review` → `train_yellow_high_risk` → `train_green_bin` → `train_yellow_audit_only` 四组优先队列分组，强制 `source_id + last_frame_idx` 1:1 配对防孤立 PNG，盲态隐藏 `stage` 与四头真值直到按 `Space` 揭晓，内置 `localStorage` 断点续审、小绿筐全审/熔断判定及一键导出 `audit-report.json` |
+| `grid_review_4x4.py` | 零后端离线单文件 HTML 4×4 多框审查页生成器：按 `val_all_review` → `train_yellow_high_risk` → `train_green_bin` → `train_yellow_audit_only` 四组优先队列分组，强制 `source_id + last_frame_idx` 1:1 配对防孤立 PNG，揭晓前隐藏 `stage` 与四头真值直到按 `Space` 揭晓，内置 `localStorage` 断点续审、小绿筐全审/熔断判定及一键导出 `audit-report.json` |
 
 ## 2. 常用命令
 
@@ -30,8 +30,8 @@
 # 启动 Phase 1 本地网页版原视频事件时间轴标注工具（仅监听本机回环，自动续标）
 .venv/bin/python -m script.streaming_data.timeline_annotator --port 8767
 
-# 生成零后端单文件离线盲审页面（默认输出到 <review-dir>/blind_review.html，禁止写入 data/）
-.venv/bin/python -m script.streaming_data.blind_review \
+# 生成零后端单文件离线 4×4 多框审查页面（默认输出到 <review-dir>/grid_review_4x4.html，禁止写入 data/）
+.venv/bin/python -m script.streaming_data.grid_review_4x4 \
   --review-dir audits/phase1-review-fold0-r4 \
   --timeline audits/phase1-timeline/dev-timeline-v2.json
 

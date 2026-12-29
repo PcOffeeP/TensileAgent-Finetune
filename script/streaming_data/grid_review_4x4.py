@@ -1,7 +1,7 @@
-"""Generate a zero-backend, single-file offline HTML blind-review viewer (`blind_review.html`).
+"""Generate a zero-backend, single-file offline HTML 4x4 grid review viewer (`grid_review_4x4.html`).
 
 Run with:
-  .venv/bin/python -m script.streaming_data.blind_review \
+  .venv/bin/python -m script.streaming_data.grid_review_4x4 \
     --review-dir audits/phase1-review-fold0-r4 \
     --timeline audits/phase1-timeline/dev-timeline-v2.json
 """
@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import random
 from tempfile import TemporaryDirectory
+from urllib.parse import quote
 
 from PIL import Image
 
@@ -169,7 +170,7 @@ def load_review_items(
     """Load, strictly validate, and pair JSONL review rows with 4x4 collages and timeline metadata."""
     review_dir = Path(review_dir)
     timeline_path = Path(timeline_path)
-    out_path = Path(output_path) if output_path is not None else (review_dir / "blind_review.html")
+    out_path = Path(output_path) if output_path is not None else (review_dir / "grid_review_4x4.html")
     out_parent = out_path.resolve().parent
 
     jsonl_paths = [p for p in (review_dir / "train.jsonl", review_dir / "val.jsonl") if p.is_file()]
@@ -238,7 +239,7 @@ def load_review_items(
                 if actual_sha256 != sched_entry["timeline_sha256"]:
                     raise ValueError(
                         f"timeline_sha256 mismatch for source {sid!r}: timeline does not match schedule.json; "
-                        "regenerate the review dataset before generating blind_review.html"
+                        "regenerate the review dataset before generating grid_review_4x4.html"
                     )
             verified_timeline_sources.add(sid)
 
@@ -276,7 +277,8 @@ def load_review_items(
         matched_collages.add(collage_path.resolve())
 
         group = classify_review_group(row, entry)
-        img_src = Path(os.path.relpath(collage_path.resolve(), out_parent)).as_posix()
+        rel_posix = Path(os.path.relpath(collage_path.resolve(), out_parent)).as_posix()
+        img_src = quote(rel_posix, safe="/")
 
         if isinstance(row.get("fold"), str):
             folds_seen.add(row["fold"])
@@ -434,7 +436,7 @@ _HTML_TEMPLATE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TensileAgent 流式样本盲审台</title>
+<title>TensileAgent 4×4 多框审查台</title>
 <style>
 :root {
   color-scheme: dark;
@@ -708,7 +710,7 @@ header {
 <body>
 <header>
   <div class="brand">
-    <h1>TensileAgent 流式样本盲审台</h1>
+    <h1>TensileAgent 4×4 多框审查台</h1>
     <span id="metaPill" class="pill mono"></span>
     <span id="overallPill" class="pill mono"></span>
     <span id="greenPill" class="pill mono"></span>
@@ -746,7 +748,7 @@ header {
       <div id="greenBannerErrors" class="banner-errors"></div>
     </div>
     <div class="canvas-wrap">
-      <img id="collageImg" alt="4x4 盲审拼图">
+      <img id="collageImg" alt="4×4 多框拼图">
       <div id="imgFallback" class="img-fallback" hidden></div>
     </div>
     <div class="nav-bar">
@@ -761,7 +763,7 @@ header {
   <aside class="side-col">
     <section class="card">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <h2>盲审前可见信息</h2>
+        <h2>揭晓前可见信息</h2>
         <span id="decisionBadge" class="status-badge status-unreviewed"></span>
       </div>
       <dl id="preMetaList" class="meta-grid"></dl>
@@ -1669,8 +1671,8 @@ function evaluateGreenBinVerdict(
 """
 
 
-def render_blind_review_html(payload: dict) -> str:
-    """Render a zero-backend, zero-external-dep single-file blind-review HTML document."""
+def render_grid_review_4x4_html(payload: dict) -> str:
+    """Render a zero-backend, zero-external-dep single-file 4x4 grid review HTML document."""
     return _HTML_TEMPLATE.replace("__PAYLOAD_JSON__", _safe_inline_json(payload))
 
 
@@ -1678,18 +1680,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--review-dir", type=Path, required=True, help="Directory with JSONL files and 4x4 collages")
     parser.add_argument("--timeline", type=Path, required=True, help="Reviewed source timeline JSON")
-    parser.add_argument("--output", type=Path, default=None, help="Output HTML path (default: <review-dir>/blind_review.html)")
+    parser.add_argument("--output", type=Path, default=None, help="Output HTML path (default: <review-dir>/grid_review_4x4.html)")
     args = parser.parse_args(argv)
 
-    raw_output = args.output if args.output is not None else (args.review_dir / "blind_review.html")
+    raw_output = args.output if args.output is not None else (args.review_dir / "grid_review_4x4.html")
     safe_output = assert_safe_output_path(raw_output)
 
     payload = load_review_items(args.review_dir, args.timeline, output_path=safe_output)
-    html = render_blind_review_html(payload)
+    html = render_grid_review_4x4_html(payload)
 
     safe_output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=safe_output.parent) as staging:
-        tmp_path = Path(staging) / "blind_review.html"
+        tmp_path = Path(staging) / "grid_review_4x4.html"
         tmp_path.write_text(html, encoding="utf-8")
         tmp_path.replace(safe_output)
 
