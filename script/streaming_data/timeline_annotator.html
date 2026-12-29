@@ -1,1585 +1,476 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8" />
-<link rel="icon" href="data:,">
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Phase 1 原视频事件时间轴标注工具（87 有效开发源）</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>原视频事件时间轴标注工具 · Phase 1</title>
 <style>
-  :root {
-    --bg: #0b0f16;
-    --panel: #131922;
-    --panel-elevated: #161e2a;
-    --card: #1a222e;
-    --card-hover: #202a38;
-    --input-bg: #0f141d;
-    --border: #2a3444;
-    --border-strong: #3b4a62;
-
-    --text: #eef2f7;
-    --text-secondary: #cbd5e1;
-    --muted: #9aa8bc;
-
-    --red: #f87171;
-    --red-soft: rgba(248, 113, 113, 0.16);
-    --red-text: #fca5a5;
-
-    --orange: #fb923c;
-    --orange-soft: rgba(251, 146, 60, 0.16);
-    --orange-text: #fdba74;
-
-    --purple: #a78bfa;
-    --purple-soft: rgba(167, 139, 250, 0.16);
-    --purple-text: #d8b4fe;
-
-    --teal: #2dd4bf;
-    --teal-soft: rgba(45, 212, 191, 0.16);
-    --teal-text: #5eead4;
-
-    --yellow: #facc15;
-    --yellow-soft: rgba(250, 204, 21, 0.16);
-    --yellow-text: #fde047;
-
-    --rose: #e11d48;
-    --rose-soft: rgba(225, 29, 72, 0.2);
-    --rose-text: #fda4af;
-
-    --green: #34d399;
-    --green-soft: rgba(52, 211, 153, 0.16);
-    --green-text: #6ee7b7;
-
-    --sky: #38bdf8;
-    --sky-soft: rgba(56, 189, 248, 0.16);
-    --sky-text: #7dd3fc;
-
-    --radius-sm: 6px;
-    --radius-md: 8px;
-    --radius-lg: 10px;
-    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
-  }
-
-  * { box-sizing: border-box; }
-
-  html, body {
-    height: 100%;
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--sans);
-    font-size: 14px;
-    line-height: 1.55;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  body {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  /* Custom subtle dark scrollbars */
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: #2c3749; border-radius: 999px; }
-  ::-webkit-scrollbar-thumb:hover { background: #3e4e68; }
-
-  /* Focus ring for accessibility */
-  button:focus-visible,
-  select:focus-visible,
-  input:focus-visible,
-  textarea:focus-visible {
-    outline: 2px solid var(--sky);
-    outline-offset: 1px;
-  }
-
-  /* Top Bar */
-  header {
-    height: 52px;
-    padding: 0 18px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-shrink: 0;
-  }
-
-  .header-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-
-  .brand-title {
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-    color: var(--text);
-    white-space: nowrap;
-  }
-
-  .header-right {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-
-  .progress-wrap {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-shrink: 0;
-  }
-
-  .progress-bar {
-    width: 110px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--input-bg);
-    border: 1px solid var(--border);
-    overflow: hidden;
-  }
-
-  .progress-fill {
-    height: 100%;
-    width: 0%;
-    background: var(--green);
-    border-radius: 999px;
-    transition: width 0.25s ease;
-  }
-
-  #savePathText {
-    color: var(--muted);
-    font-size: 12.5px;
-    font-family: var(--mono);
-    max-width: 24vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* Pills & Badges */
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.3;
-    background: var(--sky-soft);
-    color: var(--sky-text);
-    white-space: nowrap;
-  }
-  .pill.muted { background: #212a38; color: var(--text-secondary); font-weight: 500; }
-  .pill.green { background: var(--green-soft); color: var(--green-text); }
-  .pill.red { background: var(--red-soft); color: var(--red-text); }
-  .pill.orange { background: var(--orange-soft); color: var(--orange-text); }
-  .pill.purple { background: var(--purple-soft); color: var(--purple-text); }
-  .pill.teal { background: var(--teal-soft); color: var(--teal-text); }
-  .pill.yellow { background: var(--yellow-soft); color: var(--yellow-text); }
-  .pill.rose { background: var(--rose-soft); color: var(--rose-text); }
-
-  /* Main 3-Column Grid */
-  main {
-    flex: 1;
-    display: grid;
-    grid-template-columns: 260px minmax(0, 1fr) 440px;
-    min-height: 0;
-  }
-
-  aside, section {
-    min-height: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-  }
-
-  /* Left Sidebar */
-  .sidebar {
-    background: var(--panel);
-    border-right: 1px solid var(--border);
-  }
-
-  .filter-bar {
-    padding: 12px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    flex-shrink: 0;
-  }
-
-  .filter-bar input {
-    width: 100%;
-    padding: 8px 11px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--input-bg);
-    color: var(--text);
-    font-size: 14px;
-    line-height: 1.4;
-  }
-
-  .filter-bar input::placeholder { color: var(--muted); }
-  .filter-bar input:focus { border-color: var(--sky); }
-
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .chip {
-    border: 1px solid var(--border);
-    background: var(--card);
-    color: var(--text-secondary);
-    border-radius: var(--radius-sm);
-    padding: 4px 8px;
-    font-size: 12.5px;
-    font-weight: 500;
-    line-height: 1.35;
-    cursor: pointer;
-    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-  }
-
-  .chip:hover {
-    background: var(--card-hover);
-    border-color: var(--border-strong);
-    color: var(--text);
-  }
-
-  .chip.active {
-    background: var(--sky);
-    color: #061522;
-    border-color: var(--sky);
-    font-weight: 700;
-  }
-
-  .list-summary {
-    padding: 7px 12px;
-    font-size: 12.5px;
-    color: var(--muted);
-    border-bottom: 1px solid rgba(42, 52, 68, 0.55);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-shrink: 0;
-  }
-
-  .source-list {
-    flex: 1;
-    overflow-y: auto;
-    padding: 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .source-item {
-    padding: 9px 11px;
-    border-radius: var(--radius-md);
-    border: 1px solid transparent;
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    transition: background 0.12s ease, border-color 0.12s ease;
-  }
-
-  .source-item:hover {
-    background: var(--card);
-    border-color: var(--border);
-  }
-
-  .source-item.active {
-    background: #1d2d44;
-    border-color: var(--sky);
-  }
-
-  .source-item .row1 {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text);
-  }
-
-  .source-item .dur {
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
-
-  .source-item .row2 {
-    display: flex;
-    gap: 5px;
-    flex-wrap: wrap;
-    font-size: 12.5px;
-    color: var(--muted);
-    align-items: center;
-  }
-
-  .mini-tag {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 6px;
-    border-radius: 4px;
-    font-size: 11.5px;
-    font-weight: 600;
-    line-height: 1.4;
-  }
-  .mini-tag.red { background: var(--red-soft); color: var(--red-text); }
-  .mini-tag.purple { background: var(--purple-soft); color: var(--purple-text); }
-  .mini-tag.teal { background: var(--teal-soft); color: var(--teal-text); }
-  .mini-tag.rose { background: var(--rose-soft); color: var(--rose-text); }
-
-  /* Center Player & Timeline Column */
-  .center {
-    padding: 10px 16px;
-    gap: 8px;
-    background: var(--bg);
-    overflow-y: auto;
-  }
-
-  .player-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: nowrap;
-    flex-shrink: 0;
-  }
-
-  .time-readout {
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
-    flex-wrap: wrap;
-    font-variant-numeric: tabular-nums;
-  }
-
-  #curSourceTitle {
-    font-family: var(--mono);
-    font-size: 17px;
-    font-weight: 700;
-    color: var(--text);
-    letter-spacing: -0.01em;
-  }
-
-  #timeText {
-    font-family: var(--mono);
-    font-size: 17px;
-    font-weight: 600;
-    color: var(--sky-text);
-    font-variant-numeric: tabular-nums;
-  }
-
-  #frameText {
-    font-family: var(--mono);
-    font-size: 13px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .segmented {
-    display: inline-flex;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 3px;
-    gap: 3px;
-  }
-
-  .segmented button {
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--text-secondary);
-    padding: 5px 12px;
-    font-size: 13.5px;
-    border-radius: var(--radius-sm);
-  }
-
-  .segmented button:hover {
-    color: var(--text);
-    background: rgba(255, 255, 255, 0.04);
-    border-color: transparent;
-  }
-
-  .segmented button.active-tab {
-    background: #233856;
-    border-color: var(--sky);
-    color: #ffffff;
-    font-weight: 600;
-  }
-
-  .video-wrap {
-    flex: 1;
-    min-height: 200px;
-    background: #04060a;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    position: relative;
-  }
-
-  video {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    outline: none;
-  }
-
-  /* Buttons */
-  button {
-    font-family: var(--sans);
-    background: var(--card);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 7px 12px;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 1.35;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    white-space: nowrap;
-    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-  }
-
-  button:hover:not(:disabled) {
-    background: var(--card-hover);
-    border-color: var(--border-strong);
-  }
-
-  button.primary {
-    background: var(--sky);
-    color: #061826;
-    border-color: var(--sky);
-    font-weight: 700;
-  }
-  button.primary:hover:not(:disabled) {
-    background: #58c8fa;
-    border-color: #58c8fa;
-  }
-
-  button.success {
-    background: var(--green);
-    color: #042419;
-    border-color: var(--green);
-    font-weight: 700;
-  }
-  button.success:hover:not(:disabled) {
-    background: #4be0aa;
-    border-color: #4be0aa;
-  }
-
-  button.danger {
-    background: #3b1720;
-    color: var(--rose-text);
-    border-color: #702638;
-  }
-  button.danger:hover:not(:disabled) {
-    background: #4e1e2a;
-    border-color: var(--rose);
-  }
-
-  button.ghost {
-    background: transparent;
-    border-color: var(--border);
-    color: var(--text-secondary);
-  }
-  button.ghost:hover:not(:disabled) {
-    background: var(--card);
-    color: var(--text);
-  }
-
-  button.active-tab {
-    background: #233856;
-    border-color: var(--sky);
-    color: #ffffff;
-    font-weight: 600;
-  }
-
-  button.time-jump {
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 13.5px;
-    background: var(--input-bg);
-    border-color: var(--border-strong);
-    color: var(--sky-text);
-    padding: 6px 10px;
-  }
-  button.time-jump:hover:not(:disabled) {
-    border-color: var(--sky);
-    background: #142235;
-  }
-
-  button.btn-sm {
-    padding: 5px 10px;
-    font-size: 13px;
-  }
-
-  button:disabled {
-    opacity: 0.42;
-    cursor: not-allowed;
-  }
-
-  .kbd {
-    font-family: var(--mono);
-    font-size: 11.5px;
-    font-weight: 600;
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: rgba(11, 15, 22, 0.72);
-    border: 1px solid rgba(154, 168, 188, 0.35);
-    color: var(--text-secondary);
-    line-height: 1.3;
-  }
-
-  button.primary .kbd,
-  button.success .kbd {
-    background: rgba(6, 24, 38, 0.16);
-    border-color: rgba(6, 24, 38, 0.32);
-    color: #061826;
-  }
-
-  /* Controls Toolbar */
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: center;
-    justify-content: space-between;
-    flex-shrink: 0;
-  }
-
-  .btn-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-  }
-
-  .rate-label {
-    font-size: 13px;
-    color: var(--muted);
-    margin-right: 2px;
-  }
-
-  /* Timeline Box */
-  .timeline-box {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: 12px 14px;
-    flex-shrink: 0;
-  }
-
-  .track-outer {
-    position: relative;
-  }
-
-  .track {
-    position: relative;
-    height: 40px;
-    background: var(--input-bg);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    cursor: pointer;
-    overflow: hidden;
-  }
-
-  .track:hover {
-    border-color: var(--border-strong);
-  }
-
-  .track-span {
-    position: absolute;
-    top: 4px;
-    bottom: 4px;
-    border-radius: 3px;
-    pointer-events: none;
-  }
-
-  .track-span.anom {
-    z-index: 2;
-    background: rgba(250, 204, 21, 0.34);
-    border-top: 2px solid var(--yellow);
-    border-bottom: 2px solid var(--yellow);
-  }
-
-  .track-span.severe {
-    z-index: 3;
-    background: rgba(225, 29, 72, 0.56);
-    border-top: 2px solid #fb7185;
-    border-bottom: 2px solid #fb7185;
-  }
-
-  .track-span.frac-range {
-    z-index: 3;
-    background: rgba(248, 113, 113, 0.36);
-    border-left: 2px solid var(--red);
-    border-right: 2px solid var(--red);
-  }
-
-  .track-marker {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    z-index: 4;
-    pointer-events: none;
-    transform: translateX(-50%);
-  }
-
-  .track-draft {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 0;
-    border-left: 2px dashed var(--yellow);
-    z-index: 6;
-    pointer-events: none;
-  }
-
-  .track-dot {
-    position: absolute;
-    bottom: 3px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--sky);
-    box-shadow: 0 0 0 1.5px rgba(11, 15, 22, 0.85);
-    z-index: 5;
-    transform: translateX(-50%);
-    pointer-events: none;
-  }
-
-  .track-playhead {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    background: #ffffff;
-    z-index: 7;
-    pointer-events: none;
-    transform: translateX(-50%);
-  }
-
-  .track-playhead::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    border-left: 5px solid transparent;
-    border-right: 5px solid transparent;
-    border-top: 6px solid #ffffff;
-  }
-
-  .track-hover-line {
-    position: absolute;
-    top: 1px;
-    bottom: 1px;
-    width: 1px;
-    background: rgba(238, 242, 247, 0.55);
-    z-index: 8;
-    pointer-events: none;
-    display: none;
-  }
-
-  .track-hover-tip {
-    position: absolute;
-    bottom: calc(100% + 6px);
-    transform: translateX(-50%);
-    background: #0b0f16;
-    color: var(--text);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    padding: 3px 8px;
-    font-family: var(--mono);
-    font-size: 12.5px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    pointer-events: none;
-    z-index: 20;
-    display: none;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-  }
-
-  .legend {
-    display: flex;
-    gap: 10px 16px;
-    flex-wrap: wrap;
-    font-size: 12.5px;
-    color: var(--text-secondary);
-    margin-top: 9px;
-  }
-
-  .legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
-    display: inline-block;
-    flex-shrink: 0;
-  }
-
-  /* Live 12+4 Stream Preview Strip (directly under timeline) */
-  .preview-box {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: 11px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-    flex-shrink: 0;
-  }
-
-  .preview-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .preview-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--text);
-  }
-
-  .preview-body {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .preview-status-msg {
-    font-size: 13.5px;
-    color: var(--muted);
-    padding: 4px 0;
-  }
-
-  .preview-core-row {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .preview-cell {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 7px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .preview-cell .k {
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-
-  .preview-cell .v {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .preview-aux-row {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .preview-aux-row.cols-2 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .aux-chip {
-    background: var(--input-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 6px 9px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    font-size: 13px;
-    min-width: 0;
-  }
-
-  .aux-chip .aux-name {
-    color: var(--text-secondary);
-    white-space: nowrap;
-  }
-
-  .aux-chip .aux-val {
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    font-weight: 700;
-    font-size: 13px;
-    color: var(--text);
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-  }
-
-  .aux-chip .aux-mask {
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--muted);
-    background: #1b2433;
-    padding: 1px 5px;
-    border-radius: 4px;
-  }
-
-  .aux-chip.is-pos {
-    border-color: rgba(251, 146, 60, 0.55);
-    background: rgba(251, 146, 60, 0.1);
-  }
-  .aux-chip.is-pos .aux-val { color: var(--orange-text); }
-
-  .aux-chip.is-masked {
-    opacity: 0.72;
-  }
-
-  /* Right Annotation Workbench */
-  .right {
-    background: var(--panel);
-    border-left: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .right-scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 14px 16px 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .right [hidden] { display: none !important; }
-
-  .card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: 13px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .card.ref-card {
-    background: #161e2b;
-    border-color: #2f3c50;
-  }
-
-  .card-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .card-title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-width: 0;
-  }
-
-  .step-num {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #253349;
-    border: 1px solid #3c4f6e;
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .step-num.done {
-    background: var(--green-soft);
-    border-color: rgba(52, 211, 153, 0.5);
-    color: var(--green-text);
-  }
-
-  .card h3 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--text);
-    line-height: 1.35;
-  }
-
-  /* Source Reference Tags */
-  .meta-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 7px;
-  }
-
-  .meta-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--input-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 4px 9px;
-    font-size: 13px;
-    line-height: 1.35;
-  }
-
-  .meta-tag .mk {
-    color: var(--muted);
-    font-size: 12.5px;
-  }
-
-  .meta-tag .mv {
-    color: var(--text);
-    font-weight: 600;
-  }
-
-  .meta-tag.frac-tag {
-    border-color: rgba(248, 113, 113, 0.45);
-    background: rgba(248, 113, 113, 0.09);
-  }
-  .meta-tag.frac-tag .mv {
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    color: var(--red-text);
-    font-size: 12.5px;
-  }
-
-  .flags-callout {
-    background: rgba(250, 204, 21, 0.1);
-    border: 1px solid rgba(250, 204, 21, 0.35);
-    color: var(--yellow-text);
-    border-radius: var(--radius-sm);
-    padding: 7px 10px;
-    font-size: 13px;
-    line-height: 1.45;
-  }
-
-  /* Form Controls in Right Column */
-  .sub-block {
-    background: rgba(15, 20, 29, 0.58);
-    border: 1px solid rgba(42, 52, 68, 0.85);
-    border-radius: var(--radius-md);
-    padding: 10px 11px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .sub-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .sub-label {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text);
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-  }
-
-  .hint-text {
-    font-size: 13px;
-    color: var(--muted);
-    line-height: 1.5;
-  }
-
-  .hint-text.warn { color: var(--yellow-text); }
-  .hint-text.teal { color: var(--teal-text); }
-
-  .field-row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-
-  .right select {
-    background: var(--input-bg);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 7px 32px 7px 11px;
-    font-family: var(--sans);
-    font-size: 14px;
-    line-height: 1.4;
-    min-height: 36px;
-    flex: 1;
-    min-width: 150px;
-    cursor: pointer;
-    appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%239aa8bc' d='M2.5 4.25L6 7.75l3.5-3.5'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 10px center;
-  }
-
-  .right select:hover { border-color: var(--border-strong); }
-  .right select option { background: #131922; color: var(--text); }
-  .right select option:disabled { color: #64748b; }
-
-  .check-label {
-    display: flex;
-    align-items: flex-start;
-    gap: 9px;
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--text-secondary);
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .check-label input[type="checkbox"] {
-    width: 17px;
-    height: 17px;
-    margin-top: 2px;
-    accent-color: var(--sky);
-    flex-shrink: 0;
-    cursor: pointer;
-  }
-
-  .check-label.disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .bounds-summary {
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 13px;
-    color: var(--text-secondary);
-    background: var(--input-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 6px 10px;
-  }
-
-  /* Anomaly Spans List */
-  .span-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .span-empty {
-    font-size: 13px;
-    color: var(--muted);
-    padding: 6px 10px;
-    background: var(--input-bg);
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-sm);
-  }
-
-  .span-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    background: var(--input-bg);
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--yellow);
-    border-radius: var(--radius-sm);
-    padding: 6px 9px;
-  }
-
-  .span-item.is-severe {
-    border-left-color: var(--rose);
-    background: rgba(225, 29, 72, 0.08);
-  }
-
-  .span-jump {
-    flex: 1;
-    justify-content: flex-start;
-    background: transparent;
-    border-color: transparent;
-    padding: 3px 6px;
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 13px;
-    color: var(--text);
-    text-align: left;
-  }
-
-  .span-jump:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: transparent;
-  }
-
-  .span-type-badge {
-    font-family: var(--sans);
-    font-size: 12px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 4px;
-    flex-shrink: 0;
-  }
-
-  .span-type-badge.normal {
-    background: var(--yellow-soft);
-    color: var(--yellow-text);
-  }
-
-  .span-type-badge.severe {
-    background: var(--rose-soft);
-    color: var(--rose-text);
-  }
-
-  /* Sticky Right Footer */
-  .right-footer {
-    flex-shrink: 0;
-    background: var(--panel-elevated);
-    border-top: 1px solid var(--border-strong);
-    padding: 12px 16px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.28);
-  }
-
-  .footer-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 13px;
-    color: var(--text-secondary);
-    font-weight: 600;
-  }
-
-  .right-footer textarea {
-    width: 100%;
-    background: var(--input-bg);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 8px 10px;
-    font-family: var(--sans);
-    font-size: 14px;
-    line-height: 1.45;
-    resize: vertical;
-    min-height: 54px;
-    max-height: 120px;
-  }
-
-  .right-footer textarea::placeholder { color: var(--muted); }
-  .right-footer textarea:focus { border-color: var(--sky); }
-
-  .footer-actions {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .footer-actions .btn-review {
-    flex: 1;
-    padding: 9px 14px;
-    font-size: 14.5px;
-  }
-
-  .footer-actions .btn-draft {
-    padding: 9px 13px;
-  }
-
-  /* Toast Notification */
-  .toast {
-    position: fixed;
-    bottom: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 10px 18px;
-    border-radius: var(--radius-md);
-    background: #133126;
-    border: 1px solid var(--green);
-    color: #dcfce7;
-    font-size: 14px;
-    font-weight: 600;
-    display: none;
-    z-index: 100;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
-  }
-
-  .toast.err {
-    background: #421720;
-    border-color: var(--red);
-    color: #ffe4e6;
-  }
-
-  /* Responsive Adjustments */
-  @media (max-width: 1340px) {
-    main { grid-template-columns: 236px minmax(0, 1fr) 410px; }
-  }
-
-  @media (max-width: 1140px) {
-    main { grid-template-columns: 210px minmax(0, 1fr) 370px; }
-    .preview-core-row,
-    .preview-aux-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-
-  @media (max-width: 960px) {
-    body { overflow: auto; height: auto; }
-    main { grid-template-columns: 1fr; overflow: visible; }
-    aside, section { overflow: visible; }
-    .sidebar { border-right: none; border-bottom: 1px solid var(--border); max-height: 300px; }
-    .right { border-left: none; border-top: 1px solid var(--border); }
-    .right-scroll { overflow: visible; }
-    .right-footer { position: sticky; bottom: 0; }
-    .video-wrap { min-height: 280px; }
-  }
+:root {
+  color-scheme: dark;
+  --base: #171819;
+  --panel: #202223;
+  --raised: #2c2e30;
+  --edge: #393c3e;
+  --ink: #eceeef;
+  --dim: #a7acaf;
+  --green: #8cceae;
+  --amber: #e1b36c;
+  --red: #ef8880;
+  --blue: #9bc7eb;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body {
+  margin:0; height:100vh; overflow:hidden; display:grid; grid-template:44px minmax(0,1fr) / minmax(0,1fr);
+  background:var(--base); color:var(--ink); font:13px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+h1,h2,h3,p { margin:0 }
+h1,h2,h3,strong { font-size:13px; font-weight:600 }
+small,.hint { font-size:11.5px; color:var(--dim) }
+button,input,select,textarea { color:inherit; font:inherit; border:1px solid var(--edge); border-radius:4px }
+button,select { cursor:pointer; background:var(--raised); padding:4px 9px; white-space:nowrap }
+button:hover:not(:disabled),select:hover { background:#393c3e; border-color:#575b5d }
+button:disabled { opacity:.42; cursor:not-allowed }
+:focus-visible { outline:2px solid var(--blue); outline-offset:-2px }
+input,textarea { width:100%; background:#191a1b; padding:6px 9px; min-width:0 }
+input[type=checkbox] { width:auto; accent-color:var(--green); margin:0 }
+textarea { resize:none; height:44px; line-height:1.35 }
+input::placeholder,textarea::placeholder { color:#91979a }
+kbd { font:11px var(--mono); margin-left:4px; opacity:.76 }
+svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none }
+button svg { vertical-align:middle; margin-top:-2px }
+.row,header,.bar { display:flex; align-items:center; gap:8px }
+.between,.bar { justify-content:space-between }
+.bar { padding:0 14px; height:42px; flex:none; border-bottom:1px solid var(--edge) }
+.stack { display:flex; flex-direction:column; min-width:0; min-height:0 }
+.scroll { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:#515456 transparent }
+.mono { font-family:var(--mono) }
+.ellipsis { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.quiet { color:var(--dim); background:none; border-color:transparent }
+.warn { color:var(--amber) }
+.error { color:var(--red); overflow-wrap:anywhere }
+header { gap:14px; padding:0 16px; border-bottom:1px solid #101112; background:#252728; white-space:nowrap }
+header svg { color:var(--green); width:22px; height:22px }
+h1 { font-size:14px; white-space:nowrap }
+#savePathText { margin-right:auto; padding-left:16px; border-left:1px solid #46484a }
+#progressText { white-space:nowrap; font-size:12px }
+progress { width:110px; height:4px; appearance:none; border:0; background:#45494a }
+progress::-webkit-progress-bar { background:#45494a }
+progress::-webkit-progress-value { background:var(--green) }
+progress::-moz-progress-bar { background:var(--green) }
+main { min-height:0; display:grid; grid-template-columns:clamp(210px,17vw,278px) minmax(0,1fr) clamp(320px,24vw,396px); gap:1px; background:#101112 }
+aside { background:var(--panel) }
+.filters { padding:12px; display:grid; gap:8px; border-bottom:1px solid var(--edge) }
+.filters select { width:100%; min-width:0; font-size:12px }
+.segment { display:flex; gap:1px; padding:2px; background:#171819; border:1px solid #343738; border-radius:5px }
+.segment button { flex:1; font-size:12px; padding:4px 7px; color:#bec3c5; border:0; background:none; border-radius:3px }
+.segment button[aria-pressed=true] { background:#414547; color:white; font-weight:600 }
+#queueTabs button { padding-inline:2px }
+#queueTabs span { font:11px var(--mono); color:var(--dim) }
+.source { width:100%; text-align:left; display:grid; gap:4px; padding:10px 13px; border:0; border-radius:0; border-bottom:1px solid #303233; background:none }
+.source[aria-current=true] { background:#303c37; box-shadow:inset 3px 0 var(--green) }
+.source strong { font:600 13px var(--mono) }
+.source .done { color:var(--green) }
+.source .tags { white-space:normal; color:#d2bb93; font-size:11.5px }
+#sourceList p { padding:16px }
+.center { background:var(--base); container-type:inline-size }
+.center .bar { background:var(--panel) }
+#curSourceTitle { font:600 14px var(--mono) }
+#variant button { min-width:52px }
+.viewer { flex:1; min-height:0; position:relative; background:#0c0d0d }
+video { display:block; width:100%; height:100%; position:absolute; object-fit:contain }
+#mediaMessage { position:absolute; inset:40% 12% auto; text-align:center; pointer-events:none; color:var(--dim) }
+.transport { padding:8px 14px; font-size:12px; border-top:1px solid var(--edge) }
+.transport .row { gap:4px }
+.transport button { padding:4px 7px }
+#btnPlayToggle { background:#d5dcda; color:#161918; min-width:68px; font-weight:600 }
+#speed { font:12px var(--mono); padding:4px }
+.timeline { padding:0 16px 10px; font-size:11.5px }
+#timeText { font:13px var(--mono) }
+#frameText { font:12px var(--mono); color:var(--blue) }
+.track-wrap { position:relative; margin:7px 0 }
+#timelineTrack { position:relative; background:#27292a; height:51px; overflow:hidden; cursor:crosshair; touch-action:none; border-block:1px solid #3b3d3e }
+#timelineTrack > *,.track-wrap output,#trackHoverLine { position:absolute; pointer-events:none }
+.tick { top:0; height:5px; border-left:1px solid #55595a }
+.tick.major { height:11px; border-color:#888d90 }
+.tick span { position:absolute; left:4px; top:1px; font:10px var(--mono); color:#b1b6b8 }
+.track-span { height:7px; top:24px; min-width:1px; opacity:.78 }
+.fracture { background:var(--red) }
+.necking { background:#f4ac68 }
+.delamination { background:#b8a5d7 }
+.unclamped { background:#75cbb7 }
+.anom { background:#d0b865 }
+.severe { background:#da829a }
+.sample { background:var(--blue) }
+.track-span.fracture { top:16px }
+.track-span.severe { top:32px }
+.track-dot { width:4px; height:4px; bottom:3px; border-radius:50%; transform:translateX(-50%) }
+.track-marker,.track-draft { top:14px; bottom:10px; width:2px }
+.track-draft { border-left:2px dashed var(--amber) }
+#playhead,#trackHoverLine { top:0; bottom:0; width:1px; background:white; transform:translateX(-.5px) }
+#playhead::before { content:""; position:absolute; left:-4px; border:4.5px solid transparent; border-top:7px solid white }
+#trackHoverLine { opacity:.5 }
+#trackHoverTip { bottom:100%; transform:translateX(-50%); background:#e6e9e9; color:#161818; font:11px var(--mono); padding:3px 6px; border-radius:2px }
+.legend { display:flex; flex-wrap:wrap; gap:3px 14px; color:var(--dim) }
+.legend i { display:inline-block; width:7px; height:7px; margin-right:5px }
+.preview { padding:7px 14px 11px; background:var(--panel); border-top:1px solid var(--edge) }
+.preview button { padding:1px 5px; font-size:12px }
+.preview h2 { font-size:12px }
+#previewGrid { min-height:56px; margin-top:5px; font-size:12px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px 12px; align-items:center }
+#previewGrid p { grid-column:1/-1; max-height:54px; overflow:auto; color:var(--dim) }
+#previewGrid p.error { color:var(--red) }
+.reading { display:flex; gap:4px; align-items:baseline; justify-content:space-between; min-width:0; white-space:nowrap }
+.reading:nth-child(-n+4) { border-bottom:1px solid var(--edge); padding-bottom:5px }
+.reading b { font-weight:500 }
+.reading small { font-size:11px }
+.masked { color:#989da0 }
+.positive { color:var(--green) }
+.reference { padding:10px 14px; background:#1c1e1f; border-bottom:1px solid var(--edge); font-size:12px }
+.ref-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px }
+.ref-actions { display:flex; align-items:center; gap:5px; flex:0 0 auto }
+.ref-actions button { padding:3px 7px; font-size:11px }
+.override-badge { font-size:11px; color:var(--amber); white-space:nowrap }
+#sourceOverridePanel { margin-top:8px; padding-top:8px; border-top:1px solid var(--edge); display:grid; gap:7px }
+#sourceOverridePanel .ov-row { display:grid; gap:4px }
+#sourceOverridePanel .ov-label { font-size:11px; color:var(--mute) }
+#sourceOverridePanel .segment.grid2 { display:grid; grid-template-columns:repeat(2,1fr) }
+#sourceNote { margin-top:6px; padding:5px 8px; background:#25282a; border-left:2px solid var(--blue); border-radius:2px; color:#d8dddf; line-height:1.4; overflow-wrap:anywhere }
+#sourceNote small { color:var(--mute); margin-right:6px }
+#flagsHint { margin-top:5px; color:var(--amber); overflow-wrap:anywhere }
+#metaGrid { display:flex; flex-wrap:wrap; gap:4px 10px }
+.check { position:relative; padding:11px 14px 12px 18px; border-bottom:1px solid var(--edge); --tone:var(--amber) }
+.check.complete { --tone:var(--green) }
+.check::before { content:""; position:absolute; left:6px; top:13px; bottom:13px; width:2px; background:var(--tone) }
+.check h3 { display:flex; gap:8px; align-items:center; margin-bottom:7px }
+.check h3 small { font-weight:400 }
+.status { color:var(--tone); margin-left:auto; font-size:11.5px; font-weight:500; white-space:nowrap }
+.check button[aria-pressed=true] { background:#304b40; color:#b1eccd; border-color:#47715e }
+.check .segment button[aria-pressed=true] { box-shadow:inset 0 0 0 1px #507663 }
+.check:not(.complete) #hasAnomaly[aria-pressed=true] { background:#414547; box-shadow:none; color:var(--ink) }
+.detail { display:grid; gap:6px; margin-top:7px; font-size:12px }
+.detail .row { gap:5px }
+.detail .row button { flex:1; padding-inline:5px }
+.time { color:var(--blue); font:12px var(--mono); background:none }
+#site { display:grid; grid-template-columns:repeat(2,1fr) }
+#explosiveNote,#requiredHint { margin-top:6px }
+#anomList { display:grid; gap:4px }
+#anomList button:first-child { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11.5px; text-align:left; white-space:normal; overflow-wrap:anywhere }
+#anomList button:last-child { flex:0 0 auto; color:var(--red) }
+.anom-step { display:grid; gap:4px }
+.anom-step-label { font-size:11px; color:var(--mute) }
+.anom-types { display:grid; grid-template-columns:repeat(2,1fr); gap:4px }
+.anom-types button { font-size:11.5px; padding:5px 6px; text-align:center }
+.anom-types button[value=severe_occlusion] { grid-column:1 / -1 }
+.anom-types button[value=severe_occlusion][aria-pressed=true] { background:#4b2626; color:#ffc2c2; border-color:#8a4545 }
+.anom-tag { display:inline-block; padding:1px 5px; border-radius:2px; font-size:10.5px; font-weight:600; line-height:1.3 }
+.anom-tag.severe { background:#4b2626; color:#ffc2c2; border:1px solid #8a4545 }
+.anom-tag.grip { background:#233947; color:#9fd5f5; border:1px solid #3c647d }
+.anom-tag.quality { background:#44361d; color:#f2cf88; border:1px solid #755b2c }
+.anom-tag.other { background:#34383a; color:#cfd4d6; border:1px solid #52585b }
+#anomTools label { cursor:pointer; width:fit-content }
+footer { padding:10px 14px 13px; border-top:1px solid #444849; display:grid; gap:7px; background:#252728 }
+footer .row button { padding-block:8px; flex:1 }
+#btnSaveReview { flex:1.7; background:#95d3b3; border-color:transparent; color:#14261e; font-weight:600 }
+#btnSaveReview:hover { background:#afe1c7 }
+#saveError { max-height:70px; overflow:auto; font-size:12px }
+#toast { position:fixed; bottom:16px; left:48%; transform:translateX(-50%); z-index:2; max-width:45vw; padding:8px 14px; background:#303335; border:1px solid #54585a; border-radius:4px; pointer-events:none }
+@container (max-width:740px) {
+  .transport { flex-wrap:wrap; justify-content:center; gap:5px }
+  .transport .row { justify-content:center; flex-wrap:wrap }
+  .reading { flex-direction:column; gap:0 }
+  .reading b { font-size:11px }
+  .legend { gap:3px 9px }
+  .preview,.timeline,.transport { padding-inline:10px }
+}
+@container (max-width:480px) {
+  .transport button { padding-inline:4px }
+  #frameText,#timeText { font-size:11px }
+  #previewGrid { column-gap:4px }
+  #roleBadge,.transport kbd { display:none }
+  .preview .row { gap:3px }
+  .preview h2 { font-size:11px }
+}
+@media (max-height:800px) {
+  .check { padding-block:8px }
+  .check::before { top:9px; bottom:9px }
+  .reference,footer { padding-block:7px }
+  .check h3 { margin-bottom:4px }
+}
+@media (max-width:1040px) {
+  main { grid-template-columns:180px minmax(0,1fr) 300px }
+  .filters { padding:7px }
+  .source { padding-inline:9px }
+  header { gap:9px }
+  #savePathText { border:0; padding:0 }
+}
 </style>
 </head>
 <body>
-
 <header>
-  <div class="header-left">
-    <span class="brand-title">Phase 1 v2 · 原视频事件时间轴标注工具</span>
-    <span class="pill muted">108 有效真实源 · 87 开发源</span>
+  <div class="row">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h6m8 0h6M2 12h6m8 0h6M2 18h6m8 0h6M12 7v14"/><path d="M9 3h6l-3 4z" fill="currentColor"/></svg>
+    <h1>事件时间轴</h1><small>PHASE 1</small>
   </div>
-  <div class="header-right">
-    <div class="progress-wrap">
-      <div class="progress-bar" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
-      <span id="progressText" class="pill green">已确认 0 / 87</span>
-    </div>
-    <span id="savePathText" title=""></span>
-  </div>
+  <small id="savePathText" class="ellipsis mono"></small>
+  <small id="sourceCount"></small>
+  <progress id="progress" value="0" max="1" aria-label="标注进度"></progress>
+  <span id="progressText">读取中…</span>
 </header>
-
 <main>
-  <!-- Left Queue Sidebar -->
-  <aside class="sidebar">
-    <div class="filter-bar">
-      <input id="searchInput" type="text" placeholder="搜索 source_id 或材料..." autocomplete="off" />
-      <div class="chips" id="filterChips">
-        <button type="button" class="chip active" data-filter="all">全部</button>
-        <button type="button" class="chip" data-filter="pending">待审</button>
-        <button type="button" class="chip" data-filter="unlocalized_anomaly">待定位异常</button>
-        <button type="button" class="chip" data-filter="delamination_pending">分层待标</button>
-        <button type="button" class="chip" data-filter="special_anomaly">特殊异常</button>
-        <button type="button" class="chip" data-filter="val">Fold0 val</button>
-        <button type="button" class="chip" data-filter="train">Fold0 train</button>
-        <button type="button" class="chip" data-filter="reviewed">已确认</button>
+  <aside class="stack" aria-label="视频队列">
+    <div class="bar"><h2>视频队列</h2><small id="listCountText"></small></div>
+    <div class="filters">
+      <input id="searchInput" type="search" aria-label="搜索编号或材料" placeholder="搜索编号或材料" autocomplete="off">
+      <div id="queueTabs" class="segment" role="group" aria-label="标注状态">
+        <button value="all">全部</button><button value="pending">待标</button><button value="reviewed">已标</button>
       </div>
+      <select id="filter" aria-label="核查范围">
+        <option value="all">所有分组</option>
+        <option value="focus">需重点核查</option>
+        <option value="unlocalized_anomaly">待定位异常</option>
+        <option value="delamination_pending">分层待标</option>
+        <option value="special_anomaly">特殊异常</option>
+        <option value="val">Fold 0 · val</option>
+        <option value="train">Fold 0 · train</option>
+      </select>
     </div>
-    <div class="list-summary">
-      <span id="listCountText">加载队列中…</span>
-      <span>点击切换视频</span>
-    </div>
-    <div class="source-list" id="sourceList"></div>
+    <div id="sourceList" class="scroll"></div>
   </aside>
 
-  <!-- Center Video & Timeline Area -->
-  <section class="center">
-    <div class="player-top">
-      <div class="time-readout">
-        <span id="curSourceTitle">—</span>
-        <span id="timeText">0.00s / 0.00s</span>
-        <span id="frameText">#0</span>
-      </div>
-      <div class="segmented" role="tablist" aria-label="视角切换">
-        <button type="button" id="btnRoi" class="active-tab" onclick="switchVariant('roi')">ROI 视角（模型视角）</button>
-        <button type="button" id="btnSrc" onclick="switchVariant('source')">原始视频视角</button>
+  <section class="center stack" aria-label="媒体与时间轴">
+    <div class="bar">
+      <div class="row ellipsis"><h2 id="curSourceTitle">—</h2><small id="roleBadge"></small></div>
+      <div class="segment" id="variant" role="group" aria-label="视频视角">
+        <button value="roi" title="模型视角，可打点" aria-pressed="true">ROI</button>
+        <button value="source" title="原片仅供参考">原片</button>
       </div>
     </div>
-
-    <div class="video-wrap">
-      <video id="videoEl" controls preload="metadata"></video>
+    <div class="viewer">
+      <video id="videoEl" controls playsinline preload="metadata"></video>
+      <p id="mediaMessage" role="status">读取视频…</p>
     </div>
-
-    <div class="controls">
-      <div class="btn-group">
-        <button type="button" class="btn-sm" onclick="stepTime(-1)">-1s</button>
-        <button type="button" class="btn-sm" onclick="stepTime(-0.1)">-0.1s</button>
-        <button type="button" class="btn-sm" onclick="stepFrames(-1)">-1帧 <span class="kbd">←</span></button>
-        <button type="button" id="btnPlayToggle" class="primary btn-sm" onclick="togglePlay()">播放 <span class="kbd">Space</span></button>
-        <button type="button" class="btn-sm" onclick="stepFrames(1)">+1帧 <span class="kbd">→</span></button>
-        <button type="button" class="btn-sm" onclick="stepTime(0.1)">+0.1s</button>
-        <button type="button" class="btn-sm" onclick="stepTime(1)">+1s</button>
+    <div class="transport row between">
+      <div class="row">
+        <button onclick="stepTime(-1)" title="后退 1 秒 · Shift + ←">−1s</button>
+        <button onclick="stepTime(-0.1)">−0.1s</button>
+        <button onclick="stepFrames(-1)" title="上一帧 · ←" aria-label="上一帧"><svg viewBox="0 0 20 20"><path d="M4 4v12M15 4l-8 6 8 6z"/></svg></button>
+        <button id="btnPlayToggle" onclick="togglePlay()" title="播放或暂停 · Space">播放</button>
+        <button onclick="stepFrames(1)" title="下一帧 · →" aria-label="下一帧"><svg viewBox="0 0 20 20"><path d="M16 4v12M5 4l8 6-8 6z"/></svg></button>
+        <button onclick="stepTime(0.1)">+0.1s</button>
+        <button onclick="stepTime(1)" title="前进 1 秒 · Shift + →">+1s</button>
+        <select id="speed" aria-label="播放倍速">
+          <option value=".25">0.25×</option><option value=".5">0.5×</option>
+          <option value="1" selected>1×</option><option value="2">2×</option>
+        </select>
       </div>
-      <div class="btn-group">
-        <span class="rate-label">倍速</span>
-        <button type="button" class="rate-btn btn-sm" onclick="setRate(0.25)">0.25x</button>
-        <button type="button" class="rate-btn btn-sm" onclick="setRate(0.5)">0.5x</button>
-        <button type="button" class="rate-btn btn-sm active-tab" onclick="setRate(1)">1x</button>
-        <button type="button" class="rate-btn btn-sm" onclick="setRate(2)">2x</button>
-        <button type="button" class="ghost btn-sm" onclick="jumpTo(0)">片头</button>
-        <button type="button" class="ghost btn-sm" onclick="jumpBeforeFracture()">断前3s</button>
-        <button type="button" class="ghost btn-sm" onclick="jumpFracture()">断裂点</button>
+      <div class="row">
+        <button class="quiet" onclick="jumpTo(0)">片头</button>
+        <button class="quiet" onclick="jumpBeforeFracture()">断前 3s</button>
+        <button class="quiet" onclick="jumpFracture()">断裂点</button>
       </div>
     </div>
-
-    <div class="timeline-box">
-      <div class="track-outer">
-        <div class="track-hover-tip" id="trackHoverTip">0.00s</div>
-        <div class="track" id="timelineTrack" onclick="onTrackClick(event)" onmousemove="onTrackMove(event)" onmouseleave="onTrackLeave()"></div>
-        <div class="track-hover-line" id="trackHoverLine"></div>
+    <div class="timeline">
+      <div class="row between"><span id="timeText">—</span><span id="frameText"></span></div>
+      <div class="track-wrap">
+        <div id="timelineTrack" aria-label="视频时间轴" title="点击或拖动定位"></div>
+        <div id="trackHoverLine" hidden></div><output id="trackHoverTip" hidden></output>
       </div>
       <div class="legend">
-        <span><i class="dot" style="background:var(--red)"></i>断裂点/范围</span>
-        <span><i class="dot" style="background:var(--orange)"></i>颈缩起点</span>
-        <span><i class="dot" style="background:var(--purple)"></i>复材分层起点</span>
-        <span><i class="dot" style="background:var(--teal)"></i>未夹紧起点</span>
-        <span><i class="dot" style="background:var(--yellow)"></i>普通异常区间</span>
-        <span><i class="dot" style="background:var(--rose)"></i>严重遮挡区间</span>
-        <span><i class="dot" style="background:var(--sky);border-radius:50%"></i>流式 12+4 采样帧</span>
+        <span><i class="fracture"></i>断裂</span><span><i class="necking"></i>颈缩</span>
+        <span><i class="delamination"></i>界面分离</span><span><i class="unclamped"></i>未夹紧</span>
+        <span><i class="anom"></i>异常</span><span><i class="severe"></i>严重遮挡</span>
+        <span><i class="sample"></i>采样帧</span>
       </div>
     </div>
-
-    <div class="preview-box">
-      <div class="preview-header">
-        <div class="preview-title">
-          <span>实时流式 12+4 标签预览</span>
-          <span id="previewTimeBadge" class="pill muted">等待帧时间</span>
-        </div>
-        <button type="button" class="ghost btn-sm" onclick="refreshPreview()">刷新当前秒</button>
+    <section class="preview">
+      <div class="row between">
+        <div class="row"><h2>12+4 派生标签</h2><small id="previewTimeBadge" class="mono"></small></div>
+        <button class="quiet" onclick="refreshPreview()" title="刷新当前帧预览">刷新</button>
       </div>
-      <div class="preview-body" id="previewGrid">
-        <div class="preview-status-msg">拖动时间轴或点击“刷新当前秒”，查看当前时刻 t_end 的 12+4 采样帧与派生多头标签。</div>
-      </div>
-    </div>
+      <div id="previewGrid"></div>
+    </section>
   </section>
 
-  <!-- Right Guided Annotation Workbench -->
-  <aside class="right">
-    <div class="right-scroll">
-      <!-- Reference Card -->
-      <div class="card ref-card">
-        <div class="card-head">
-          <h3>源表真值参考（只读）</h3>
-          <span id="roleBadge" class="pill">—</span>
-        </div>
-        <div class="meta-tags" id="metaGrid"></div>
-        <div id="flagsHint" class="flags-callout" hidden></div>
-      </div>
-
-      <!-- Step 1: Bounds -->
-      <div class="card" id="boundsCard">
-        <div class="card-head">
-          <div class="card-title-wrap">
-            <span class="step-num" id="boundsStepNum">1</span>
-            <h3>连通与分离边界</h3>
-          </div>
-          <span class="pill orange" id="boundsStatus">待判断</span>
-        </div>
-        <div class="field-row">
-          <button type="button" onclick="mark('fracture_range_lower_sec')">当前帧仍连通</button>
-          <button type="button" id="markUpper" onclick="mark('fracture_range_upper_sec')">当前帧已分离</button>
-          <button type="button" id="noLower" onclick="setLowerUnknown()">全片不可判</button>
-        </div>
-        <div class="bounds-summary" id="boundsText">最后连通 未标</div>
-        <label class="check-label" id="boundaryLabel">
-          <input id="boundary" type="checkbox">
-          <span>已核实以上连通与分离边界</span>
-        </label>
-      </div>
-
-      <!-- Step 2: Necking -->
-      <div class="card" id="neckCard">
-        <div class="card-head">
-          <div class="card-title-wrap">
-            <span class="step-num" id="neckStepNum">2</span>
-            <h3>颈缩前兆</h3>
-          </div>
-          <span class="pill orange" id="neckStatus">待判断</span>
-        </div>
-        <div class="sub-head">
-          <span class="pill orange" id="history">源表颈缩 · —</span>
-        </div>
-        <div class="field-row">
-          <select id="neck" aria-label="颈缩前兆状态">
-            <option value="pending">待判断</option>
-            <option value="has_necking">有颈缩</option>
-            <option value="no_visible_necking">确认无可见颈缩</option>
-            <option value="unjudgeable">无法判断</option>
-          </select>
-          <button type="button" onclick="setNeckingNow()">当前帧为起点 <span class="kbd">N</span></button>
-        </div>
-        <div class="field-row" id="neckDetail">
-          <button type="button" class="time-jump" id="neckTime" onclick="jumpTo(workingState && workingState.t_necking_start)" title="点击跳转到颈缩起点">未标</button>
-          <select id="site" aria-label="可见颈缩部位">
-            <option value="">选可见颈缩部位</option>
-            <option>标距内</option>
-            <option>标距外非根部</option>
-            <option>夹持根部</option>
-            <option>无法判断</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Step 3: Composite Delamination -->
-      <div class="card" id="delamCard">
-        <div class="card-head">
-          <div class="card-title-wrap">
-            <span class="step-num" id="delamStepNum">3</span>
-            <h3>复材界面分离</h3>
-          </div>
-          <span class="pill orange" id="delamStatus">待判断</span>
-        </div>
-        <div class="sub-head" id="delamHintWrap" hidden>
-          <span class="pill purple" id="delamHint"></span>
-        </div>
-        <div class="field-row">
-          <select id="delam" aria-label="复材界面分离状态">
-            <option value="pending">待判断</option>
-            <option value="yes">有分层</option>
-            <option value="no">确认无分层</option>
-            <option value="unknown">无法判断</option>
-          </select>
-          <button type="button" onclick="setDelamNow()">当前帧为起点 <span class="kbd">D</span></button>
-          <button type="button" class="time-jump" id="delamTime" onclick="jumpTo(workingState && workingState.delamination_start_sec)" title="点击跳转到界面分离起点">未标</button>
-        </div>
-      </div>
-
-      <!-- Step 4: Special Anomalies (Unclamped & Explosive Fracture) -->
-      <div class="card" id="specialCard">
-        <div class="card-head">
-          <div class="card-title-wrap">
-            <span class="step-num" id="specialStepNum">4</span>
-            <h3>未夹紧与爆炸性断裂</h3>
-          </div>
-          <span class="pill green" id="specialStatus">已就绪</span>
-        </div>
-
-        <div class="sub-block">
-          <div class="sub-head">
-            <span class="sub-label"><i class="dot" style="background:var(--teal)"></i>未夹紧</span>
-            <span class="pill teal" id="unclampedHistory">源表历史 · —</span>
-          </div>
-          <div class="field-row">
-            <select id="unclamped" aria-label="未夹紧状态">
-              <option value="no">确认无未夹紧</option>
-              <option value="yes">有未夹紧</option>
-              <option value="unknown">无法判断</option>
-            </select>
-          </div>
-          <div class="field-row" id="unclampedDetail" hidden>
-            <button type="button" onclick="setUnclampedNow()">当前帧为起点 <span class="kbd">U</span></button>
-            <button type="button" class="time-jump" id="unclampedTime" onclick="jumpTo(workingState && workingState.unclamped_start_sec)" title="点击跳转到未夹紧起点">未标</button>
+  <aside id="workbench" class="stack" inert aria-label="标注检查表">
+    <div class="bar"><h2>标注检查表</h2><small id="checkCount"></small></div>
+    <div class="scroll" id="checkList">
+      <section class="reference" aria-label="源表参考">
+        <div class="ref-head">
+          <div id="metaGrid"></div>
+          <div class="ref-actions">
+            <span id="overrideBadge" class="override-badge" hidden>已修订</span>
+            <button id="btnToggleOverride" class="quiet" onclick="toggleSourceOverride()">修订源表</button>
           </div>
         </div>
-
-        <div class="sub-block">
-          <div class="sub-head">
-            <span class="sub-label"><i class="dot" style="background:var(--red)"></i>爆炸性断裂</span>
-            <span class="pill red" id="explosiveHistory">源表历史 · —</span>
+        <div id="sourceOverridePanel" hidden>
+          <div class="ov-row">
+            <span class="ov-label">断裂状态</span>
+            <div class="segment" id="ovState" role="group" aria-label="修订断裂状态">
+              <button value="未断裂">未断裂</button>
+              <button value="发生断裂">发生断裂</button>
+              <button value="无法判断">无法判断</button>
+            </div>
           </div>
-          <div class="field-row">
-            <select id="explosive" aria-label="爆炸性断裂状态">
-              <option value="no">确认无爆炸性断裂</option>
-              <option id="explosiveOptYes" value="yes">有爆炸性断裂</option>
-              <option value="unknown">无法判断</option>
-            </select>
+          <div class="ov-row">
+            <span class="ov-label">断裂模式</span>
+            <div class="segment grid2" id="ovMode" role="group" aria-label="修订断裂模式">
+              <button value="韧性断裂">韧性断裂</button>
+              <button value="脆性断裂">脆性断裂</button>
+              <button value="半脆半韧断裂">半脆半韧断裂</button>
+              <button value="无法判断">无法判断</button>
+            </div>
           </div>
-          <div class="hint-text" id="explosiveNote">随断裂时刻生效，未断期恒为否</div>
-        </div>
-      </div>
-
-      <!-- Step 5: Video Anomaly & Severe Occlusion -->
-      <div class="card" id="anomCard">
-        <div class="card-head">
-          <div class="card-title-wrap">
-            <span class="step-num" id="anomStepNum">5</span>
-            <h3>视频异常与严重遮挡</h3>
+          <div class="ov-row">
+            <span class="ov-label">断裂位置</span>
+            <div class="segment grid2" id="ovSite" role="group" aria-label="修订断裂位置">
+              <button value="标距内">标距内</button>
+              <button value="标距外非根部">标距外非根部</button>
+              <button value="夹持根部">夹持根部</button>
+              <button value="无法判断">无法判断</button>
+            </div>
           </div>
-          <span class="pill orange" id="anomStatus">待核验</span>
+          <div class="ov-row" id="ovExactRow" hidden>
+            <span class="ov-label">精确断裂帧（可选；留空则用下方连通/分离边界）</span>
+            <div class="row">
+              <button onclick="setExactFracture('pre')">设断前帧</button>
+              <button onclick="setExactFracture('post')">设断后帧</button>
+              <button class="quiet" id="btnClearExact" onclick="clearExactFracture()">清空改用区间</button>
+            </div>
+            <div class="row">
+              <button class="time" id="ovPreTime" onclick="jumpTo(workingState.t_frac_pre)"></button>
+              <button class="time" id="ovPostTime" onclick="jumpTo(workingState.t_frac_post)"></button>
+            </div>
+          </div>
+          <div class="row between">
+            <small id="ovOriginalHint">仅写入本时间轴并保留原表快照，不改动受控 CSV</small>
+            <button class="quiet" id="btnResetOverride" onclick="resetSourceOverride()" hidden>恢复原表</button>
+          </div>
         </div>
-        <div class="hint-text">半开区间 [起点, 终点)：含起点，不含终点</div>
-        <div class="field-row">
-          <button type="button" onclick="markAnomStart()">起点 <span class="kbd">[</span></button>
-          <button type="button" onclick="markAnomEnd()">终点 <span class="kbd">]</span></button>
-          <button type="button" onclick="markAnomEnd(true)">至片尾</button>
-          <button type="button" onclick="markFullAnom()">全片异常</button>
-          <button type="button" id="btnCancelAnomStart" class="ghost" onclick="anomStartDraft=null;syncForm()">取消起点</button>
+        <div id="sourceNote" hidden></div>
+        <div id="flagsHint" class="hint"></div>
+      </section>
+      <section class="check" id="boundsCard">
+        <h3>连通与分离边界<span class="status"></span></h3>
+        <div class="detail">
+          <div class="row">
+            <button onclick="mark('fracture_range_lower_sec')">最后连通</button>
+            <button id="markUpper" onclick="mark('fracture_range_upper_sec')">首次分离</button>
+            <button id="noLower" onclick="setLowerUnknown()">全片不可判</button>
+          </div>
+          <div class="row">
+            <button class="time" id="lowerTime" onclick="jumpTo(workingState.fracture_range_lower_sec)"></button>
+            <button class="time" id="upperTime" onclick="jumpTo(workingState.fracture_range_upper_sec)"></button>
+          </div>
+          <button id="boundary">确认边界</button>
         </div>
-        <div class="hint-text warn" id="anomPendingText" hidden></div>
-        <label class="check-label">
-          <input id="severe" type="checkbox">
-          <span>新增区间为「严重遮挡」（完全看不清试样状态）</span>
-        </label>
-        <div class="span-list" id="anomList"></div>
-        <label class="check-label">
-          <input id="anomaly" type="checkbox">
-          <span>已核验全片异常与严重遮挡，消解历史未知标记</span>
-        </label>
-      </div>
+      </section>
+      <section class="check" id="neckCard">
+        <h3 title="按 N 标记起点">颈缩<small id="history"></small><span class="status"></span></h3>
+        <p class="hint" style="margin:0 0 6px">模型不输出“颈缩”头；此项仅用于断前预警（未断期出现颈缩即提前监督韧性断裂与位置）</p>
+        <div class="segment" id="neck" role="group" aria-label="颈缩"></div>
+        <div id="neckDetail" class="detail" hidden>
+          <div class="row">
+            <button onclick="mark('t_necking_start')">标记起点 <kbd>N</kbd></button>
+            <button class="time" id="neckTime" onclick="jumpTo(workingState.t_necking_start)"></button>
+          </div>
+          <div class="segment" id="site" role="group" aria-label="颈缩部位">
+            <button>标距内</button><button>标距外非根部</button><button>夹持根部</button><button>无法判断</button>
+          </div>
+        </div>
+      </section>
+      <section class="check" id="delamCard">
+        <h3 title="按 D 标记起点">复材界面分离<small id="delamHint"></small><span class="status"></span></h3>
+        <div class="segment" id="delam" role="group" aria-label="复材界面分离"></div>
+        <div id="delamDetail" class="detail" hidden>
+          <div class="row">
+            <button onclick="mark('delamination_start_sec')">标记起点 <kbd>D</kbd></button>
+            <button class="time" id="delamTime" onclick="jumpTo(workingState.delamination_start_sec)"></button>
+          </div>
+        </div>
+      </section>
+      <section class="check" id="unclampedCard">
+        <h3 title="按 U 标记起点">未夹紧<small id="unclampedHistory"></small><span class="status"></span></h3>
+        <div class="segment" id="unclamped" role="group" aria-label="未夹紧"></div>
+        <div id="unclampedDetail" class="detail" hidden>
+          <div class="row">
+            <button onclick="mark('unclamped_start_sec')">标记起点 <kbd>U</kbd></button>
+            <button class="time" id="unclampedTime" onclick="jumpTo(workingState.unclamped_start_sec)"></button>
+          </div>
+        </div>
+      </section>
+      <section class="check" id="explosiveCard">
+        <h3>爆炸性断裂<small id="explosiveHistory"></small><span class="status"></span></h3>
+        <div class="segment" id="explosive" role="group" aria-label="爆炸性断裂"></div>
+        <p id="explosiveNote" class="hint"></p>
+      </section>
+      <section class="check" id="anomCard">
+        <h3 title="按 [ 标记起点，选类型，按 ] 标记终点">视频异常与严重遮挡<span class="status"></span></h3>
+        <div class="segment" role="group" aria-label="视频异常">
+          <button id="noAnomaly">无异常</button>
+          <button id="hasAnomaly">有异常（标区间）</button>
+        </div>
+        <p class="hint warn" id="requiredHint" hidden>源表记为异常，若画面本身无异常可直接点“无异常”</p>
+        <div class="detail" id="anomTools" hidden>
+          <small>顺序：① 起点 [ → ② 选类型 → ③ 终点 ]（左闭右开，不含终点）</small>
+          <div class="anom-step">
+            <span class="anom-step-label">① 标记起点</span>
+            <div class="row">
+              <button onclick="markAnomStart()">起点 <kbd>[</kbd></button>
+              <button onclick="markFullAnom()">全片异常</button>
+            </div>
+            <div class="row between warn" id="anomPending" hidden>
+              <span id="anomPendingText"></span><button id="cancelAnom">取消起点</button>
+            </div>
+          </div>
+          <div class="anom-step">
+            <span class="anom-step-label">② 选择异常类型</span>
+            <div class="anom-types" id="anomTypes" role="group" aria-label="异常类型">
+              <button value="severe_occlusion" aria-pressed="true">严重遮挡（视线不可见）</button>
+              <button value="upper_grip_hidden">上夹具不可见</button>
+              <button value="lower_grip_hidden">下夹具不可见</button>
+              <button value="blur_low_res">模糊 / 低清</button>
+              <button value="frame_jump">画面跳转 / 缺帧</button>
+              <button value="camera_shift">画面偏移 / 抖动</button>
+              <button value="other">其他异常</button>
+            </div>
+            <label class="row"><input type="checkbox" id="severe">同时导致试样状态不可判</label>
+          </div>
+          <div class="anom-step">
+            <span class="anom-step-label">③ 标记终点</span>
+            <div class="row">
+              <button id="endAnom" onclick="markAnomEnd()">终点 <kbd>]</kbd></button>
+              <button id="tailAnom" onclick="markAnomEnd(true)">至片尾</button>
+            </div>
+          </div>
+          <div id="anomList"></div>
+          <button id="anomaly">确认区间已核验</button>
+        </div>
+      </section>
     </div>
-
-    <!-- Sticky Action Footer -->
-    <div class="right-footer">
-      <div class="footer-top">
-        <span>备注与提交</span>
-        <span id="dirtyBadge" class="pill orange" hidden>有未保存修改</span>
+    <footer>
+      <div class="row between"><label for="inputNote">备注</label><small id="saveState"></small></div>
+      <textarea id="inputNote" rows="2" placeholder="记录疑问或特殊情况（选填）"></textarea>
+      <div id="saveError" class="error" role="alert" hidden></div>
+      <div class="row">
+        <button id="btnSaveDraft" onclick="saveCurrent('pending', false)">保存草稿</button>
+        <button id="btnSaveReview" onclick="saveCurrent('reviewed', true)">完成并下一条 <kbd>S</kbd></button>
       </div>
-      <textarea id="inputNote" rows="2" placeholder="可选：记录画面特殊情况或疑问..."></textarea>
-      <div class="footer-actions">
-        <button type="button" id="btnSaveDraft" class="btn-draft" onclick="saveCurrent('pending', false)">保存草稿</button>
-        <button type="button" id="btnSaveReview" class="success btn-review" onclick="saveCurrent('reviewed', true)">确认完成并下一条 <span class="kbd">S</span></button>
-      </div>
-    </div>
+    </footer>
   </aside>
 </main>
-
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="toast" role="status" hidden></div>
 
 <script>
 const WORKING_KEYS = [
+  'source_state',
+  'authoritative_mode',
+  'authoritative_site',
+  't_frac_pre',
+  't_frac_post',
+  'fracture_frame_pre',
+  'fracture_frame_post',
   't_necking_start',
   'necking_status',
   'necking_site',
@@ -1591,20 +482,37 @@ const WORKING_KEYS = [
   'has_explosive_fracture',
   'video_anomaly_spans',
   'state_unjudgeable_spans',
+  'anomaly_records',
   'anomaly_reviewed',
   'fracture_range_lower_sec',
   'fracture_range_upper_sec',
   'boundary_reviewed',
   'qa_note',
-  'qa_updated_at'
+  'qa_updated_at',
+  'qa_status'
 ];
 
 let allSources = [];
-let currentFilter = 'all';
+let queueStatus = 'all';
+let intervalMode = false;
+let auxChoices = new Set();
+const savedChoices = new Map();
 let currentId = null;
 let currentVariant = 'roi';
 let anomStartDraft = null;
+let selectedAnomType = 'severe_occlusion';
+let sourceOverrideOpen = false;
 let workingState = null;
+
+const ANOMALY_TYPE_META = {
+  severe_occlusion: { label: '严重遮挡', cls: 'severe' },
+  upper_grip_hidden: { label: '上夹具不可见', cls: 'grip' },
+  lower_grip_hidden: { label: '下夹具不可见', cls: 'grip' },
+  blur_low_res: { label: '模糊/低清', cls: 'quality' },
+  frame_jump: { label: '画面跳转/缺帧', cls: 'quality' },
+  camera_shift: { label: '画面偏移/抖动', cls: 'quality' },
+  other: { label: '其他异常', cls: 'other' }
+};
 let previewTimestamps = [];
 let previewTimer = null;
 let pts = [];
@@ -1628,27 +536,29 @@ function fmt(t) {
   return t == null || !Number.isFinite(t) ? '未标' : t.toFixed(6) + ' s';
 }
 
-function fmtShort(t) {
-  return t == null || !Number.isFinite(t) ? '—' : t.toFixed(2) + 's';
-}
-
-function toast(msg, isErr = false) {
+function toast(message, error = false) {
   const node = el('toast');
-  node.textContent = msg;
-  node.className = isErr ? 'toast err' : 'toast';
-  node.style.display = 'block';
-  clearTimeout(node._t);
-  node._t = setTimeout(() => { node.style.display = 'none'; }, 2600);
+  node.textContent = message;
+  node.classList.toggle('error', error);
+  node.hidden = false;
+  clearTimeout(node.timer);
+  node.timer = setTimeout(() => node.hidden = true, error ? 4200 : 2200);
 }
 
-function setStatusPill(pillEl, numEl, text, tone, isDone) {
-  if (pillEl) {
-    pillEl.textContent = text;
-    pillEl.className = 'pill ' + tone;
-  }
-  if (numEl) {
-    numEl.classList.toggle('done', Boolean(isDone));
-  }
+function errorMessage(data, status) {
+  const detail = data.detail;
+  const message = Array.isArray(detail)
+    ? detail.map(item => (item.loc || []).join('.') + ' ' + item.msg).join(' · ')
+    : detail;
+  return 'HTTP ' + status + (message ? ' · ' + message : '');
+}
+
+function press(button, active) {
+  button.setAttribute('aria-pressed', String(Boolean(active)));
+}
+
+function highlight(id, value) {
+  for (const button of el(id).children) press(button, (button.value || button.textContent) === value);
 }
 
 function isSpecialAnomaly(s) {
@@ -1659,6 +569,7 @@ function isSpecialAnomaly(s) {
 }
 
 function matchesFilter(s, filter) {
+  if (filter === 'focus') return s.priority_rank <= 2 || s.audit_flags?.length || isSpecialAnomaly(s);
   if (filter === 'pending') return s.qa_status !== 'reviewed';
   if (filter === 'reviewed') return s.qa_status === 'reviewed';
   if (filter === 'unlocalized_anomaly') return s.priority_group === 'unlocalized_anomaly';
@@ -1669,452 +580,553 @@ function matchesFilter(s, filter) {
   return true;
 }
 
-function updateProgressAndCounts() {
-  const total = allSources.length;
-  const reviewed = allSources.filter(s => s.qa_status === 'reviewed').length;
-  el('progressText').textContent = `已确认 ${reviewed} / ${total}`;
-  el('progressFill').style.width = total > 0 ? `${(reviewed / total) * 100}%` : '0%';
+const groups = [...el('filter').options];
+for (const item of [...groups, ...el('queueTabs').children]) item.dataset.label = item.textContent;
 
-  const labels = {
-    all: '全部',
-    pending: '待审',
-    unlocalized_anomaly: '待定位异常',
-    delamination_pending: '分层待标',
-    special_anomaly: '特殊异常',
-    val: 'Fold0 val',
-    train: 'Fold0 train',
-    reviewed: '已确认'
-  };
-  document.querySelectorAll('#filterChips .chip').forEach(btn => {
-    const f = btn.dataset.filter;
-    const count = allSources.filter(s => matchesFilter(s, f)).length;
-    btn.textContent = `${labels[f] || f}(${count})`;
-  });
+function renderList() {
+  const query = el('searchInput').value.trim().toLowerCase();
+  const results = allSources.filter(s => !query || s.source_id.toLowerCase().includes(query)
+    || (s.material_type || '').toLowerCase().includes(query));
+  const group = results.filter(s => matchesFilter(s, el('filter').value));
+  const statusMatches = results.filter(s => matchesFilter(s, queueStatus));
+  for (const button of el('queueTabs').children) {
+    const count = group.filter(s => matchesFilter(s, button.value)).length;
+    button.innerHTML = button.dataset.label + ' <span>' + count + '</span>';
+    press(button, queueStatus === button.value);
+  }
+  for (const option of groups) {
+    const count = statusMatches.filter(s => matchesFilter(s, option.value)).length;
+    option.textContent = option.dataset.label + ' (' + count + ')';
+  }
+  const items = group.filter(s => matchesFilter(s, queueStatus));
+  const reviewed = allSources.filter(s => s.qa_status === 'reviewed').length;
+  el('progressText').textContent = '已完成 ' + reviewed + ' / ' + allSources.length;
+  el('progress').max = allSources.length || 1;
+  el('progress').value = reviewed;
+  el('listCountText').textContent = items.length + ' 条';
+  const list = el('sourceList');
+  list.replaceChildren();
+  for (const s of items) {
+    const button = document.createElement('button');
+    button.className = 'source';
+    button.value = s.source_id;
+    button.setAttribute('aria-current', String(s.source_id === currentId));
+    button.onclick = () => selectSource(s.source_id);
+    const reviewed = s.qa_status === 'reviewed';
+    const meta = [s.material_type, s.authoritative_mode, s.fold_assignment?.fold_0].filter(Boolean).join(' · ');
+    const tags = [];
+    if (s.source_video_anomaly_unlocalized) tags.push('异常待定位');
+    if (s.is_composite && !s.delamination_reviewed) tags.push('分层待标');
+    if (s.has_unclamped || s.historical_unclamped === '是') tags.push('未夹紧');
+    if (s.has_explosive_fracture || s.historical_explosive === '是') tags.push('爆裂');
+    button.innerHTML = `
+      <span class="row between"><strong>${escapeHtml(s.source_id)}</strong>
+        <small>${reviewed ? '<span class="done">✓ </span>' : s.qa_updated_at ? '草稿 ' : ''}${s.duration_sec.toFixed(1)}s</small>
+      </span>
+      <small class="ellipsis">${escapeHtml(meta)}</small>
+      ${tags.length ? '<span class="tags">' + tags.join(' · ') + '</span>' : ''}`;
+    list.append(button);
+  }
+  if (!items.length) list.innerHTML = '<p class="hint">没有匹配的视频</p>';
+  return items;
 }
+
+el('queueTabs').onclick = event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  queueStatus = button.value;
+  renderList();
+};
+el('filter').onchange = renderList;
+el('searchInput').oninput = renderList;
 
 async function loadAll() {
   try {
-    const res = await fetch('/api/sources');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    allSources = data.sources || [];
-    el('savePathText').textContent = data.timeline_path || '';
-    el('savePathText').title = data.timeline_path || '';
-    updateProgressAndCounts();
+    const response = await fetch('/api/sources');
+    const data = await response.json();
+    if (!response.ok) throw new Error(errorMessage(data, response.status));
+    allSources = data.sources;
+    el('savePathText').title = data.timeline_path;
+    el('savePathText').textContent = data.timeline_path.split(/[\\/]/).pop();
+    el('sourceCount').textContent = data.effective_total_real_videos + ' 有效源';
     renderList();
-    if (!currentId && allSources.length > 0) {
-      const firstPending = allSources.find(s => s.qa_status !== 'reviewed') || allSources[0];
-      selectSource(firstPending.source_id);
-    }
-  } catch (err) {
+    const first = allSources.find(s => s.qa_status !== 'reviewed') || allSources[0];
+    if (first) selectSource(first.source_id);
+    else el('mediaMessage').textContent = '暂无可标注视频';
+  } catch (error) {
+    el('mediaMessage').textContent = '队列加载失败 · ' + error;
     el('listCountText').textContent = '读取失败';
-    toast('加载视频列表失败 · ' + err, true);
   }
 }
 
-function getFilteredSources() {
-  const q = el('searchInput').value.trim().toLowerCase();
-  return allSources.filter(s => {
-    if (q && !s.source_id.toLowerCase().includes(q) && !(s.material_type || '').toLowerCase().includes(q)) return false;
-    return matchesFilter(s, currentFilter);
-  });
+const auditLabels = {
+  missing_exact_fracture_frame:'缺精确断裂帧', pending_source_relabel:'异常待定位',
+  clip_source_disagreement:'片段与源表不一致', delamination_start_pending:'分层起点待核',
+  mode_conflict_in_reviews:'断裂模式有分歧', site_conflict_in_reviews:'断裂位置有分歧',
+  video_anomaly_unknown:'视频异常待核', video_anomaly_source_clip_disagreement:'片段与源表的异常记录不一致',
+  unfractured_ductile_without_necking_check:'复核未断阶段的颈缩'
+};
+
+const OVERRIDABLE_KEYS = [
+  'source_state', 'authoritative_mode', 'authoritative_site',
+  't_frac_pre', 't_frac_post', 'fracture_frame_pre', 'fracture_frame_post'
+];
+
+function isSourceOverridden(entry, w) {
+  const orig = entry && entry.original_source_meta;
+  if (!orig || !w) return false;
+  return OVERRIDABLE_KEYS.some(k => (w[k] ?? null) !== (orig[k] ?? null));
 }
 
-function renderList() {
-  const list = el('sourceList');
-  const items = getFilteredSources();
-  el('listCountText').textContent = `显示 ${items.length} / ${allSources.length} 条`;
-  list.innerHTML = '';
-  for (const s of items) {
-    const div = document.createElement('div');
-    div.className = 'source-item' + (s.source_id === currentId ? ' active' : '');
-    div.onclick = () => selectSource(s.source_id);
-
-    const doneMark = s.qa_status === 'reviewed'
-      ? '<span style="color:var(--green-text);font-weight:700;" title="已确认">✓</span>'
-      : '';
-    const metaParts = [];
-    if (s.fold_assignment) metaParts.push(escapeHtml(s.fold_assignment.fold_0 === 'val' ? 'val' : 'train'));
-    if (s.material_type) metaParts.push(escapeHtml(s.material_type));
-    if (s.authoritative_mode) metaParts.push(escapeHtml(s.authoritative_mode));
-
-    const tags = [];
-    if (s.source_video_anomaly_unlocalized) tags.push('<span class="mini-tag red">待定异常</span>');
-    if (s.is_composite && !s.delamination_reviewed) tags.push('<span class="mini-tag purple">待标分层</span>');
-    if (s.has_unclamped === true || s.historical_unclamped === '是') tags.push('<span class="mini-tag teal">未夹紧</span>');
-    if (s.has_explosive_fracture === true || s.historical_explosive === '是') tags.push('<span class="mini-tag rose">爆裂</span>');
-
-    const durStr = Number.isFinite(s.duration_sec) ? s.duration_sec.toFixed(1) + 's' : '—';
-    div.innerHTML = `
-      <div class="row1">
-        <span>${escapeHtml(s.source_id)}</span>
-        <span class="dur">${doneMark}${durStr}</span>
-      </div>
-      <div class="row2">
-        <span>${metaParts.join(' · ')}</span>
-        ${tags.join('')}
-      </div>
-    `;
-    list.appendChild(div);
-  }
+function toggleSourceOverride() {
+  sourceOverrideOpen = !sourceOverrideOpen;
+  el('sourceOverridePanel').hidden = !sourceOverrideOpen;
+  el('btnToggleOverride').textContent = sourceOverrideOpen ? '收起修订' : '修订源表';
 }
 
-function renderSourceReference(entry) {
-  const tags = [];
-  const pushTag = (k, v, extraClass = '') => {
-    if (!v) return;
-    tags.push(`<span class="meta-tag ${extraClass}"><span class="mk">${escapeHtml(k)}</span><span class="mv">${escapeHtml(v)}</span></span>`);
-  };
-  pushTag('材料', entry.material_type);
-  pushTag('状态', entry.source_state);
-  pushTag('模式', entry.authoritative_mode);
-  pushTag('位置', entry.authoritative_site);
-  if (entry.t_frac_post != null) {
-    pushTag('精确断裂', `${fmt(entry.t_frac_pre)} → ${fmt(entry.t_frac_post)}`, 'frac-tag');
-  }
-  el('metaGrid').innerHTML = tags.join('');
+function setExactFracture(side) {
+  if (!roiReady()) return;
+  videoEl.pause();
+  const idx = frameIndex();
+  const t = pts[idx];
+  workingState['t_frac_' + side] = t;
+  workingState['fracture_frame_' + side] = idx;
+  workingState.fracture_range_lower_sec = null;
+  workingState.fracture_range_upper_sec = null;
+  workingState.boundary_reviewed = false;
+  changed();
+}
 
-  const flags = [...(entry.audit_flags || [])].filter(Boolean);
-  const flagsEl = el('flagsHint');
-  if (flags.length) {
-    flagsEl.textContent = '审计提示：' + flags.join(' · ');
-    flagsEl.hidden = false;
+function clearExactFracture() {
+  workingState.t_frac_pre = null;
+  workingState.t_frac_post = null;
+  workingState.fracture_frame_pre = null;
+  workingState.fracture_frame_post = null;
+  changed();
+}
+
+function resetSourceOverride() {
+  const e = currentEntry();
+  const orig = e && e.original_source_meta;
+  if (!orig) return;
+  for (const k of OVERRIDABLE_KEYS) workingState[k] = orig[k] ?? null;
+  if (workingState.source_state === '未断裂') {
+    workingState.fracture_range_lower_sec = null;
+    workingState.fracture_range_upper_sec = null;
+    workingState.boundary_reviewed = false;
+    if (workingState.has_explosive_fracture === true) workingState.has_explosive_fracture = false;
+  } else if (workingState.source_state === '无法判断') {
+    workingState.fracture_range_upper_sec = null;
+  }
+  changed();
+}
+
+el('ovState').onclick = ev => {
+  const btn = ev.target.closest('button');
+  if (!btn || !btn.value || !workingState) return;
+  const next = btn.value;
+  if (workingState.source_state === next) return;
+  workingState.source_state = next;
+  if (next === '未断裂') {
+    Object.assign(workingState, {
+      t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null,
+      fracture_range_lower_sec: null, fracture_range_upper_sec: null, boundary_reviewed: false
+    });
+    if (workingState.has_explosive_fracture === true) workingState.has_explosive_fracture = false;
+  } else if (next === '无法判断') {
+    Object.assign(workingState, {
+      t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null,
+      fracture_range_upper_sec: null, boundary_reviewed: false
+    });
   } else {
-    flagsEl.textContent = '';
-    flagsEl.hidden = true;
+    workingState.boundary_reviewed = false;
   }
+  changed();
+};
+
+el('ovMode').onclick = ev => {
+  const btn = ev.target.closest('button');
+  if (!btn || !btn.value || !workingState) return;
+  workingState.authoritative_mode = btn.value;
+  changed();
+};
+
+el('ovSite').onclick = ev => {
+  const btn = ev.target.closest('button');
+  if (!btn || !btn.value || !workingState) return;
+  workingState.authoritative_site = btn.value;
+  changed();
+};
+
+function renderReference(entry) {
+  const w = workingState || entry;
+  const meta = [entry.material_type, w.source_state, w.authoritative_mode, w.authoritative_site];
+  if (w.t_frac_post != null) meta.push('断裂 ' + fmt(w.t_frac_pre) + ' → ' + fmt(w.t_frac_post));
+  if (entry.historical_video_anomaly && entry.historical_video_anomaly !== '否') {
+    meta.push('源表异常 ' + entry.historical_video_anomaly);
+  }
+  el('metaGrid').innerHTML = '<small>源表</small>' + meta.filter(Boolean).map(v => '<span>' + escapeHtml(v) + '</span>').join('');
+  const overridden = isSourceOverridden(entry, w);
+  el('overrideBadge').hidden = !overridden;
+  el('btnResetOverride').hidden = !overridden;
+  const noteText = (entry.source_note || '').trim();
+  el('sourceNote').hidden = !noteText;
+  el('sourceNote').innerHTML = noteText ? '<small>源表备注</small>' + escapeHtml(noteText) : '';
+  const flags = entry.audit_flags || [];
+  el('flagsHint').hidden = !flags.length;
+  el('flagsHint').title = flags.join(' · ');
+  el('flagsHint').textContent = flags.map(flag => auditLabels[flag] || flag).join(' · ');
+  el('history').textContent = '源表 ' + (entry.historical_necking || '未知');
+  el('unclampedHistory').textContent = '源表 ' + (entry.historical_unclamped || '未知');
+  el('explosiveHistory').textContent = '源表 ' + (entry.historical_explosive || '未知');
+  el('delamHint').textContent = entry.has_delamination == null ? '' : '记录 ' + (entry.has_delamination ? '有' : '无');
 }
 
-function updateDirtyIndicator() {
-  el('dirtyBadge').hidden = !dirty;
+function updateSaveState() {
+  const e = currentEntry();
+  el('saveState').textContent = dirty ? '未保存' : e.qa_status === 'reviewed' ? '已完成' : e.qa_updated_at ? '草稿已保存' : '待标注';
+  el('saveState').classList.toggle('warn', dirty);
+  el('saveError').hidden = true;
 }
 
 async function selectSource(sid) {
-  if (saving || (dirty && !confirm('当前修改尚未保存，确定切换视频？'))) return;
+  if (saving || (dirty && !confirm('当前修改尚未保存，确定放弃并切换视频？'))) return;
+  const entry = allSources.find(s => s.source_id === sid);
+  if (!entry) return;
   dirty = false;
-  updateDirtyIndicator();
-  pts = [];
+  clearTimeout(previewTimer);
   ++previewId;
   videoEl.pause();
   videoEl.removeAttribute('src');
   videoEl.load();
-  updatePlayButton();
-
-  const entry = allSources.find(s => s.source_id === sid);
-  if (!entry) return;
+  pts = [];
   currentId = sid;
+  currentVariant = 'roi';
+  highlight('variant', 'roi');
   anomStartDraft = null;
   previewTimestamps = [];
-
-  workingState = structuredClone(Object.fromEntries(WORKING_KEYS.map(k => {
-    if (entry[k] !== undefined) return [k, entry[k]];
-    if (k === 'video_anomaly_spans' || k === 'state_unjudgeable_spans') return [k, []];
-    if (k === 'qa_note') return [k, ''];
-    return [k, null];
-  })));
-
+  workingState = structuredClone(Object.fromEntries(WORKING_KEYS.map(k => [k, entry[k] ?? null])));
+  workingState.video_anomaly_spans ??= [];
+  workingState.state_unjudgeable_spans ??= [];
+  workingState.anomaly_records ??= [];
+  workingState.qa_note ??= '';
+  intervalMode = hasIntervals();
+  selectedAnomType = 'severe_occlusion';
+  sourceOverrideOpen = isSourceOverridden(entry, workingState);
+  el('sourceOverridePanel').hidden = !sourceOverrideOpen;
+  el('btnToggleOverride').textContent = sourceOverrideOpen ? '收起修订' : '修订源表';
+  syncAnomTypeControls();
+  // The API stores tri-state values but has no per-field review flags for these two labels.
+  auxChoices = new Set(entry.qa_status === 'reviewed' ? ['unclamped', 'explosive'] : savedChoices.get(sid));
+  if (workingState.unclamped_start_sec != null) auxChoices.add('unclamped');
   el('curSourceTitle').textContent = sid;
-  el('roleBadge').textContent = 'Fold 0 · ' + (entry.fold_assignment ? entry.fold_assignment.fold_0 : '—');
-  renderSourceReference(entry);
-
-  el('history').textContent = '源表颈缩 · ' + (entry.historical_necking || '未知');
-  el('unclampedHistory').textContent = '源表历史 · ' + (entry.historical_unclamped || '未知');
-  el('explosiveHistory').textContent = '源表历史 · ' + (entry.historical_explosive || '未知');
-
-  el('boundsCard').hidden = entry.t_frac_post != null || entry.source_state === '未断裂';
-  el('markUpper').hidden = entry.source_state !== '发生断裂';
-  el('noLower').hidden = !el('markUpper').hidden;
+  el('roleBadge').textContent = 'Fold 0 · ' + entry.fold_assignment.fold_0;
   el('delamCard').hidden = !entry.is_composite;
-
-  if (entry.has_delamination == null) {
-    el('delamHintWrap').hidden = true;
-    el('delamHint').textContent = '';
-  } else {
-    el('delamHintWrap').hidden = false;
-    el('delamHint').textContent = '已有记录 · ' + (entry.has_delamination ? '有分层' : '无分层');
-  }
-
-  const isUnfractured = entry.source_state === '未断裂';
-  el('explosiveOptYes').disabled = isUnfractured;
-  el('explosiveNote').textContent = isUnfractured
-    ? '当前源为「未断裂」，已禁用「有爆炸性断裂」；随断裂时刻生效，未断期恒为否'
-    : '随断裂时刻生效，未断期恒为否';
-
-  el('severe').checked = false;
-  el('inputNote').value = workingState.qa_note || '';
-  el('previewTimeBadge').textContent = '加载帧时间…';
-  el('previewGrid').innerHTML = '<div class="preview-status-msg">正在读取 ROI 帧时间…</div>';
-
+  el('inputNote').value = workingState.qa_note;
+  el('checkList').scrollTop = 0;
+  el('workbench').inert = false;
+  el('mediaMessage').hidden = false;
+  el('mediaMessage').textContent = '读取视频…';
+  previewMessage('读取 ROI 帧时间…');
   syncForm();
+  updateReadout();
   renderList();
-
+  el('sourceList').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
   try {
     const response = await fetch('/api/timestamps/' + encodeURIComponent(sid));
-    if (sid !== currentId) return;
-    if (!response.ok) return toast('读取帧时间失败', true);
     const times = await response.json();
     if (sid !== currentId) return;
+    if (!response.ok || !times.length) throw new Error(response.ok ? '没有 ROI 帧时间' : errorMessage(times, response.status));
     pts = times;
-    loadVideo(sid, 'roi', 0);
-    currentVariant = 'roi';
-    el('btnRoi').className = 'active-tab';
-    el('btnSrc').className = '';
-  } catch (err) {
-    if (sid === currentId) toast('读取帧时间失败 · ' + err, true);
+    loadVideo(sid, currentVariant);
+  } catch (error) {
+    if (sid === currentId) el('mediaMessage').textContent = '帧时间读取失败 · ' + error;
   }
 }
 
-function updateStepStatuses() {
-  const e = currentEntry();
-  const w = workingState;
-  if (!e || !w) return;
+const answers = {no:false, yes:true, unknown:null};
+const neckValues = {no:'no_visible_necking', yes:'has_necking', unknown:'unjudgeable'};
+const auxKeys = {unclamped:'has_unclamped', explosive:'has_explosive_fracture'};
+const choiceOf = value => value == null ? 'unknown' : value ? 'yes' : 'no';
+const answerText = {no:'无', yes:'有', unknown:'不可判'};
 
-  // Step 1: Bounds
-  if (!el('boundsCard').hidden) {
-    const needsUpper = e.source_state === '发生断裂';
-    const boundsDone = needsUpper
-      ? Boolean(w.boundary_reviewed && w.fracture_range_lower_sec != null && w.fracture_range_upper_sec != null)
-      : Boolean(w.boundary_reviewed);
-    if (boundsDone) {
-      setStatusPill(el('boundsStatus'), el('boundsStepNum'), '已就绪', 'green', true);
-    } else if (needsUpper && w.fracture_range_lower_sec != null && w.fracture_range_upper_sec == null) {
-      setStatusPill(el('boundsStatus'), el('boundsStepNum'), '待补分离帧', 'orange', false);
-    } else {
-      setStatusPill(el('boundsStatus'), el('boundsStepNum'), '待判断', 'orange', false);
-    }
+for (const id of ['neck', 'delam', 'unclamped', 'explosive']) {
+  const group = el(id);
+  for (const [value, label] of Object.entries(answerText)) {
+    const button = document.createElement('button');
+    button.value = value;
+    button.textContent = label;
+    button.onclick = () => {
+      const w = workingState;
+      const reset = button.getAttribute('aria-pressed') === 'true';
+      if (id === 'neck') {
+        w.necking_status = reset ? 'pending' : neckValues[value];
+        if (w.necking_status !== 'has_necking') Object.assign(w, {t_necking_start:null, necking_site:null});
+      } else if (id === 'delam') {
+        w.delamination_reviewed = !reset;
+        w.has_delamination = reset ? null : answers[value];
+        if (!w.has_delamination) w.delamination_start_sec = null;
+      } else {
+        if (id === 'explosive' && value === 'yes' && workingState.source_state === '未断裂') return;
+        auxChoices.add(id);
+        w[auxKeys[id]] = answers[value];
+        if (id === 'unclamped' && !w.has_unclamped) w.unclamped_start_sec = null;
+      }
+      changed();
+    };
+    group.append(button);
   }
+}
+el('site').onclick = event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  workingState.necking_site = workingState.necking_site === button.textContent ? null : button.textContent;
+  changed();
+};
 
-  // Step 2: Necking
-  if (w.necking_status === 'pending') {
-    setStatusPill(el('neckStatus'), el('neckStepNum'), '待判断', 'orange', false);
-  } else if (w.necking_status === 'has_necking' && (w.t_necking_start == null || !w.necking_site)) {
-    const miss = w.t_necking_start == null && !w.necking_site
-      ? '待补起点与部位'
-      : w.t_necking_start == null ? '待补起点' : '待选部位';
-    setStatusPill(el('neckStatus'), el('neckStepNum'), miss, 'orange', false);
-  } else {
-    setStatusPill(el('neckStatus'), el('neckStepNum'), '已就绪', 'green', true);
-  }
+el('boundary').onclick = () => {
+  workingState.boundary_reviewed = !workingState.boundary_reviewed;
+  changed();
+};
+el('inputNote').oninput = event => {
+  workingState.qa_note = event.target.value;
+  dirty = true;
+  updateSaveState();
+};
 
-  // Step 3: Delamination
-  if (!el('delamCard').hidden) {
-    if (!w.delamination_reviewed) {
-      setStatusPill(el('delamStatus'), el('delamStepNum'), '待判断', 'orange', false);
-    } else if (w.has_delamination === true && w.delamination_start_sec == null) {
-      setStatusPill(el('delamStatus'), el('delamStepNum'), '待补起点', 'orange', false);
-    } else {
-      setStatusPill(el('delamStatus'), el('delamStepNum'), '已就绪', 'green', true);
-    }
-  }
+function status(id, missing) {
+  const card = el(id + 'Card');
+  card.classList.toggle('complete', !missing);
+  card.querySelector('.status').textContent = missing || '✓ 已确认';
+}
 
-  // Step 4: Special Anomalies
-  if (w.has_unclamped === true && w.unclamped_start_sec == null) {
-    setStatusPill(el('specialStatus'), el('specialStepNum'), '待补未夹紧起点', 'orange', false);
-  } else if (w.has_unclamped === true || w.has_explosive_fracture === true) {
-    setStatusPill(el('specialStatus'), el('specialStepNum'), '已标注特殊异常', 'green', true);
-  } else {
-    setStatusPill(el('specialStatus'), el('specialStepNum'), '已就绪', 'green', true);
-  }
-
-  // Step 5: Video Anomalies
-  if (anomStartDraft != null) {
-    setStatusPill(el('anomStatus'), el('anomStepNum'), '区间未闭合', 'orange', false);
-  } else if (!w.anomaly_reviewed) {
-    setStatusPill(el('anomStatus'), el('anomStepNum'), '待核验', 'orange', false);
-  } else {
-    setStatusPill(el('anomStatus'), el('anomStepNum'), '已就绪', 'green', true);
-  }
+function timeButton(id, t) {
+  el(id).disabled = t == null;
+  el(id).textContent = fmt(t);
+  el(id).title = t == null ? '尚未打点' : '跳转到此帧';
 }
 
 function syncForm() {
   const w = workingState;
-  if (!w) return;
+  const e = currentEntry();
+  renderReference(e);
+  highlight('ovState', w.source_state);
+  highlight('ovMode', w.authoritative_mode);
+  highlight('ovSite', w.authoritative_site);
+  const intact = w.source_state === '未断裂';
+  const isFrac = w.source_state === '发生断裂';
+  const hasExact = w.t_frac_pre != null && w.t_frac_post != null;
+  el('ovExactRow').hidden = !isFrac;
+  timeButton('ovPreTime', w.t_frac_pre);
+  timeButton('ovPostTime', w.t_frac_post);
+  el('btnClearExact').disabled = w.t_frac_pre == null && w.t_frac_post == null;
+  el('boundsCard').hidden = hasExact || intact;
+  el('markUpper').hidden = el('upperTime').hidden = !isFrac;
+  el('noLower').hidden = isFrac;
+  el('explosive').querySelector('[value=yes]').disabled = intact;
+  el('explosiveNote').textContent = intact ? '未断裂，不能选“有”' : '断裂时生效，断裂前为无';
 
-  // Step 1
-  const boundaryDisabled = w.fracture_range_lower_sec == null && !w.boundary_reviewed;
-  el('boundary').checked = Boolean(w.boundary_reviewed);
-  el('boundary').disabled = boundaryDisabled;
-  el('boundaryLabel').classList.toggle('disabled', boundaryDisabled);
-  el('boundsText').textContent = w.fracture_range_lower_sec == null && w.boundary_reviewed
-    ? '全片不可判'
-    : '最后连通 ' + fmt(w.fracture_range_lower_sec)
-      + (el('markUpper').hidden ? '' : '  ·  首次分离 ' + fmt(w.fracture_range_upper_sec));
+  const low = w.fracture_range_lower_sec;
+  const high = w.fracture_range_upper_sec;
+  const needsUpper = isFrac;
+  const missing = needsUpper && (low == null || high == null || low >= high);
+  timeButton('lowerTime', low);
+  timeButton('upperTime', high);
+  if (low == null && w.boundary_reviewed) el('lowerTime').textContent = '全片不可判';
+  el('boundary').disabled = missing || (low == null && !w.boundary_reviewed);
+  press(el('boundary'), w.boundary_reviewed && !missing);
+  el('boundary').textContent = w.boundary_reviewed && !missing ? '✓ 已确认边界' : '确认边界';
+  status('bounds', missing ? (low == null ? '待标连通帧' : high == null ? '待标分离帧' : '帧序错误')
+    : !w.boundary_reviewed && '待确认');
 
-  // Step 2
-  el('neck').value = w.necking_status || 'pending';
-  el('neckDetail').hidden = w.necking_status !== 'has_necking';
-  el('site').value = w.necking_site || '';
-  el('neckTime').textContent = w.t_necking_start == null ? '未标起点' : '起点 ' + fmt(w.t_necking_start);
-  el('neckTime').disabled = w.t_necking_start == null;
+  const neck = Object.keys(neckValues).find(key => neckValues[key] === w.necking_status);
+  highlight('neck', neck);
+  el('neckDetail').hidden = neck !== 'yes';
+  highlight('site', w.necking_site);
+  timeButton('neckTime', w.t_necking_start);
+  status('neck', !neck ? '待判断' : neck === 'yes' && (w.t_necking_start == null ? '待标起点' : !w.necking_site && '待选部位'));
+  highlight('delam', w.delamination_reviewed && choiceOf(w.has_delamination));
+  el('delamDetail').hidden = !w.delamination_reviewed || !w.has_delamination;
+  timeButton('delamTime', w.delamination_start_sec);
+  status('delam', !w.delamination_reviewed ? '待判断' : w.has_delamination && w.delamination_start_sec == null && '待标起点');
 
-  // Step 3
-  el('delam').value = !w.delamination_reviewed
-    ? 'pending'
-    : w.has_delamination == null ? 'unknown' : w.has_delamination ? 'yes' : 'no';
-  el('delamTime').hidden = w.delamination_start_sec == null;
-  el('delamTime').textContent = '起点 ' + fmt(w.delamination_start_sec);
-  el('delamTime').disabled = w.delamination_start_sec == null;
-
-  // Step 4: Unclamped & Explosive
-  el('unclamped').value = w.has_unclamped === true ? 'yes' : w.has_unclamped === false ? 'no' : 'unknown';
-  el('unclampedDetail').hidden = w.has_unclamped !== true;
-  el('unclampedTime').textContent = w.unclamped_start_sec == null ? '未标起点' : '起点 ' + fmt(w.unclamped_start_sec);
-  el('unclampedTime').disabled = w.unclamped_start_sec == null;
-
-  el('explosive').value = w.has_explosive_fracture === true ? 'yes' : w.has_explosive_fracture === false ? 'no' : 'unknown';
-
-  // Step 5: Anomalies
-  el('anomaly').checked = Boolean(w.anomaly_reviewed);
-  const pendingEl = el('anomPendingText');
-  if (anomStartDraft == null) {
-    pendingEl.hidden = true;
-    pendingEl.textContent = '';
-    el('btnCancelAnomStart').disabled = true;
-  } else {
-    pendingEl.hidden = false;
-    pendingEl.textContent = `已记录起点 ${fmt(anomStartDraft)}，请定位终点按 ] 或点“至片尾”（再按 [ 可重设起点）`;
-    el('btnCancelAnomStart').disabled = false;
+  for (const [id, key] of Object.entries(auxKeys)) {
+    const confirmed = auxChoices.has(id);
+    const value = choiceOf(w[key]);
+    highlight(id, confirmed && value);
+    const pending = e.qa_updated_at ? '草稿 ' + answerText[value] + ' · 待核' : '待判 · 默认' + answerText[value];
+    status(id, !confirmed ? pending : id === 'unclamped' && w[key] && w.unclamped_start_sec == null && '待标起点');
   }
-
-  const listNode = el('anomList');
-  listNode.replaceChildren();
-  let spanCount = 0;
-  for (const key of ['video_anomaly_spans', 'state_unjudgeable_spans']) {
-    const isSevere = key === 'state_unjudgeable_spans';
-    (w[key] || []).forEach(([a, b], i) => {
-      spanCount++;
-      const row = document.createElement('div');
-      row.className = 'span-item' + (isSevere ? ' is-severe' : '');
-
-      const link = document.createElement('button');
-      link.type = 'button';
-      link.className = 'span-jump';
-      link.title = '点击跳转到区间起点';
-      link.innerHTML = `<span class="span-type-badge ${isSevere ? 'severe' : 'normal'}">${isSevere ? '严重遮挡' : '普通异常'}</span> <span>${fmt(a)} – ${fmt(b)}</span>`;
-      link.onclick = () => jumpTo(a);
-
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'danger btn-sm';
-      del.textContent = '删除';
-      del.title = `删除该${isSevere ? '严重遮挡' : '普通异常'}区间`;
-      del.onclick = () => {
-        w[key].splice(i, 1);
-        w.anomaly_reviewed = false;
-        changed();
-      };
-
-      row.append(link, del);
-      listNode.append(row);
-    });
-  }
-  if (spanCount === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'span-empty';
-    empty.textContent = '当前暂无已标注的视频异常或严重遮挡区间';
-    listNode.append(empty);
-  }
-
-  updateStepStatuses();
-  updateDirtyIndicator();
+  el('unclampedDetail').hidden = !w.has_unclamped;
+  timeButton('unclampedTime', w.unclamped_start_sec);
+  syncAnomaly();
+  const cards = document.querySelectorAll('.check:not([hidden])');
+  const count = [...cards].filter(card => card.classList.contains('complete')).length;
+  el('checkCount').textContent = '已确认 ' + count + ' / ' + cards.length;
+  updateSaveState();
   renderTrack();
 }
 
 function changed() {
   dirty = true;
   ++previewId;
-  el('previewGrid').innerHTML = '<div class="preview-status-msg">正在更新派生标签…</div>';
   syncForm();
+  if (currentVariant === 'roi') previewMessage('正在更新派生标签…');
   clearTimeout(previewTimer);
   previewTimer = setTimeout(refreshPreview, 120);
 }
 
-el('boundary').onchange = e => { workingState.boundary_reviewed = e.target.checked; changed(); };
-el('anomaly').onchange = e => { workingState.anomaly_reviewed = e.target.checked; changed(); };
-el('site').onchange = e => { workingState.necking_site = e.target.value || null; changed(); };
-el('inputNote').oninput = e => {
-  workingState.qa_note = e.target.value;
-  dirty = true;
-  updateDirtyIndicator();
-};
-
-el('neck').onchange = e => {
-  workingState.necking_status = e.target.value;
-  if (e.target.value !== 'has_necking') {
-    Object.assign(workingState, { t_necking_start: null, necking_site: null });
+function mergeSpanList(spans) {
+  const sorted = spans
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
+    .sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const out = [];
+  for (const [a, b] of sorted) {
+    if (!out.length || a > out[out.length - 1][1]) out.push([a, b]);
+    else out[out.length - 1][1] = Math.max(out[out.length - 1][1], b);
   }
-  changed();
+  return out;
+}
+
+function recomputeAnomalySpans() {
+  const recs = workingState.anomaly_records || [];
+  workingState.video_anomaly_spans = mergeSpanList(recs.map(r => [r.start, r.end]));
+  workingState.state_unjudgeable_spans = mergeSpanList(
+    recs.filter(r => r.severe || r.type === 'severe_occlusion').map(r => [r.start, r.end])
+  );
+}
+
+function syncAnomTypeControls() {
+  highlight('anomTypes', selectedAnomType);
+  const isSevereType = selectedAnomType === 'severe_occlusion';
+  el('severe').checked = isSevereType;
+  el('severe').disabled = isSevereType;
+}
+
+el('anomTypes').onclick = ev => {
+  const btn = ev.target.closest('button');
+  if (!btn || !btn.value) return;
+  selectedAnomType = btn.value;
+  syncAnomTypeControls();
 };
 
-el('delam').onchange = e => {
-  const choice = e.target.value;
-  workingState.delamination_reviewed = choice !== 'pending';
-  workingState.has_delamination = choice === 'yes' ? true : choice === 'no' ? false : null;
-  if (choice !== 'yes') workingState.delamination_start_sec = null;
+function hasIntervals() {
+  return (workingState.anomaly_records && workingState.anomaly_records.length > 0)
+    || workingState.video_anomaly_spans.length > 0
+    || workingState.state_unjudgeable_spans.length > 0;
+}
+
+el('noAnomaly').onclick = () => {
+  if (hasIntervals() || anomStartDraft != null) return;
+  intervalMode = false;
+  workingState.anomaly_reviewed = !workingState.anomaly_reviewed;
   changed();
+};
+el('hasAnomaly').onclick = () => {
+  if (intervalMode) return;
+  intervalMode = true;
+  workingState.anomaly_reviewed = false;
+  changed();
+};
+el('anomaly').onclick = () => {
+  if (!hasIntervals() || anomStartDraft != null) return;
+  workingState.anomaly_reviewed = !workingState.anomaly_reviewed;
+  changed();
+};
+el('cancelAnom').onclick = () => {
+  anomStartDraft = null;
+  syncForm();
 };
 
-el('unclamped').onchange = e => {
-  const choice = e.target.value;
-  workingState.has_unclamped = choice === 'yes' ? true : choice === 'no' ? false : null;
-  if (choice !== 'yes') workingState.unclamped_start_sec = null;
-  changed();
-};
-
-el('explosive').onchange = e => {
-  const entry = currentEntry();
-  const choice = e.target.value;
-  if (choice === 'yes' && entry && entry.source_state === '未断裂') {
-    toast('未断裂源不可设为有爆炸性断裂', true);
-    syncForm();
-    return;
-  }
-  workingState.has_explosive_fracture = choice === 'yes' ? true : choice === 'no' ? false : null;
-  changed();
-};
+function syncAnomaly() {
+  const w = workingState;
+  const open = anomStartDraft != null;
+  const spans = hasIntervals();
+  const required = currentEntry().requires_anomaly_span;
+  const confirmed = w.anomaly_reviewed && !open;
+  status('anom', open ? '待标终点' : !confirmed && (intervalMode && !spans ? '待标区间' : '待核验'));
+  el('requiredHint').hidden = !required || spans || confirmed;
+  el('noAnomaly').disabled = Boolean(spans || open);
+  el('noAnomaly').title = spans ? '请先删除已有区间' : open ? '请先取消起点' : '';
+  press(el('noAnomaly'), confirmed && !spans);
+  press(el('hasAnomaly'), intervalMode);
+  el('anomTools').hidden = !intervalMode;
+  el('anomPending').hidden = el('endAnom').disabled = el('tailAnom').disabled = !open;
+  el('anomPendingText').textContent = '起点 ' + fmt(anomStartDraft);
+  el('anomaly').hidden = !spans;
+  el('anomaly').disabled = open;
+  press(el('anomaly'), confirmed && spans);
+  el('anomaly').textContent = confirmed && spans ? '✓ 区间已核验' : '确认区间已核验';
+  const list = el('anomList');
+  list.replaceChildren();
+  (w.anomaly_records || []).forEach((rec, i) => {
+    const meta = ANOMALY_TYPE_META[rec.type] || ANOMALY_TYPE_META.other;
+    const isSevere = Boolean(rec.severe || rec.type === 'severe_occlusion');
+    const row = document.createElement('div');
+    row.className = 'row';
+    const link = document.createElement('button');
+    const extraSevere = isSevere && rec.type !== 'severe_occlusion'
+      ? '<span class="anom-tag severe">状态不可判</span>' : '';
+    link.innerHTML = `<span class="anom-tag ${meta.cls}">${escapeHtml(meta.label)}</span>${extraSevere}<span class="mono">[${rec.start.toFixed(3)}s, ${rec.end.toFixed(3)}s)</span>`;
+    link.title = `跳转到起点 (${rec.start.toFixed(6)}s – ${rec.end.toFixed(6)}s)`;
+    link.onclick = () => jumpTo(rec.start);
+    const remove = document.createElement('button');
+    remove.textContent = '删除';
+    remove.title = '删除该异常区间';
+    remove.onclick = () => {
+      w.anomaly_records.splice(i, 1);
+      recomputeAnomalySpans();
+      w.anomaly_reviewed = false;
+      changed();
+    };
+    row.append(link, remove);
+    list.append(row);
+  });
+}
 
 function loadVideo(sid, variant, seekSec = 0) {
   const wasPlaying = !videoEl.paused;
-  videoEl.src = `/api/video/${encodeURIComponent(sid)}?variant=${variant}`;
+  el('mediaMessage').hidden = false;
+  el('mediaMessage').textContent = '读取视频…';
   videoEl.onloadedmetadata = () => {
+    videoEl.playbackRate = Number(el('speed').value);
     videoEl.currentTime = Math.min(seekSec, videoEl.duration || seekSec);
     updateReadout();
     refreshPreview();
-    if (wasPlaying) videoEl.play().catch(() => {});
+    if (wasPlaying) videoEl.play().catch(() => toast('请点击播放继续'));
   };
+  videoEl.src = '/api/video/' + encodeURIComponent(sid) + '?variant=' + variant;
 }
 
-function switchVariant(variant) {
+el('variant').onclick = event => {
+  const variant = event.target.closest('button')?.value;
+  if (!variant || currentVariant === variant || !currentId) return;
   currentVariant = variant;
-  el('btnRoi').className = variant === 'roi' ? 'active-tab' : '';
-  el('btnSrc').className = variant === 'source' ? 'active-tab' : '';
-  if (currentId) loadVideo(currentId, variant, videoEl.currentTime || 0);
-}
+  highlight('variant', variant);
+  ++previewId;
+  previewTimestamps = [];
+  previewMessage(variant === 'roi' ? '读取 ROI 帧时间…' : '原片仅供参考，切回 ROI 查看采样帧和派生标签');
+  renderTrack();
+  if (pts.length) loadVideo(currentId, variant, videoEl.currentTime);
+};
+el('speed').onchange = event => {
+  videoEl.playbackRate = Number(event.target.value);
+  event.target.blur();
+};
 
 function currentEntry() { return allSources.find(s => s.source_id === currentId); }
 
 function updatePlayButton() {
-  const btn = el('btnPlayToggle');
-  if (!btn) return;
-  btn.innerHTML = videoEl.paused
-    ? '播放 <span class="kbd">Space</span>'
-    : '暂停 <span class="kbd">Space</span>';
+  el('btnPlayToggle').innerHTML = (videoEl.paused ? '播放' : '暂停') + ' <kbd>Space</kbd>';
 }
 
 function togglePlay() {
-  if (videoEl.paused) videoEl.play().catch(() => {});
+  if (videoEl.paused) videoEl.play().catch(() => toast('视频暂时无法播放', true));
   else videoEl.pause();
 }
 
-function setRate(r) {
-  videoEl.playbackRate = r;
-  document.querySelectorAll('.rate-btn').forEach(b => {
-    b.className = b.textContent === `${r}x` ? 'rate-btn btn-sm active-tab' : 'rate-btn btn-sm';
-  });
-}
-
 function jumpTo(t) {
-  if (t == null || !Number.isFinite(t)) return;
+  if (!videoEl.readyState || !Number.isFinite(t)) return;
   videoEl.currentTime = Math.max(0, Math.min(t, videoEl.duration || t));
   updateReadout();
 }
@@ -2145,16 +1157,14 @@ function stepFrames(df) {
 }
 
 function jumpFracture() {
-  const e = currentEntry();
-  if (!e || !workingState) return;
-  const t = e.t_frac_post ?? workingState.fracture_range_upper_sec ?? workingState.fracture_range_lower_sec;
+  if (!workingState) return;
+  const t = workingState.t_frac_post ?? workingState.fracture_range_upper_sec ?? workingState.fracture_range_lower_sec;
   if (t != null) jumpTo(t); else toast('该源无断裂锚点', true);
 }
 
 function jumpBeforeFracture() {
-  const e = currentEntry();
-  if (!e || !workingState) return;
-  const t = e.t_frac_pre ?? workingState.fracture_range_lower_sec;
+  if (!workingState) return;
+  const t = workingState.t_frac_pre ?? workingState.fracture_range_lower_sec;
   if (t != null) jumpTo(Math.max(0, t - 3)); else toast('该源无断裂锚点', true);
 }
 
@@ -2165,7 +1175,10 @@ function mark(key) {
   if (key.startsWith('fracture_')) workingState.boundary_reviewed = true;
   if (key === 't_necking_start') workingState.necking_status = 'has_necking';
   if (key === 'delamination_start_sec') Object.assign(workingState, { has_delamination: true, delamination_reviewed: true });
-  if (key === 'unclamped_start_sec') workingState.has_unclamped = true;
+  if (key === 'unclamped_start_sec') {
+    auxChoices.add('unclamped');
+    workingState.has_unclamped = true;
+  }
   changed();
 }
 
@@ -2174,16 +1187,11 @@ function setLowerUnknown() {
   changed();
 }
 
-function setNeckingNow() { mark('t_necking_start'); }
-function setDelamNow() {
-  const e = currentEntry();
-  if (e && e.is_composite) mark('delamination_start_sec');
-}
-function setUnclampedNow() { mark('unclamped_start_sec'); }
-
 function markAnomStart() {
   if (!roiReady()) return;
   videoEl.pause();
+  intervalMode = true;
+  workingState.anomaly_reviewed = false;
   anomStartDraft = pts[frameIndex()];
   changed();
 }
@@ -2193,9 +1201,16 @@ function markAnomEnd(tail = false) {
   videoEl.pause();
   const end = tail ? currentEntry().duration_sec : pts[frameIndex()];
   if (anomStartDraft == null || end <= anomStartDraft) return toast('请先记录更早的起点', true);
-  workingState.video_anomaly_spans.push([anomStartDraft, end]);
-  if (el('severe').checked) workingState.state_unjudgeable_spans.push([anomStartDraft, end]);
-  el('severe').checked = false;
+  intervalMode = true;
+  const severe = selectedAnomType === 'severe_occlusion' || el('severe').checked;
+  workingState.anomaly_records.push({
+    start: anomStartDraft,
+    end,
+    type: selectedAnomType,
+    severe
+  });
+  workingState.anomaly_records.sort((a, b) => a.start - b.start || a.end - b.end);
+  recomputeAnomalySpans();
   workingState.anomaly_reviewed = false;
   anomStartDraft = null;
   changed();
@@ -2208,77 +1223,62 @@ function markFullAnom() {
   }
 }
 
-function renderTrack() {
-  const track = el('timelineTrack');
-  const e = currentEntry();
-  if (!e || !workingState) { track.innerHTML = ''; return; }
-  const dur = Math.max(e.duration_sec || 1, 0.01);
-  const pct = t => `${Math.max(0, Math.min(100, (t / dur) * 100))}%`;
-  let html = '';
+const track = el('timelineTrack');
 
-  for (const [a, b] of (workingState.video_anomaly_spans || [])) {
-    html += `<div class="track-span anom" style="left:${pct(a)};width:${Math.max(0.5, ((b - a) / dur) * 100)}%;"></div>`;
+function renderTrack() {
+  const e = currentEntry();
+  const w = workingState;
+  if (!e || !w) return;
+  const dur = e.duration_sec;
+  const pct = t => Math.max(0, Math.min(100, t / dur * 100)) + '%';
+  const divisions = track.clientWidth >= 550 ? 10 : 5;
+  let html = '';
+  for (let i = 0; i < divisions * 5; i++) {
+    const t = dur * i / (divisions * 5);
+    const major = i % 5 === 0;
+    html += `<div class="tick ${major ? 'major' : ''}" style="left:${pct(t)}">${major ? '<span>' + t.toFixed(1) + '</span>' : ''}</div>`;
   }
-  for (const [a, b] of (workingState.state_unjudgeable_spans || [])) {
-    html += `<div class="track-span severe" style="left:${pct(a)};width:${Math.max(0.5, ((b - a) / dur) * 100)}%;"></div>`;
-  }
-  if (workingState.fracture_range_lower_sec != null) {
-    const hi = workingState.fracture_range_upper_sec ?? dur;
-    html += `<div class="track-span frac-range" style="left:${pct(workingState.fracture_range_lower_sec)};width:${Math.max(0.8, ((hi - workingState.fracture_range_lower_sec) / dur) * 100)}%;"></div>`;
-  }
-  if (e.t_frac_post != null) {
-    html += `<div class="track-marker" style="left:${pct(e.t_frac_post)};background:var(--red);"></div>`;
-  }
-  if (workingState.t_necking_start != null) {
-    html += `<div class="track-marker" style="left:${pct(workingState.t_necking_start)};background:var(--orange);"></div>`;
-  }
-  if (workingState.delamination_start_sec != null) {
-    html += `<div class="track-marker" style="left:${pct(workingState.delamination_start_sec)};background:var(--purple);"></div>`;
-  }
-  if (workingState.unclamped_start_sec != null) {
-    html += `<div class="track-marker" style="left:${pct(workingState.unclamped_start_sec)};background:var(--teal);"></div>`;
-  }
-  if (anomStartDraft != null) {
-    html += `<div class="track-draft" style="left:${pct(anomStartDraft)};"></div>`;
-  }
-  for (const ts of previewTimestamps) {
-    html += `<div class="track-dot" style="left:${pct(ts)};"></div>`;
-  }
-  html += `<div class="track-playhead" id="playhead" style="left:${pct(videoEl.currentTime || 0)};"></div>`;
-  track.innerHTML = html;
+  const span = (a, b, type) => {
+    html += `<div class="track-span ${type}" style="left:${pct(a)};width:${pct(b - a)}"></div>`;
+  };
+  for (const [a, b] of w.video_anomaly_spans) span(a, b, 'anom');
+  for (const [a, b] of w.state_unjudgeable_spans) span(a, b, 'severe');
+  if (w.fracture_range_lower_sec != null) span(w.fracture_range_lower_sec, w.fracture_range_upper_sec ?? dur, 'fracture');
+  const marker = (t, type) => {
+    if (t != null) html += `<div class="${type}" style="left:${pct(t)}"></div>`;
+  };
+  marker(w.t_frac_post ?? w.fracture_range_upper_sec, 'track-marker fracture');
+  marker(w.fracture_range_lower_sec, 'track-marker fracture');
+  marker(w.t_necking_start, 'track-marker necking');
+  marker(w.delamination_start_sec, 'track-marker delamination');
+  marker(w.unclamped_start_sec, 'track-marker unclamped');
+  marker(anomStartDraft, 'track-draft');
+  for (const ts of previewTimestamps) marker(ts, 'track-dot sample');
+  track.innerHTML = html + `<div id="playhead" style="left:${pct(videoEl.currentTime)}"></div>`;
 }
 
-function onTrackClick(ev) {
+function locate(event) {
   const e = currentEntry();
   if (!e) return;
-  const rect = ev.currentTarget.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-  jumpTo(ratio * e.duration_sec);
-}
-
-function onTrackMove(ev) {
-  const e = currentEntry();
-  if (!e || !e.duration_sec) return;
-  const rect = ev.currentTarget.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-  const sec = ratio * e.duration_sec;
-  const xPx = ratio * rect.width;
-
-  const line = el('trackHoverLine');
+  const rect = track.getBoundingClientRect();
+  const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+  const t = e.duration_sec * x / rect.width;
   const tip = el('trackHoverTip');
-  line.style.display = 'block';
-  line.style.left = `${xPx}px`;
-
-  tip.style.display = 'block';
-  tip.textContent = `${sec.toFixed(2)}s`;
-  const clampedX = Math.max(32, Math.min(rect.width - 32, xPx));
-  tip.style.left = `${clampedX}px`;
+  const line = el('trackHoverLine');
+  tip.hidden = line.hidden = false;
+  line.style.left = x + 'px';
+  tip.style.left = Math.max(36, Math.min(rect.width - 36, x)) + 'px';
+  tip.textContent = t.toFixed(3) + 's';
+  if (track.hasPointerCapture(event.pointerId)) jumpTo(t);
 }
-
-function onTrackLeave() {
-  el('trackHoverLine').style.display = 'none';
-  el('trackHoverTip').style.display = 'none';
-}
+track.onpointerdown = event => {
+  if (event.button !== 0) return;
+  track.setPointerCapture(event.pointerId);
+  locate(event);
+};
+track.onpointermove = locate;
+track.onpointerleave = () => el('trackHoverTip').hidden = el('trackHoverLine').hidden = true;
+new ResizeObserver(renderTrack).observe(track);
 
 function updateReadout() {
   const e = currentEntry();
@@ -2293,131 +1293,96 @@ function updateReadout() {
   if (ph && dur > 0) ph.style.left = `${Math.max(0, Math.min(100, (t / dur) * 100))}%`;
 }
 
-function renderAuxChip(label, val, mask) {
-  const isMasked = mask === 0;
-  const isPos = !isMasked && Boolean(val);
-  const valText = val == null ? '—' : String(val);
-  const maskText = mask == null ? '—' : `m=${mask}`;
-  const cls = 'aux-chip' + (isPos ? ' is-pos' : '') + (isMasked ? ' is-masked' : '');
-  return `
-    <div class="${cls}">
-      <span class="aux-name">${escapeHtml(label)}</span>
-      <span class="aux-val">${escapeHtml(valText)} <span class="aux-mask">${escapeHtml(maskText)}</span></span>
-    </div>
-  `;
+function previewMessage(message, error = false) {
+  el('previewTimeBadge').textContent = '';
+  el('previewGrid').innerHTML = `<p class="${error ? 'error' : ''}">${escapeHtml(message)}</p>`;
 }
 
 async function refreshPreview() {
+  clearTimeout(previewTimer);
   const id = ++previewId;
-  if (!currentId || !pts.length || currentVariant !== 'roi') {
-    el('previewTimeBadge').textContent = '仅 ROI 视角可用';
-    el('previewGrid').innerHTML = '<div class="preview-status-msg">请切回 ROI 视角查看实时流式 12+4 采样帧与派生标签。</div>';
-    return;
-  }
+  if (!currentId || !pts.length || currentVariant !== 'roi') return;
   const t = pts[frameIndex()];
   try {
-    const res = await fetch('/api/preview_samples/' + encodeURIComponent(currentId) + '?t_end=' + encodeURIComponent(t), {
+    const response = await fetch('/api/preview_samples/' + encodeURIComponent(currentId) + '?t_end=' + encodeURIComponent(t), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(workingState)
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({...workingState, qa_status:'pending'})
     });
-    const data = await res.json();
+    const data = await response.json();
     if (id !== previewId) return;
-    if (!res.ok) {
-      previewTimestamps = [];
-      renderTrack();
-      el('previewTimeBadge').textContent = '预览不可用';
-      el('previewGrid').innerHTML = `<div class="preview-status-msg" style="color:var(--red-text);">${escapeHtml(data.detail || '预览请求失败')}</div>`;
-      return;
-    }
-
-    previewTimestamps = data.frame_timestamps || [];
+    if (!response.ok) throw new Error(errorMessage(data, response.status));
+    previewTimestamps = data.frame_timestamps;
     renderTrack();
-
-    const tg = data.derived_target || {};
-    const headAux = Array.isArray(tg.head_aux) ? tg.head_aux : [];
-    const auxMask = Array.isArray(tg.aux_mask) ? tg.aux_mask : [];
-
-    el('previewTimeBadge').textContent = `t_end ${fmtShort(data.t_end)} · ${(data.frame_indices || []).length} 帧`;
-    el('previewTimeBadge').className = 'pill';
-
-    const warnText = tg.is_pre_fracture_warning == null ? '屏蔽' : tg.is_pre_fracture_warning ? '是' : '否';
-    const modeText = tg.head_mode === -100 ? '屏蔽' : String(tg.head_mode ?? '—');
-    const siteText = tg.head_site === -100 ? '屏蔽' : String(tg.head_site ?? '—');
-    const stateText = String(tg.head_state ?? '—');
-
-    const auxLabels = headAux.length >= 4
-      ? ['视频异常', '界面分离', '未夹紧', '爆炸性断裂']
-      : ['视频异常', '界面分离'];
-    const auxColsClass = auxLabels.length === 2 ? 'preview-aux-row cols-2' : 'preview-aux-row';
-    const auxHtml = auxLabels.map((lbl, idx) => renderAuxChip(lbl, headAux[idx], auxMask[idx])).join('');
-
-    el('previewGrid').innerHTML = `
-      <div class="preview-core-row">
-        <div class="preview-cell">
-          <span class="k">状态头</span>
-          <span class="v">${escapeHtml(stateText)}</span>
-        </div>
-        <div class="preview-cell">
-          <span class="k">颈缩预警</span>
-          <span class="v" style="${tg.is_pre_fracture_warning ? 'color:var(--orange-text);' : ''}">${escapeHtml(warnText)}</span>
-        </div>
-        <div class="preview-cell">
-          <span class="k">模式头</span>
-          <span class="v">${escapeHtml(modeText)}</span>
-        </div>
-        <div class="preview-cell">
-          <span class="k">位置头</span>
-          <span class="v">${escapeHtml(siteText)}</span>
-        </div>
-      </div>
-      <div class="${auxColsClass}">
-        ${auxHtml}
-      </div>
-    `;
-  } catch (err) {
+    const target = data.derived_target;
+    el('previewTimeBadge').textContent = 't_end ' + data.t_end.toFixed(3) + 's · ' + data.frame_indices.length + ' 帧';
+    const warning = target.is_pre_fracture_warning;
+    const core = [
+      ['状态', target.head_state], ['颈缩预警', warning == null ? '屏蔽' : warning ? '是' : '否'],
+      ['模式', target.head_mode], ['位置', target.head_site]
+    ];
+    const labels = ['视频异常', '界面分离', '未夹紧', '爆炸性断裂'];
+    const readings = core.map(([name, value]) => `<div class="reading"><small>${name}</small><b>${value === -100 ? '屏蔽' : escapeHtml(value)}</b></div>`);
+    target.head_aux.forEach((value, i) => {
+      const mask = target.aux_mask[i];
+      const tone = !mask ? 'masked' : value ? 'positive' : '';
+      readings.push(`<div class="reading ${tone}"><small>${labels[i]}</small>
+        <b class="mono">${escapeHtml(value)} <small title="监督掩码，0 表示屏蔽">m=${escapeHtml(mask)}</small></b></div>`);
+    });
+    el('previewGrid').innerHTML = readings.join('');
+  } catch (error) {
     if (id !== previewId) return;
-    el('previewTimeBadge').textContent = '连接异常';
-    el('previewGrid').innerHTML = `<div class="preview-status-msg" style="color:var(--red-text);">预览请求失败 · ${escapeHtml(err)}</div>`;
+    previewTimestamps = [];
+    renderTrack();
+    previewMessage('预览不可用 · ' + error.message, true);
   }
 }
 
 async function saveCurrent(status, goNext) {
   if (saving || !currentId) return;
   if (status === 'reviewed' && !roiReady()) return;
-  if (anomStartDraft != null) return toast('异常区间尚未闭合，请补终点或取消起点', true);
+  if (anomStartDraft != null) return toast('请补终点或取消起点', true);
   const sid = currentId;
+  const previousOrder = [...el('sourceList').children].map(item => item.value);
   saving = true;
-  document.querySelector('.right').inert = true;
+  el('workbench').inert = true;
+  el('saveError').hidden = true;
+  el('saveState').textContent = '保存中…';
   try {
-    const res = await fetch('/api/sources/' + encodeURIComponent(sid), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...workingState, qa_status: status })
+    const response = await fetch('/api/sources/' + encodeURIComponent(sid), {
+      method:'PUT',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...workingState, qa_status:status})
     });
-    const data = await res.json();
-    if (!res.ok) return toast('保存失败 · ' + (data.detail || res.status), true);
+    const data = await response.json();
+    if (!response.ok) throw new Error(errorMessage(data, response.status));
     Object.assign(currentEntry(), data);
-    for (const k of Object.keys(workingState)) {
-      if (k in data) workingState[k] = structuredClone(data[k]);
-    }
+    for (const key of WORKING_KEYS) workingState[key] = structuredClone(data[key]);
+    if (status === 'reviewed') auxChoices = new Set(Object.keys(auxKeys));
+    savedChoices.set(sid, new Set(auxChoices));
     dirty = false;
+    renderReference(currentEntry());
     syncForm();
-    updateProgressAndCounts();
-    renderList();
-    toast((status === 'reviewed' ? '已确认 ' : '已存草稿 ') + sid);
+    const visible = renderList();
+    toast(sid + (status === 'reviewed' ? ' 已完成' : ' 已存草稿'));
+    if (goNext) {
+      const index = previousOrder.indexOf(sid);
+      const order = index < 0 ? previousOrder : [...previousOrder.slice(index + 1), ...previousOrder.slice(0, index)];
+      const next = order.find(id => visible.some(s => s.source_id === id && s.qa_status !== 'reviewed'));
+      if (next) {
+        saving = false;
+        selectSource(next);
+        return;
+      }
+    }
     refreshPreview();
-  } catch (err) {
-    return toast('保存失败，请检查服务连接 · ' + err, true);
+  } catch (error) {
+    updateSaveState();
+    el('saveError').textContent = '保存失败 · ' + error.message;
+    el('saveError').hidden = false;
   } finally {
     saving = false;
-    document.querySelector('.right').inert = false;
-  }
-  if (goNext) {
-    const visible = getFilteredSources();
-    const i = visible.findIndex(s => s.source_id === sid);
-    const next = [...visible.slice(i + 1), ...visible.slice(0, i + 1)].find(s => s.qa_status !== 'reviewed');
-    if (next) selectSource(next.source_id);
+    el('workbench').inert = false;
   }
 }
 
@@ -2432,43 +1397,40 @@ videoEl.addEventListener('play', updatePlayButton);
 videoEl.addEventListener('pause', updatePlayButton);
 videoEl.addEventListener('ended', updatePlayButton);
 
+videoEl.addEventListener('loadeddata', () => el('mediaMessage').hidden = true);
 videoEl.addEventListener('error', () => {
-  if (videoEl.getAttribute('src')) {
-    toast('视频加载失败，请核对文件、清单摘要及浏览器解码支持', true);
-  }
+  if (!videoEl.getAttribute('src')) return;
+  el('mediaMessage').textContent = '视频加载失败，请核对文件、清单摘要及浏览器解码支持';
+  el('mediaMessage').hidden = false;
 });
-
 videoEl.addEventListener('timeupdate', () => {
   updateReadout();
+  if (videoEl.readyState < 2 || videoEl.seeking) return;
   clearTimeout(previewTimer);
-  previewTimer = setTimeout(refreshPreview, 220);
+  previewTimer = setTimeout(refreshPreview, videoEl.paused ? 80 : 0);
 });
-
-el('searchInput').addEventListener('input', renderList);
-
-el('filterChips').addEventListener('click', ev => {
-  const btn = ev.target.closest('.chip');
-  if (!btn) return;
-  currentFilter = btn.dataset.filter;
-  document.querySelectorAll('#filterChips .chip').forEach(c => c.classList.toggle('active', c === btn));
-  renderList();
+videoEl.addEventListener('seeked', () => {
+  updateReadout();
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(refreshPreview, 60);
 });
 
 document.addEventListener('keydown', ev => {
-  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   const tag = document.activeElement ? document.activeElement.tagName : '';
   if (saving || !workingState || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
   if (ev.code === 'Space') { ev.preventDefault(); togglePlay(); }
   else if (ev.key === 'ArrowLeft') { ev.preventDefault(); ev.shiftKey ? stepTime(-1) : stepFrames(-1); }
   else if (ev.key === 'ArrowRight') { ev.preventDefault(); ev.shiftKey ? stepTime(1) : stepFrames(1); }
-  else if (ev.key === 'n' || ev.key === 'N') { setNeckingNow(); }
-  else if (ev.key === 'd' || ev.key === 'D') { setDelamNow(); }
-  else if (ev.key === 'u' || ev.key === 'U') { setUnclampedNow(); }
+  else if (ev.key === 'n' || ev.key === 'N') { mark('t_necking_start'); }
+  else if (ev.key === 'd' || ev.key === 'D') { if (currentEntry().is_composite) mark('delamination_start_sec'); }
+  else if (ev.key === 'u' || ev.key === 'U') { mark('unclamped_start_sec'); }
   else if (ev.key === '[') { markAnomStart(); }
   else if (ev.key === ']') { markAnomEnd(); }
   else if (ev.key === 's' || ev.key === 'S') { ev.preventDefault(); saveCurrent('reviewed', true); }
 });
 
+updatePlayButton();
 loadAll();
 </script>
 </body>
