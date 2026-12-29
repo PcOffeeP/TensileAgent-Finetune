@@ -31,10 +31,18 @@ def _select(end, recent_start, total_k, recent_k):
     # A low frame rate may leave fewer real frames than recent slots.
     recent_k = min(recent_k, end - recent_start + 1)
     history_k = total_k - recent_k
-    if recent_start < history_k:
+    if recent_k <= 1 or recent_start < history_k:
+        return _uniform(0, end, total_k)
+    # Fall back to global uniform sampling whenever splitting would make history
+    # at least as dense as the recent window (no front-dense / back-sparse inversion).
+    recent_span = end - recent_start
+    if history_k == 1:
+        if recent_start * (recent_k - 1) <= recent_span:
+            return _uniform(0, end, total_k)
+    elif (recent_start - 1) * (recent_k - 1) <= recent_span * (history_k - 1):
         return _uniform(0, end, total_k)
     history = _uniform(0, recent_start - 1, history_k)
-    recent = [end] if recent_k == 1 else _uniform(recent_start, end, recent_k)
+    recent = _uniform(recent_start, end, recent_k)
     return history + recent
 
 
