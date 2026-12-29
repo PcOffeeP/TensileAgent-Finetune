@@ -1161,8 +1161,10 @@ function evaluateGreenBinVerdict(
       msg = "绿筐验收通过（" + v.reviewed_n + "/" + v.total_n + slotSuffix + " · 错 " + v.error_count + " · " + status + "）。";
     } else if (status === "EXPAND_TO_118") {
       cls = "warn";
-      msg = "绿筐发现 1 条错误，需扩抽覆盖随机前 118 条且零新增错误（当前扩抽 " +
-        (v.expanded_reviewed_n != null ? v.expanded_reviewed_n : v.reviewed_n) + "/" + Math.min(118, v.total_n) + "）。";
+      msg = v.total_n < 118
+        ? "绿筐发现 1 条错误，总样本不足 118 须全审且零新增错误（当前 " + v.reviewed_n + "/" + v.total_n + "）。"
+        : "绿筐发现 1 条错误，需扩抽覆盖随机前 118 条且零新增错误（当前扩抽 " +
+          (v.expanded_reviewed_n != null ? v.expanded_reviewed_n : v.reviewed_n) + "/118）。";
     } else if (status === "CONTINUE_FULL_AUDIT") {
       cls = v.error_count > 0 ? "warn" : "ok";
       msg = v.error_count > 0
@@ -1358,7 +1360,9 @@ function evaluateGreenBinVerdict(
       } else if (item.sample_slot <= 59) {
         slotText = "随机必审 #" + item.sample_slot + "/59";
       } else if (item.sample_slot <= 118) {
-        slotText = "扩抽 #" + item.sample_slot + "/118";
+        slotText = gTotal < 118
+          ? "扩抽全审 #" + item.sample_slot + "/" + gTotal
+          : "扩抽 #" + item.sample_slot + "/118";
       } else {
         slotText = "非必审 #" + item.sample_slot + "/" + gTotal;
       }
@@ -1480,11 +1484,11 @@ function evaluateGreenBinVerdict(
   }
 
   function jumpNextUnreviewedAny() {
-    pinnedKey = null;
     const currentList = groupItems.get(state.activeGroup) || [];
     const curIdx = Math.max(-1, currentList.findIndex((it) => it.key === state.activeKey));
     for (let i = curIdx + 1; i < currentList.length; i += 1) {
       if (!state.decisions[currentList[i].key]) {
+        pinnedKey = null;
         filterMode = "all";
         document.getElementById("filterSelect").value = "all";
         state.activeKey = currentList[i].key;
@@ -1497,6 +1501,7 @@ function evaluateGreenBinVerdict(
       const list = groupItems.get(g) || [];
       const hit = list.find((it) => !state.decisions[it.key]);
       if (hit) {
+        pinnedKey = null;
         filterMode = "all";
         document.getElementById("filterSelect").value = "all";
         state.activeGroup = g;

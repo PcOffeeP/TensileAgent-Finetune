@@ -1115,3 +1115,116 @@ if ('video_9001:22' in rep.decisions) {
 }
 """,
     )
+
+
+def test_noop_jump_unreviewed_preserves_pinned_item_and_note(tmp_path: Path) -> None:
+    entry = _make_entry("video_9001", fold_0_role="val")
+    rows_two = [
+        _make_sample("video_9001", split="val", t_end=2.0, last_frame_idx=20, qa_bin="val_all_review"),
+        _make_sample("video_9001", split="val", t_end=2.5, last_frame_idx=21, qa_bin="val_all_review"),
+    ]
+    r_two, t_two = _write_fixture_bundle(tmp_path / "two", entries=[entry], train_rows=[], val_rows=rows_two)
+    html_two = render_blind_review_html(load_review_items(r_two, t_two))
+
+    # Case A: pass filter with A and B both passed -> mark A error, no-op jump, edit note, export, clear
+    _run_viewer_js_harness(
+        tmp_path / "case_a",
+        html_two,
+        """
+sendKey('1', false);
+sendKey('1', false);
+setFilter('pass');
+sendKey('ArrowLeft', false);
+sendKey('2', false);
+typeNote('A');
+elements.get('btnJumpUnreviewed').click();
+if (!elements.get('navPosition').textContent.includes('video_9001:20')) {
+  throw new Error('no-op jump should keep pinned item A displayed, got ' + elements.get('navPosition').textContent);
+}
+if (elements.get('noteInput').disabled) {
+  throw new Error('noteInput must stay enabled after no-op jump');
+}
+typeNote('A updated');
+let rep = exportNow();
+if (rep.errors.length !== 1 || rep.errors[0].key !== 'video_9001:20' || rep.errors[0].note !== 'A updated') {
+  throw new Error('unexpected errors after no-op jump: ' + JSON.stringify(rep.errors));
+}
+if (rep.decisions['video_9001:20'].note !== 'A updated') {
+  throw new Error('decision note lost after no-op jump');
+}
+if (rep.decisions['video_9001:21'].decision !== 'pass' || rep.decisions['video_9001:21'].note !== '') {
+  throw new Error('B decision/note disturbed: ' + JSON.stringify(rep.decisions['video_9001:21']));
+}
+elements.get('btnClearDecision').click();
+rep = exportNow();
+if ('video_9001:20' in rep.decisions || rep.errors.length !== 0) {
+  throw new Error('A should be cleared after btnClearDecision: ' + JSON.stringify(rep));
+}
+if (!rep.decisions['video_9001:21'] || rep.decisions['video_9001:21'].decision !== 'pass') {
+  throw new Error('B should remain pass after clearing A');
+}
+""",
+    )
+
+    # Case B: unreviewed filter with only 1 unreviewed item A left -> mark A error, no-op jump, edit note, export
+    r_one, t_one = _write_fixture_bundle(tmp_path / "one", entries=[entry], train_rows=[], val_rows=[rows_two[0]])
+    html_one = render_blind_review_html(load_review_items(r_one, t_one))
+    _run_viewer_js_harness(
+        tmp_path / "case_b",
+        html_one,
+        """
+setFilter('unreviewed');
+sendKey('2', false);
+elements.get('btnJumpUnreviewed').click();
+if (!elements.get('navPosition').textContent.includes('video_9001:20')) {
+  throw new Error('no-op jump in unreviewed filter should preserve A');
+}
+if (elements.get('noteInput').disabled) {
+  throw new Error('noteInput disabled after no-op jump in unreviewed filter');
+}
+typeNote('last item note');
+const rep = exportNow();
+if (rep.errors.length !== 1 || rep.errors[0].note !== 'last item note') {
+  throw new Error('unexpected errors in Case B: ' + JSON.stringify(rep.errors));
+}
+if (rep.decisions['video_9001:20'].note !== 'last item note') {
+  throw new Error('unexpected decision note in Case B');
+}
+""",
+    )
+
+
+def test_80_item_green_bin_uses_total_80_denominator_and_wording(tmp_path: Path) -> None:
+    entry = _make_entry("video_9001", fold_0_role="train", audit_flags=[])
+    rows = [
+        _make_sample("video_9001", split="train", t_end=2.0, last_frame_idx=20 + i, qa_bin="train_green_bin")
+        for i in range(80)
+    ]
+    review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[entry], train_rows=rows, val_rows=[])
+    html = render_blind_review_html(load_review_items(review_dir, timeline_path))
+    _run_viewer_js_harness(
+        tmp_path / "green80",
+        html,
+        """
+sendKey('2', false);
+if (activeEl && activeEl.blur) activeEl.blur();
+const bannerText = elements.get('greenBannerText').textContent;
+if (!bannerText.includes('总样本不足 118 须全审') || !bannerText.includes('1/80')) {
+  throw new Error('unexpected 80-item expansion banner: ' + bannerText);
+}
+if (bannerText.includes('/118')) {
+  throw new Error('80-item banner must not use /118 denominator: ' + bannerText);
+}
+for (let i = 0; i < 59; i++) {
+  sendKey('ArrowRight', false);
+}
+for (let slot = 60; slot <= 80; slot++) {
+  const preText = elements.get('preMetaList').textContent;
+  const expected = `扩抽全审 #${slot}/80`;
+  if (!preText.includes(expected)) {
+    throw new Error(`missing ${expected} in preMetaList: ${preText}`);
+  }
+  if (slot < 80) sendKey('ArrowRight', false);
+}
+""",
+    )
