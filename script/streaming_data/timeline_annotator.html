@@ -709,6 +709,10 @@ function resetSourceOverride() {
   const e = currentEntry();
   const orig = e && e.original_source_meta;
   if (!orig) return;
+  const wasExplicitFullUnknown = workingState.source_state === '无法判断'
+    && workingState.fracture_range_lower_sec == null
+    && workingState.fracture_range_upper_sec == null
+    && Boolean(workingState.boundary_reviewed);
   for (const k of OVERRIDABLE_KEYS) workingState[k] = orig[k] ?? null;
   const hasExact = workingState.t_frac_pre != null || workingState.t_frac_post != null;
   if (workingState.source_state === '未断裂' || hasExact) {
@@ -720,7 +724,7 @@ function resetSourceOverride() {
     }
   } else if (workingState.source_state === '无法判断') {
     workingState.fracture_range_upper_sec = null;
-    if (workingState.fracture_range_lower_sec == null && !workingState.boundary_reviewed) {
+    if (workingState.fracture_range_lower_sec == null && !wasExplicitFullUnknown) {
       workingState.fracture_range_lower_sec = e.fracture_range_lower_sec ?? orig.fracture_range_lower_sec ?? null;
       workingState.boundary_reviewed = Boolean(e.boundary_reviewed);
     }

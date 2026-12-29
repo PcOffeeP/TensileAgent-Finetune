@@ -456,3 +456,57 @@ def test_source_label_override_persists_and_passes_authority_check(tmp_path: Pat
     assert v24_after["qa_status"] == "reviewed"
     assert v24_after["fracture_range_lower_sec"] == orig24["fracture_range_lower_sec"]
     assert v24_after["fracture_range_upper_sec"] == orig24["fracture_range_upper_sec"]
+
+
+def test_html_reset_source_override_boundary_cases() -> None:
+    import re
+    import shutil
+    import subprocess
+    from script.streaming_data.timeline_annotator import HTML_PATH
+
+    if shutil.which("node") is None:
+        pytest.skip("node not available")
+    html = HTML_PATH.read_text(encoding="utf-8")
+    m = re.search(r"<script>(.*)</script>", html, re.S)
+    assert m is not None
+    fn_m = re.search(r"(const OVERRIDABLE_KEYS = \[.*?\];).*?(function resetSourceOverride\(\) \{.*?\n\})", m.group(1), re.S)
+    assert fn_m is not None
+    harness = fn_m.group(1) + "\n" + fn_m.group(2) + r"""
+let entry, workingState;
+const currentEntry = () => entry;
+const changed = () => {};
+
+// 1. Explicit full-clip unjudgeable on 无法判断 -> try mode override -> reset preserves full-clip unjudgeable.
+entry = {
+  fracture_range_lower_sec: 3.333333, fracture_range_upper_sec: null, boundary_reviewed: true,
+  original_source_meta: { source_state: '无法判断', authoritative_mode: null, authoritative_site: null, t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: null, fracture_range_upper_sec: null }
+};
+workingState = { source_state: '无法判断', authoritative_mode: '脆性断裂', authoritative_site: null, t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: null, fracture_range_upper_sec: null, boundary_reviewed: true };
+resetSourceOverride();
+if (workingState.fracture_range_lower_sec !== null || workingState.boundary_reviewed !== true) {
+  throw new Error('Case 1 failed: ' + JSON.stringify(workingState));
+}
+
+// 2. Unreviewed 无法判断 -> switch to 发生断裂, mark upper only (sets boundary_reviewed=true) -> reset must NOT auto-confirm full-clip unjudgeable.
+entry = {
+  fracture_range_lower_sec: null, fracture_range_upper_sec: null, boundary_reviewed: false,
+  original_source_meta: { source_state: '无法判断', authoritative_mode: null, authoritative_site: null, t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: null, fracture_range_upper_sec: null }
+};
+workingState = { source_state: '发生断裂', authoritative_mode: null, authoritative_site: null, t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: null, fracture_range_upper_sec: 5.0, boundary_reviewed: true };
+resetSourceOverride();
+if (workingState.fracture_range_lower_sec !== null || workingState.fracture_range_upper_sec !== null || workingState.boundary_reviewed !== false) {
+  throw new Error('Case 2 failed: ' + JSON.stringify(workingState));
+}
+
+// 3. Range-fracture source -> try 无法判断 (single-sided lower) -> reset restores full original pair.
+entry = {
+  fracture_range_lower_sec: 31.3, fracture_range_upper_sec: null, boundary_reviewed: false,
+  original_source_meta: { source_state: '发生断裂', authoritative_mode: '韧性断裂', authoritative_site: '标距内', t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: 31.3, fracture_range_upper_sec: 31.733333 }
+};
+workingState = { source_state: '无法判断', authoritative_mode: '韧性断裂', authoritative_site: '标距内', t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: 31.3, fracture_range_upper_sec: null, boundary_reviewed: false };
+resetSourceOverride();
+if (workingState.fracture_range_lower_sec !== 31.3 || workingState.fracture_range_upper_sec !== 31.733333 || workingState.boundary_reviewed !== false) {
+  throw new Error('Case 3 failed: ' + JSON.stringify(workingState));
+}
+"""
+    subprocess.run(["node", "-e", harness], check=True)
