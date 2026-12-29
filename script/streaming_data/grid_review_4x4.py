@@ -231,8 +231,22 @@ def load_review_items(
                 raise ValueError(f"timeline entry {sid!r} lacks aux migration fields and no base_sources match exists")
             entry = backfill_aux_fields(entry, resolved_base_sources[sid])
 
+        if schedule_fold is not None:
+            expected_sched_fold = f"fold_{schedule_fold}"
+            if row.get("fold") != expected_sched_fold:
+                raise ValueError(
+                    f"fold mismatch for {sid!r}: row has {row.get('fold')!r} "
+                    f"but schedule.json has {expected_sched_fold!r}"
+                )
+        sched_entry = schedule_sources_by_id.get(sid)
+        if sched_entry is not None and isinstance(sched_entry.get("split"), str):
+            if row.get("split") != sched_entry["split"]:
+                raise ValueError(
+                    f"split mismatch for {sid!r}: row has {row.get('split')!r} "
+                    f"but schedule.json has {sched_entry['split']!r}"
+                )
+
         if sid not in verified_timeline_sources:
-            sched_entry = schedule_sources_by_id.get(sid)
             if sched_entry is not None and isinstance(sched_entry.get("timeline_sha256"), str):
                 entry_line = json.dumps(entry, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
                 actual_sha256 = hashlib.sha256(entry_line.encode("utf-8")).hexdigest()

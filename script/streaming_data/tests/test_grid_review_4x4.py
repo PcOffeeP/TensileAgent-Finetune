@@ -1241,3 +1241,32 @@ def test_custom_output_url_encodes_reserved_chars_in_img_src(tmp_path: Path) -> 
     img_src = payload["items"][0]["img_src"]
     assert img_src == "../review%231%3Fq%2520dir/review_dir/val_all_review/video_9001_000030.png"
     assert "#" not in img_src and "?" not in img_src
+
+
+def test_mismatched_schedule_fold_or_split_rejected(tmp_path: Path) -> None:
+    entry = _make_entry("video_9001", fold_0_role="val", audit_flags=[])
+    entry["fold_assignment"]["fold_1"] = "train"
+    row = _make_sample("video_9001", split="val", t_end=2.0, last_frame_idx=30, qa_bin="val_all_review")
+    review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[entry], train_rows=[], val_rows=[row])
+    entry_line = json.dumps(entry, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
+    entry_sha = hashlib.sha256(entry_line.encode("utf-8")).hexdigest()
+
+    # Same source + same timeline_sha256, but schedule.json belongs to fold 1 -> must fail closed.
+    (review_dir / "schedule.json").write_text(
+        json.dumps({"version": 2, "fold": 1, "step": 0.5, "sources": [
+            {"source_id": "video_9001", "split": "train", "timeline_sha256": entry_sha}
+        ]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="fold mismatch"):
+        load_review_items(review_dir, timeline_path)
+
+    # Same fold 0, but schedule.json disagrees on source split -> must fail closed.
+    (review_dir / "schedule.json").write_text(
+        json.dumps({"version": 2, "fold": 0, "step": 0.5, "sources": [
+            {"source_id": "video_9001", "split": "train", "timeline_sha256": entry_sha}
+        ]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="split mismatch"):
+        load_review_items(review_dir, timeline_path)
