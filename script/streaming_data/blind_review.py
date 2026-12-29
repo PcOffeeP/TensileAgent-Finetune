@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
+import random
 from tempfile import TemporaryDirectory
 
 from PIL import Image
@@ -57,7 +59,13 @@ def classify_review_group(sample: dict, entry: dict) -> str:
     raise ValueError(f"unsupported qa_bin {qa_bin!r} for review group classification")
 
 
-def evaluate_green_bin_verdict(total_n: int, reviewed_n: int, error_count: int) -> dict:
+def evaluate_green_bin_verdict(
+    total_n: int,
+    reviewed_n: int,
+    error_count: int,
+    primary_reviewed_n: int | None = None,
+    expanded_reviewed_n: int | None = None,
+) -> dict:
     """Evaluate small or full green-bin audit status with strict integer validation."""
     if any(isinstance(v, bool) or not isinstance(v, int) for v in (total_n, reviewed_n, error_count)):
         raise ValueError("total_n, reviewed_n, and error_count must be plain integers")
@@ -65,6 +73,19 @@ def evaluate_green_bin_verdict(total_n: int, reviewed_n: int, error_count: int) 
         raise ValueError(
             f"invalid green-bin counts: total_n={total_n}, reviewed_n={reviewed_n}, error_count={error_count}"
         )
+    if primary_reviewed_n is not None:
+        if isinstance(primary_reviewed_n, bool) or not isinstance(primary_reviewed_n, int):
+            raise ValueError("primary_reviewed_n must be a plain integer")
+        if not (0 <= primary_reviewed_n <= min(59, total_n)):
+            raise ValueError(f"invalid primary_reviewed_n={primary_reviewed_n} for total_n={total_n}")
+    if expanded_reviewed_n is not None:
+        if isinstance(expanded_reviewed_n, bool) or not isinstance(expanded_reviewed_n, int):
+            raise ValueError("expanded_reviewed_n must be a plain integer")
+        if not (0 <= expanded_reviewed_n <= min(118, total_n)):
+            raise ValueError(f"invalid expanded_reviewed_n={expanded_reviewed_n} for total_n={total_n}")
+
+    effective_primary = primary_reviewed_n if primary_reviewed_n is not None else min(59, reviewed_n)
+    effective_expanded = expanded_reviewed_n if expanded_reviewed_n is not None else min(118, reviewed_n)
 
     if error_count >= 2:
         status = "FUSE_TRIPPED_FIX_TIMELINE"
@@ -77,21 +98,26 @@ def evaluate_green_bin_verdict(total_n: int, reviewed_n: int, error_count: int) 
             status = "REVIEW_1_ERROR_FIX_REQUIRED"
     elif total_n < 118:
         if error_count == 0:
-            status = "PASS" if reviewed_n >= 59 else "CONTINUE_TO_59"
+            status = "PASS" if effective_primary >= 59 else "CONTINUE_TO_59"
         else:
             status = "EXPAND_TO_118" if reviewed_n < total_n else "REVIEW_1_ERROR_FIX_REQUIRED"
     else:
         if error_count == 0:
-            status = "PASS" if reviewed_n >= 59 else "CONTINUE_TO_59"
+            status = "PASS" if effective_primary >= 59 else "CONTINUE_TO_59"
         else:
-            status = "EXPAND_TO_118" if reviewed_n < 118 else "PASS_EXPANDED"
+            status = "EXPAND_TO_118" if effective_expanded < 118 else "PASS_EXPANDED"
 
-    return {
+    result = {
         "total_n": total_n,
         "reviewed_n": reviewed_n,
         "error_count": error_count,
         "status": status,
     }
+    if primary_reviewed_n is not None:
+        result["primary_reviewed_n"] = primary_reviewed_n
+    if expanded_reviewed_n is not None:
+        result["expanded_reviewed_n"] = expanded_reviewed_n
+    return result
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -167,9 +193,29 @@ def load_review_items(
     if needs_backfill and resolved_base_sources is None:
         resolved_base_sources = {s["source_id"]: s for s in build_timeline()["sources"]}
 
+    schedule_path = review_dir / "schedule.json"
+    schedule_sha256: str | None = None
+    schedule_fold: int | None = None
+    schedule_step: float | None = None
+    schedule_sources_by_id: dict[str, dict] = {}
+    if schedule_path.is_file():
+        sched_bytes = schedule_path.read_bytes()
+        schedule_sha256 = _sha256_bytes(sched_bytes)
+        sched_doc = json.loads(sched_bytes.decode("utf-8"))
+        if isinstance(sched_doc.get("fold"), int) and not isinstance(sched_doc.get("fold"), bool):
+            schedule_fold = sched_doc["fold"]
+        if isinstance(sched_doc.get("step"), (int, float)) and not isinstance(sched_doc.get("step"), bool):
+            schedule_step = float(sched_doc["step"])
+        for sched_src in sched_doc.get("sources") or ():
+            if isinstance(sched_src, dict) and isinstance(sched_src.get("source_id"), str):
+                schedule_sources_by_id[sched_src["source_id"]] = sched_src
+
     seen_keys: set[str] = set()
+    verified_timeline_sources: set[str] = set()
     matched_collages: set[Path] = set()
     items: list[dict] = []
+    collage_hashes: dict[str, str] = {}
+    row_frames: dict[str, object] = {}
     folds_seen: set[str] = set()
     recent_ks_seen: set[int] = set()
 
@@ -183,6 +229,18 @@ def load_review_items(
             if resolved_base_sources is None or sid not in resolved_base_sources:
                 raise ValueError(f"timeline entry {sid!r} lacks aux migration fields and no base_sources match exists")
             entry = backfill_aux_fields(entry, resolved_base_sources[sid])
+
+        if sid not in verified_timeline_sources:
+            sched_entry = schedule_sources_by_id.get(sid)
+            if sched_entry is not None and isinstance(sched_entry.get("timeline_sha256"), str):
+                entry_line = json.dumps(entry, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
+                actual_sha256 = hashlib.sha256(entry_line.encode("utf-8")).hexdigest()
+                if actual_sha256 != sched_entry["timeline_sha256"]:
+                    raise ValueError(
+                        f"timeline_sha256 mismatch for source {sid!r}: timeline does not match schedule.json; "
+                        "regenerate the review dataset before generating blind_review.html"
+                    )
+            verified_timeline_sources.add(sid)
 
         indices = row.get("frame_indices")
         if not isinstance(indices, list) or not indices or not all(
@@ -205,13 +263,16 @@ def load_review_items(
         collage_path = review_dir / qa_bin / f"{sid}_{last_frame_idx:06d}.png"
         if not collage_path.is_file():
             raise FileNotFoundError(f"missing collage PNG for {key}: {collage_path}")
-        if collage_path.stat().st_size <= 0:
+        collage_bytes = collage_path.read_bytes()
+        if not collage_bytes:
             raise ValueError(f"empty collage PNG for {key}: {collage_path}")
         try:
-            with Image.open(collage_path) as img:
+            with Image.open(io.BytesIO(collage_bytes)) as img:
                 img.verify()
         except (OSError, ValueError, EOFError, SyntaxError) as exc:
             raise ValueError(f"corrupt or invalid collage PNG for {key}: {collage_path}: {exc}") from exc
+        collage_hashes[key] = _sha256_bytes(collage_bytes)
+        row_frames[key] = row.get("frames")
         matched_collages.add(collage_path.resolve())
 
         group = classify_review_group(row, entry)
@@ -271,19 +332,6 @@ def load_review_items(
     group_rank = {name: idx for idx, name in enumerate(GROUP_ORDER)}
     items.sort(key=lambda item: (group_rank[item["group"]], item["source_id"], item["last_frame_idx"]))
 
-    schedule_path = review_dir / "schedule.json"
-    schedule_sha256: str | None = None
-    schedule_fold: int | None = None
-    schedule_step: float | None = None
-    if schedule_path.is_file():
-        sched_bytes = schedule_path.read_bytes()
-        schedule_sha256 = _sha256_bytes(sched_bytes)
-        sched_doc = json.loads(sched_bytes.decode("utf-8"))
-        if isinstance(sched_doc.get("fold"), int) and not isinstance(sched_doc.get("fold"), bool):
-            schedule_fold = sched_doc["fold"]
-        if isinstance(sched_doc.get("step"), (int, float)) and not isinstance(sched_doc.get("step"), bool):
-            schedule_step = float(sched_doc["step"])
-
     fold_value: str | int | None = schedule_fold
     if fold_value is None and len(folds_seen) == 1:
         fold_value = next(iter(folds_seen))
@@ -291,9 +339,27 @@ def load_review_items(
 
     item_digest_input = json.dumps(
         [
-            [item["key"], item["qa_bin"], item["group"], item["t_end"], item["img_src"]]
+            {
+                "key": item["key"],
+                "qa_bin": item["qa_bin"],
+                "group": item["group"],
+                "t_end": item["t_end"],
+                "t_observed": item["t_observed"],
+                "img_src": item["img_src"],
+                "collage_sha256": collage_hashes[item["key"]],
+                "frame_indices": item["frame_indices"],
+                "frame_timestamps": item["frame_timestamps"],
+                "frames": row_frames[item["key"]],
+                "stage": item["stage"],
+                "authoritative_mode": item["authoritative_mode"],
+                "authoritative_site": item["authoritative_site"],
+                "t_frac_post": item["t_frac_post"],
+                "reference": item["reference"],
+                "targets": item["targets"],
+            }
             for item in items
         ],
+        sort_keys=True,
         ensure_ascii=False,
         allow_nan=False,
     ).encode("utf-8")
@@ -311,9 +377,29 @@ def load_review_items(
     ).encode("utf-8")
     dataset_fingerprint = _sha256_bytes(fingerprint_seed)[:24]
 
-    group_counts = {name: 0 for name in GROUP_ORDER}
+    by_group: dict[str, list[dict]] = {name: [] for name in GROUP_ORDER}
     for item in items:
-        group_counts[item["group"]] += 1
+        by_group[item["group"]].append(item)
+
+    green_items = by_group["train_green_bin"]
+    if green_items:
+        seed = int.from_bytes(hashlib.sha256(dataset_fingerprint.encode("utf-8")).digest()[:8], "big")
+        random.Random(seed).shuffle(green_items)
+        for slot_idx, item in enumerate(green_items, start=1):
+            item["sample_slot"] = slot_idx
+
+    green_keys = [item["key"] for item in green_items]
+    n_green = len(green_keys)
+    green_sample_plan = {
+        "primary_n": min(59, n_green),
+        "expand_n": min(118, n_green),
+        "primary_keys": green_keys[: min(59, n_green)],
+        "expand_keys": green_keys[: min(118, n_green)],
+    }
+
+    items = [item for name in GROUP_ORDER for item in by_group[name]]
+
+    group_counts = {name: len(by_group[name]) for name in GROUP_ORDER}
 
     return {
         "schema": "tensile-blind-review-viewer/1",
@@ -327,6 +413,7 @@ def load_review_items(
         "group_order": list(GROUP_ORDER),
         "group_labels": dict(GROUP_LABELS),
         "group_counts": group_counts,
+        "green_sample_plan": green_sample_plan,
         "items": items,
     }
 
@@ -716,7 +803,13 @@ const PAYLOAD = __PAYLOAD_JSON__;
 const AUX_NAMES = ["视频异常", "界面分离", "未夹紧", "爆炸性断裂"];
 const STORAGE_PREFIX = "tensile-blind-review/v1:";
 
-function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
+function evaluateGreenBinVerdict(
+  totalN,
+  reviewedN,
+  errorCount,
+  primaryReviewedN = null,
+  expandedReviewedN = null,
+) {
   if (
     !Number.isInteger(totalN) ||
     !Number.isInteger(reviewedN) ||
@@ -728,6 +821,29 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
   ) {
     throw new Error("Invalid green-bin counts");
   }
+  if (primaryReviewedN !== null && primaryReviewedN !== undefined) {
+    if (
+      !Number.isInteger(primaryReviewedN) ||
+      primaryReviewedN < 0 ||
+      primaryReviewedN > Math.min(59, totalN)
+    ) {
+      throw new Error("Invalid primaryReviewedN");
+    }
+  }
+  if (expandedReviewedN !== null && expandedReviewedN !== undefined) {
+    if (
+      !Number.isInteger(expandedReviewedN) ||
+      expandedReviewedN < 0 ||
+      expandedReviewedN > Math.min(118, totalN)
+    ) {
+      throw new Error("Invalid expandedReviewedN");
+    }
+  }
+  const effectivePrimary =
+    primaryReviewedN !== null && primaryReviewedN !== undefined ? primaryReviewedN : Math.min(59, reviewedN);
+  const effectiveExpanded =
+    expandedReviewedN !== null && expandedReviewedN !== undefined ? expandedReviewedN : Math.min(118, reviewedN);
+
   let status;
   if (errorCount >= 2) {
     status = "FUSE_TRIPPED_FIX_TIMELINE";
@@ -741,18 +857,25 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
     }
   } else if (totalN < 118) {
     if (errorCount === 0) {
-      status = reviewedN >= 59 ? "PASS" : "CONTINUE_TO_59";
+      status = effectivePrimary >= 59 ? "PASS" : "CONTINUE_TO_59";
     } else {
       status = reviewedN < totalN ? "EXPAND_TO_118" : "REVIEW_1_ERROR_FIX_REQUIRED";
     }
   } else {
     if (errorCount === 0) {
-      status = reviewedN >= 59 ? "PASS" : "CONTINUE_TO_59";
+      status = effectivePrimary >= 59 ? "PASS" : "CONTINUE_TO_59";
     } else {
-      status = reviewedN < 118 ? "EXPAND_TO_118" : "PASS_EXPANDED";
+      status = effectiveExpanded < 118 ? "EXPAND_TO_118" : "PASS_EXPANDED";
     }
   }
-  return { total_n: totalN, reviewed_n: reviewedN, error_count: errorCount, status };
+  const result = { total_n: totalN, reviewed_n: reviewedN, error_count: errorCount, status };
+  if (primaryReviewedN !== null && primaryReviewedN !== undefined) {
+    result.primary_reviewed_n = primaryReviewedN;
+  }
+  if (expandedReviewedN !== null && expandedReviewedN !== undefined) {
+    result.expanded_reviewed_n = expandedReviewedN;
+  }
+  return result;
 }
 
 (function initViewer() {
@@ -843,6 +966,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
 
   let state = loadState();
   let filterMode = "all";
+  let pinnedKey = null;
 
   function updateStorageWarning() {
     const warnEl = document.getElementById("storageWarn");
@@ -870,8 +994,13 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
   function filteredItemsForGroup(groupName) {
     const list = groupItems.get(groupName) || [];
     if (filterMode === "all") return list;
-    if (filterMode === "unreviewed") return list.filter((it) => !state.decisions[it.key]);
-    return list.filter((it) => state.decisions[it.key] === filterMode);
+    const matches = (it) => (
+      filterMode === "unreviewed"
+        ? !state.decisions[it.key]
+        : state.decisions[it.key] === filterMode
+    );
+    const pin = groupName === state.activeGroup ? pinnedKey : null;
+    return list.filter((it) => matches(it) || (pin !== null && it.key === pin));
   }
 
   function currentItem() {
@@ -912,9 +1041,49 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
     const greenList = groupItems.get("train_green_bin") || [];
     const greenStats = groups.train_green_bin || { total: 0, reviewed: 0, pass: 0, error: 0 };
     const greenErrors = greenList.filter((it) => state.decisions[it.key] === "error");
-    const greenVerdict = greenStats.total > 0
-      ? evaluateGreenBinVerdict(greenStats.total, greenStats.reviewed, greenStats.error)
+    const plan = PAYLOAD.green_sample_plan || {};
+    const primaryKeys = Array.isArray(plan.primary_keys) ? plan.primary_keys : [];
+    const expandKeys = Array.isArray(plan.expand_keys) ? plan.expand_keys : [];
+    const primaryReviewedN = greenStats.total > 0
+      ? primaryKeys.filter((k) => state.decisions[k] === "pass" || state.decisions[k] === "error").length
       : null;
+    const expandedReviewedN = greenStats.total > 0
+      ? expandKeys.filter((k) => state.decisions[k] === "pass" || state.decisions[k] === "error").length
+      : null;
+    const greenVerdict = greenStats.total > 0
+      ? evaluateGreenBinVerdict(
+          greenStats.total,
+          greenStats.reviewed,
+          greenStats.error,
+          primaryReviewedN,
+          expandedReviewedN,
+        )
+      : null;
+    const primaryTarget = typeof plan.primary_n === "number" ? plan.primary_n : Math.min(59, greenStats.total);
+    const expandTarget = typeof plan.expand_n === "number" ? plan.expand_n : Math.min(118, greenStats.total);
+    let nonSampleWarning = null;
+    if (greenStats.total >= 59 && greenVerdict) {
+      if (
+        greenStats.error === 0 &&
+        primaryReviewedN !== null &&
+        primaryReviewedN < primaryTarget &&
+        greenStats.reviewed > primaryReviewedN
+      ) {
+        nonSampleWarning =
+          "注意：当前仅在指定随机必审前 " + primaryTarget + " 条中完成 " + primaryReviewedN + " 条，另有 " +
+          (greenStats.reviewed - primaryReviewedN) + " 条非必审样本不能替代必审抽样。";
+      } else if (
+        greenStats.error === 1 &&
+        greenStats.total >= 118 &&
+        expandedReviewedN !== null &&
+        expandedReviewedN < expandTarget &&
+        greenStats.reviewed > expandedReviewedN
+      ) {
+        nonSampleWarning =
+          "注意：当前仅在指定随机扩抽前 " + expandTarget + " 条中完成 " + expandedReviewedN + " 条，另有 " +
+          (greenStats.reviewed - expandedReviewedN) + " 条非扩抽样本不能替代扩抽覆盖。";
+      }
+    }
     return {
       total: PAYLOAD.total_items,
       reviewed: totalReviewed,
@@ -924,6 +1093,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
       groups,
       greenVerdict,
       greenErrors,
+      nonSampleWarning,
     };
   }
 
@@ -967,7 +1137,13 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
     }
 
     const status = v.status;
-    greenPill.textContent = "绿筐 " + v.reviewed_n + "/" + v.total_n + " (错 " + v.error_count + ") · " + status;
+    const slotSuffix = v.total_n >= 59 && v.primary_reviewed_n != null
+      ? " · 必审 " + v.primary_reviewed_n + "/" + Math.min(59, v.total_n) +
+        (v.error_count === 1 && v.total_n >= 118 && v.expanded_reviewed_n != null
+          ? " · 扩抽 " + v.expanded_reviewed_n + "/118"
+          : "")
+      : "";
+    greenPill.textContent = "绿筐 " + v.reviewed_n + "/" + v.total_n + " (错 " + v.error_count + ")" + slotSuffix + " · " + status;
 
     let cls = "ok";
     let msg = "";
@@ -982,22 +1158,27 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
       msg = "小绿筐全审通过（" + v.reviewed_n + "/" + v.total_n + " 零错误 · PASS_FULL_AUDIT）。";
     } else if (status === "PASS" || status === "PASS_EXPANDED") {
       cls = "ok";
-      msg = "绿筐验收通过（" + v.reviewed_n + "/" + v.total_n + " · 错 " + v.error_count + " · " + status + "）。";
+      msg = "绿筐验收通过（" + v.reviewed_n + "/" + v.total_n + slotSuffix + " · 错 " + v.error_count + " · " + status + "）。";
     } else if (status === "EXPAND_TO_118") {
       cls = "warn";
-      msg = "绿筐发现 1 条错误，需扩抽至 118 零新增错误（当前 " + v.reviewed_n + "/" + v.total_n + "）。";
+      msg = "绿筐发现 1 条错误，需扩抽覆盖随机前 118 条且零新增错误（当前扩抽 " +
+        (v.expanded_reviewed_n != null ? v.expanded_reviewed_n : v.reviewed_n) + "/" + Math.min(118, v.total_n) + "）。";
     } else if (status === "CONTINUE_FULL_AUDIT") {
       cls = v.error_count > 0 ? "warn" : "ok";
       msg = v.error_count > 0
         ? "小绿筐全审进行中（" + v.reviewed_n + "/" + v.total_n + "，已发现 1 条错误警告，再错 1 条即熔断）。"
         : "小绿筐全审进行中（" + v.reviewed_n + "/" + v.total_n + "，0 错误，目标全审通过）。";
     } else {
-      cls = "ok";
-      msg = "绿筐抽审进行中（" + v.reviewed_n + "/" + v.total_n + " · " + status + "）。";
+      cls = summary.nonSampleWarning ? "warn" : "ok";
+      msg = "绿筐抽审进行中（必审 " + (v.primary_reviewed_n != null ? v.primary_reviewed_n : v.reviewed_n) +
+        "/" + Math.min(59, v.total_n) + " · " + status + "）。";
+    }
+    if (summary.nonSampleWarning) {
+      msg = msg + " " + summary.nonSampleWarning;
     }
 
     greenPill.className = "pill mono " + cls;
-    const showBanner = state.activeGroup === "train_green_bin" || status === "FUSE_TRIPPED_FIX_TIMELINE" || status === "REVIEW_1_ERROR_FIX_REQUIRED" || v.error_count > 0;
+    const showBanner = state.activeGroup === "train_green_bin" || status === "FUSE_TRIPPED_FIX_TIMELINE" || status === "REVIEW_1_ERROR_FIX_REQUIRED" || v.error_count > 0 || Boolean(summary.nonSampleWarning);
     banner.hidden = !showBanner;
     banner.className = "banner " + cls;
     bannerText.textContent = msg;
@@ -1008,6 +1189,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
       btn.className = "banner-link";
       btn.textContent = errItem.source_id + " #" + errItem.last_frame_idx;
       btn.addEventListener("click", () => {
+        pinnedKey = null;
         filterMode = "all";
         document.getElementById("filterSelect").value = "all";
         state.activeGroup = errItem.group;
@@ -1046,6 +1228,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
       }
 
       btn.addEventListener("click", () => {
+        pinnedKey = null;
         state.activeGroup = g;
         const nextList = filteredItemsForGroup(g);
         if (!nextList.some((it) => it.key === state.activeKey)) {
@@ -1167,6 +1350,20 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
     imgEl.alt = item.source_id + " frame #" + item.last_frame_idx;
 
     appendMetaRow(preDl, "分组", PAYLOAD.group_labels[item.group] || item.group);
+    if (item.group === "train_green_bin" && item.sample_slot != null) {
+      const gTotal = (summary.groups.train_green_bin || {}).total || 0;
+      let slotText;
+      if (gTotal < 59) {
+        slotText = "全审 #" + item.sample_slot + "/" + gTotal;
+      } else if (item.sample_slot <= 59) {
+        slotText = "随机必审 #" + item.sample_slot + "/59";
+      } else if (item.sample_slot <= 118) {
+        slotText = "扩抽 #" + item.sample_slot + "/118";
+      } else {
+        slotText = "非必审 #" + item.sample_slot + "/" + gTotal;
+      }
+      appendMetaRow(preDl, "绿筐抽样序", slotText);
+    }
     appendMetaRow(preDl, "列表序号", (idx + 1) + " / " + list.length);
     appendMetaRow(preDl, "source_id", item.source_id);
     appendMetaRow(preDl, "last_frame_idx", "#" + item.last_frame_idx);
@@ -1206,6 +1403,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
     const idx = list.findIndex((it) => it.key === item.key);
     const nextIdx = Math.max(0, Math.min(list.length - 1, idx + delta));
     if (nextIdx !== idx) {
+      pinnedKey = null;
       state.activeKey = list[nextIdx].key;
       saveState();
       render();
@@ -1254,6 +1452,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
     if (!item) return;
     const key = item.key;
     const preIdx = preList.findIndex((it) => it.key === key);
+    pinnedKey = null;
     state.decisions[key] = "pass";
     advanceToNextUnreviewed(key, preList, preIdx);
     saveState();
@@ -1263,6 +1462,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
   function markError() {
     const item = currentItem();
     if (!item) return;
+    pinnedKey = item.key;
     state.decisions[item.key] = "error";
     saveState();
     render();
@@ -1272,6 +1472,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
   function clearCurrentDecision() {
     const item = currentItem();
     if (!item) return;
+    pinnedKey = null;
     delete state.decisions[item.key];
     delete state.notes[item.key];
     saveState();
@@ -1279,6 +1480,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
   }
 
   function jumpNextUnreviewedAny() {
+    pinnedKey = null;
     const currentList = groupItems.get(state.activeGroup) || [];
     const curIdx = Math.max(-1, currentList.findIndex((it) => it.key === state.activeKey));
     for (let i = curIdx + 1; i < currentList.length; i += 1) {
@@ -1383,6 +1585,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
   document.getElementById("btnExport").addEventListener("click", exportReport);
 
   document.getElementById("filterSelect").addEventListener("change", (ev) => {
+    pinnedKey = null;
     filterMode = ev.target.value;
     render();
   });
@@ -1410,6 +1613,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
   });
   document.getElementById("btnResetYes").addEventListener("click", () => {
     resetConfirm.hidden = true;
+    pinnedKey = null;
     try {
       window.localStorage.removeItem(storageKey);
     } catch (err) {
@@ -1433,7 +1637,7 @@ function evaluateGreenBinVerdict(totalN, reviewedN, errorCount) {
       }
       return;
     }
-    if (editing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.repeat || editing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.key === " " || ev.code === "Space") {
       ev.preventDefault();
       doReveal();

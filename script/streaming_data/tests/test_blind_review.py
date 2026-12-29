@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from html.parser import HTMLParser
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -736,3 +737,381 @@ if (!nav.includes('video_9001:21')) {{
 """
     res = subprocess.run([node, "-e", probe_code], capture_output=True, text=True, check=False)
     assert res.returncode == 0, f"unreviewed filter advance check failed:\n{res.stdout}\n{res.stderr}"
+
+
+def _run_viewer_js_harness(tmp_path: Path, html: str, test_script: str) -> str:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    parser = _ScriptExtractor()
+    parser.feed(html)
+    js_scripts = [body for attrs, body in parser.scripts if (attrs.get("type") or "").lower() != "application/json"]
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    js_file = tmp_path / "viewer_harness.js"
+    js_file.write_text("\n;\n".join(js_scripts), encoding="utf-8")
+    ids = sorted(set(re.findall(r'\bid="([^"]+)"', html)))
+    harness = f"""
+const fs = require('fs');
+const vm = require('vm');
+const jsCode = fs.readFileSync({json.dumps(str(js_file))}, 'utf8');
+const ids = {json.dumps(ids)};
+const elements = new Map();
+let activeEl = null;
+const docListeners = new Map();
+const exportedReports = [];
+class El {{
+  constructor(tag, id) {{
+    this.tagName = tag; this.id = id; this.hidden = false; this.disabled = false;
+    this.className = ''; this.value = ''; this._text = ''; this.children = [];
+    this.attrs = new Map(); this.listeners = new Map(); this.src = ''; this.alt = '';
+    this.href = ''; this.download = '';
+  }}
+  get textContent() {{ return this.children.length ? this._text + this.children.map(c => c.textContent).join('') : this._text; }}
+  set textContent(v) {{ this._text = String(v); this.children = []; }}
+  appendChild(c) {{ this.children.push(c); return c; }}
+  removeChild(c) {{ const idx = this.children.indexOf(c); if (idx >= 0) this.children.splice(idx, 1); return c; }}
+  setAttribute(k, v) {{ this.attrs.set(k, String(v)); if (k === 'src') this.src = String(v); }}
+  getAttribute(k) {{ return k === 'src' && this.src ? this.src : (this.attrs.get(k) ?? null); }}
+  removeAttribute(k) {{ this.attrs.delete(k); if (k === 'src') this.src = ''; }}
+  addEventListener(t, fn) {{ if (!this.listeners.has(t)) this.listeners.set(t, []); this.listeners.get(t).push(fn); }}
+  dispatchEvent(ev) {{ ev.target = ev.target || this; for (const fn of (this.listeners.get(ev.type) || [])) fn(ev); }}
+  click() {{
+    if (this.tagName === 'A' && this.download === 'audit-report.json' && this.href && blobs.has(this.href)) {{
+      exportedReports.push(JSON.parse(blobs.get(this.href)));
+    }}
+    this.dispatchEvent({{ type: 'click' }});
+  }}
+  focus() {{ activeEl = this; }}
+  blur() {{ if (activeEl === this) activeEl = null; }}
+}}
+const blobs = new Map();
+let blobSeq = 0;
+for (const id of ids) {{
+  const tag = id === 'filterSelect' ? 'SELECT' : id === 'noteInput' ? 'TEXTAREA' : 'DIV';
+  const el = new El(tag, id);
+  if (id === 'filterSelect') el.value = 'all';
+  elements.set(id, el);
+}}
+const store = new Map();
+const sandbox = {{
+  window: null,
+  document: {{
+    body: new El('BODY', 'body'),
+    get activeElement() {{ return activeEl; }},
+    getElementById: (id) => elements.get(id),
+    createElement: (tag) => new El(tag.toUpperCase(), null),
+    addEventListener: (t, fn) => {{ if (!docListeners.has(t)) docListeners.set(t, []); docListeners.get(t).push(fn); }},
+  }},
+  localStorage: {{
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  }},
+  Blob: class {{ constructor(parts) {{ this._text = parts.join(''); }} }},
+  URL: {{
+    createObjectURL: (blob) => {{ const u = 'blob:' + (++blobSeq); blobs.set(u, blob._text); return u; }},
+    revokeObjectURL: (u) => {{ blobs.delete(u); }},
+  }},
+  console, Date, Number, String, Boolean, Array, Object, Map, Set, Math, JSON, Error,
+}};
+sandbox.window = sandbox;
+vm.runInNewContext(jsCode, sandbox);
+
+function sendKey(key, repeat = false) {{
+  const code = key === ' ' ? 'Space' : (key >= '0' && key <= '9' ? 'Digit' + key : key);
+  for (const fn of (docListeners.get('keydown') || [])) {{
+    fn({{ type: 'keydown', key, code, repeat, ctrlKey: false, metaKey: false, altKey: false, preventDefault() {{}} }});
+  }}
+}}
+function setFilter(mode) {{
+  const sel = elements.get('filterSelect');
+  sel.value = mode;
+  sel.dispatchEvent({{ type: 'change', target: sel }});
+}}
+function typeNote(text) {{
+  const noteEl = elements.get('noteInput');
+  noteEl.value = text;
+  noteEl.dispatchEvent({{ type: 'input', target: noteEl }});
+}}
+function exportNow() {{
+  elements.get('btnExport').click();
+  return exportedReports[exportedReports.length - 1];
+}}
+{test_script}
+"""
+    res = subprocess.run([node, "-e", harness], capture_output=True, text=True, check=False)
+    assert res.returncode == 0, f"JS harness failed:\n{res.stdout}\n{res.stderr}"
+    return res.stdout
+
+
+def test_filter_mark_error_pins_note_and_exports_cleanly(tmp_path: Path) -> None:
+    entry = _make_entry("video_9001", fold_0_role="val")
+    rows_two = [
+        _make_sample("video_9001", split="val", t_end=2.0, last_frame_idx=20, qa_bin="val_all_review"),
+        _make_sample("video_9001", split="val", t_end=2.5, last_frame_idx=21, qa_bin="val_all_review"),
+    ]
+    r1, t1 = _write_fixture_bundle(tmp_path / "two", entries=[entry], train_rows=[], val_rows=rows_two)
+    html_two = render_blind_review_html(load_review_items(r1, t1))
+
+    # 1a. unreviewed mode with [A, B]: mark A error ('2'), type note, export
+    _run_viewer_js_harness(
+        tmp_path / "two_unrev",
+        html_two,
+        """
+setFilter('unreviewed');
+sendKey('2', false);
+if (elements.get('noteInput').disabled) throw new Error('noteInput disabled after markError');
+if (activeEl !== elements.get('noteInput')) throw new Error('noteInput not focused after markError');
+typeNote('A 错误');
+const report = exportNow();
+if (report.errors.length !== 1 || report.errors[0].key !== 'video_9001:20' || report.errors[0].note !== 'A 错误') {
+  throw new Error('unexpected errors: ' + JSON.stringify(report.errors));
+}
+if (!report.decisions['video_9001:20'] || report.decisions['video_9001:20'].note !== 'A 错误') {
+  throw new Error('missing A note in decisions');
+}
+if ('video_9001:21' in report.decisions) {
+  throw new Error('B should not have decision/note');
+}
+""",
+    )
+
+    # 1b. pass mode with [A, B]: both marked pass, filter 'pass', mark A error ('2'), type note, export
+    _run_viewer_js_harness(
+        tmp_path / "two_pass",
+        html_two,
+        """
+sendKey('1', false);
+sendKey('1', false);
+setFilter('pass');
+sendKey('ArrowLeft', false);
+sendKey('2', false);
+if (elements.get('noteInput').disabled) throw new Error('noteInput disabled in pass filter');
+typeNote('A 错误');
+const report = exportNow();
+if (report.errors.length !== 1 || report.errors[0].key !== 'video_9001:20' || report.errors[0].note !== 'A 错误') {
+  throw new Error('unexpected pass-filter errors: ' + JSON.stringify(report.errors));
+}
+if (report.decisions['video_9001:20'].note !== 'A 错误' || report.decisions['video_9001:20'].decision !== 'error') {
+  throw new Error('A decision/note mismatch');
+}
+if (report.decisions['video_9001:21'].decision !== 'pass' || report.decisions['video_9001:21'].note !== '') {
+  throw new Error('B should remain pass with empty note');
+}
+""",
+    )
+
+    # 1c. unreviewed mode with only 1 item [A] remaining: mark A error ('2') -> #noteInput stays enabled
+    r_one, t_one = _write_fixture_bundle(tmp_path / "one", entries=[entry], train_rows=[], val_rows=[rows_two[0]])
+    html_one = render_blind_review_html(load_review_items(r_one, t_one))
+    _run_viewer_js_harness(
+        tmp_path / "one_unrev",
+        html_one,
+        """
+setFilter('unreviewed');
+sendKey('2', false);
+if (elements.get('noteInput').disabled) throw new Error('noteInput disabled on last unreviewed item');
+typeNote('唯一未审错误');
+const report = exportNow();
+if (report.errors.length !== 1 || report.errors[0].note !== '唯一未审错误') {
+  throw new Error('single unreviewed item error note lost');
+}
+if (report.decisions['video_9001:20'].note !== '唯一未审错误') {
+  throw new Error('single unreviewed item decision note lost');
+}
+""",
+    )
+
+
+@pytest.mark.parametrize("total_n", [80, 130])
+def test_green_bin_seeded_shuffle_and_required_coverage(tmp_path: Path, total_n: int) -> None:
+    entry = _make_entry("video_9001", fold_0_role="train", audit_flags=[])
+    rows = [
+        _make_sample("video_9001", split="train", t_end=2.0, last_frame_idx=20 + i, qa_bin="train_green_bin")
+        for i in range(total_n)
+    ]
+    review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[entry], train_rows=rows, val_rows=[])
+
+    payload1 = load_review_items(review_dir, timeline_path)
+    payload2 = load_review_items(review_dir, timeline_path)
+    keys1 = [it["key"] for it in payload1["items"]]
+    keys2 = [it["key"] for it in payload2["items"]]
+    assert keys1 == keys2
+    sequential_keys = [f"video_9001:{20 + i}" for i in range(total_n)]
+    assert keys1 != sequential_keys, "green-bin items should be deterministically shuffled, not sequential"
+
+    plan = payload1["green_sample_plan"]
+    assert plan["primary_n"] == 59
+    assert len(plan["primary_keys"]) == 59
+    assert plan["primary_keys"] == keys1[:59]
+    expected_expand = min(118, total_n)
+    assert plan["expand_n"] == expected_expand
+    assert len(plan["expand_keys"]) == expected_expand
+    assert plan["expand_keys"] == keys1[:expected_expand]
+
+    # Python verdict coverage checks
+    assert evaluate_green_bin_verdict(total_n, 59, 0, primary_reviewed_n=58)["status"] == "CONTINUE_TO_59"
+    assert evaluate_green_bin_verdict(total_n, 59, 0, primary_reviewed_n=59)["status"] == "PASS"
+
+    if total_n >= 118:
+        assert (
+            evaluate_green_bin_verdict(total_n, 118, 1, primary_reviewed_n=59, expanded_reviewed_n=117)["status"]
+            == "EXPAND_TO_118"
+        )
+        assert (
+            evaluate_green_bin_verdict(total_n, 118, 1, primary_reviewed_n=59, expanded_reviewed_n=118)["status"]
+            == "PASS_EXPANDED"
+        )
+
+        # End-to-end JS verdict checks on rendered 130-item viewer
+        html = render_blind_review_html(payload1)
+        _run_viewer_js_harness(
+            tmp_path / "js_cov",
+            html,
+            """
+// Step through items 0..59: skip item 0 via ArrowRight, mark 1..59 pass (59 reviewed, primary[0] unreviewed)
+sendKey('ArrowRight', false);
+for (let i = 1; i <= 59; i++) {
+  sendKey('1', false);
+}
+let rep = exportNow();
+if (rep.green_bin_verdict.status !== 'CONTINUE_TO_59') {
+  throw new Error('Expected CONTINUE_TO_59 when primary[0] skipped, got ' + JSON.stringify(rep.green_bin_verdict));
+}
+// Now reset and mark exact primary[0..58] pass -> PASS
+elements.get('btnResetYes').click();
+for (let i = 0; i < 59; i++) {
+  sendKey('1', false);
+}
+rep = exportNow();
+if (rep.green_bin_verdict.status !== 'PASS') {
+  throw new Error('Expected PASS when all 59 primary reviewed, got ' + JSON.stringify(rep.green_bin_verdict));
+}
+
+// Reset, skip expand[0] (item 0), mark item 1 error and items 2..118 pass (118 reviewed, 1 error) -> EXPAND_TO_118
+elements.get('btnResetYes').click();
+sendKey('ArrowRight', false);
+sendKey('2', false);
+if (activeEl && activeEl.blur) activeEl.blur();
+sendKey('ArrowRight', false);
+for (let i = 2; i <= 118; i++) {
+  sendKey('1', false);
+}
+rep = exportNow();
+if (rep.green_bin_verdict.status !== 'EXPAND_TO_118') {
+  throw new Error('Expected EXPAND_TO_118 when expand[0] skipped, got ' + JSON.stringify(rep.green_bin_verdict));
+}
+
+// Reset, mark expand[0] error and expand[1..117] pass -> PASS_EXPANDED
+elements.get('btnResetYes').click();
+sendKey('2', false);
+if (activeEl && activeEl.blur) activeEl.blur();
+sendKey('ArrowRight', false);
+for (let i = 1; i < 118; i++) {
+  sendKey('1', false);
+}
+rep = exportNow();
+if (rep.green_bin_verdict.status !== 'PASS_EXPANDED') {
+  throw new Error('Expected PASS_EXPANDED when all 118 expand_keys reviewed with 1 error, got ' + JSON.stringify(rep.green_bin_verdict));
+}
+""",
+        )
+
+
+def test_dataset_fingerprint_is_content_sensitive(tmp_path: Path) -> None:
+    entry = _make_entry("video_9001", fold_0_role="train", audit_flags=[])
+    base_row = _make_sample("video_9001", split="train", t_end=2.0, last_frame_idx=20, qa_bin="train_green_bin")
+
+    r0, t0 = _write_fixture_bundle(tmp_path / "base", entries=[entry], train_rows=[base_row], val_rows=[])
+    fp0 = load_review_items(r0, t0)["dataset_fingerprint"]
+    assert load_review_items(r0, t0)["dataset_fingerprint"] == fp0
+
+    # Mutate frame_indices & frame_timestamps while keeping last_frame_idx identical
+    row_frames = json.loads(json.dumps(base_row))
+    row_frames["frame_indices"][0] = 0
+    row_frames["frame_timestamps"][0] = 0.0
+    rf, tf = _write_fixture_bundle(tmp_path / "frames", entries=[entry], train_rows=[row_frames], val_rows=[])
+    assert load_review_items(rf, tf)["dataset_fingerprint"] != fp0
+
+    # Mutate collage PNG bytes
+    rp, tp = _write_fixture_bundle(tmp_path / "png", entries=[entry], train_rows=[base_row], val_rows=[])
+    _write_png(rp / "train_green_bin" / "video_9001_000020.png", color=(200, 10, 10))
+    assert load_review_items(rp, tp)["dataset_fingerprint"] != fp0
+
+    # Mutate targets
+    row_targets = json.loads(json.dumps(base_row))
+    row_targets["targets"]["head_state"] = "无法判断"
+    rt, tt = _write_fixture_bundle(tmp_path / "targets", entries=[entry], train_rows=[row_targets], val_rows=[])
+    assert load_review_items(rt, tt)["dataset_fingerprint"] != fp0
+
+
+def test_schedule_json_timeline_sha256_verification(tmp_path: Path) -> None:
+    entry = _make_entry("video_9001", fold_0_role="train", audit_flags=[])
+    row = _make_sample("video_9001", split="train", t_end=2.0, last_frame_idx=20, qa_bin="train_green_bin")
+    expected_sha = hashlib.sha256(
+        (json.dumps(entry, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n").encode("utf-8")
+    ).hexdigest()
+
+    # 1. Matching timeline_sha256 succeeds
+    r_ok, t_ok = _write_fixture_bundle(tmp_path / "ok", entries=[entry], train_rows=[row], val_rows=[], with_schedule=False)
+    (r_ok / "schedule.json").write_text(
+        json.dumps({"version": 2, "fold": 0, "step": 0.5, "sources": [{"source_id": "video_9001", "timeline_sha256": expected_sha}]}),
+        encoding="utf-8",
+    )
+    assert len(load_review_items(r_ok, t_ok)["items"]) == 1
+
+    # 2. Mismatching timeline_sha256 fails closed naming source_id
+    r_bad, t_bad = _write_fixture_bundle(tmp_path / "bad", entries=[entry], train_rows=[row], val_rows=[], with_schedule=False)
+    (r_bad / "schedule.json").write_text(
+        json.dumps({"version": 2, "fold": 0, "step": 0.5, "sources": [{"source_id": "video_9001", "timeline_sha256": "0" * 64}]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="video_9001"):
+        load_review_items(r_bad, t_bad)
+
+    # 3. Missing schedule.json remains compatible
+    r_none, t_none = _write_fixture_bundle(tmp_path / "none", entries=[entry], train_rows=[row], val_rows=[], with_schedule=False)
+    assert len(load_review_items(r_none, t_none)["items"]) == 1
+
+    # 4. Omitted timeline_sha256 in schedule.json source entry remains compatible
+    r_omit, t_omit = _write_fixture_bundle(tmp_path / "omit", entries=[entry], train_rows=[row], val_rows=[], with_schedule=False)
+    (r_omit / "schedule.json").write_text(
+        json.dumps({"version": 2, "fold": 0, "step": 0.5, "sources": [{"source_id": "video_9001", "split": "train"}]}),
+        encoding="utf-8",
+    )
+    assert len(load_review_items(r_omit, t_omit)["items"]) == 1
+
+
+def test_hotkey_repeat_guard_ignores_held_keys(tmp_path: Path) -> None:
+    entry = _make_entry("video_9001", fold_0_role="val")
+    rows = [
+        _make_sample("video_9001", split="val", t_end=2.0, last_frame_idx=20, qa_bin="val_all_review"),
+        _make_sample("video_9001", split="val", t_end=2.5, last_frame_idx=21, qa_bin="val_all_review"),
+        _make_sample("video_9001", split="val", t_end=3.0, last_frame_idx=22, qa_bin="val_all_review"),
+    ]
+    review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[entry], train_rows=[], val_rows=rows)
+    html = render_blind_review_html(load_review_items(review_dir, timeline_path))
+    _run_viewer_js_harness(
+        tmp_path / "repeat",
+        html,
+        """
+sendKey('1', false);
+sendKey('1', true);
+sendKey('1', true);
+let rep = exportNow();
+if (rep.summary.pass !== 1 || rep.summary.reviewed !== 1) {
+  throw new Error('repeat=true keys should be ignored, got ' + JSON.stringify(rep.summary));
+}
+if (!elements.get('navPosition').textContent.includes('video_9001:21')) {
+  throw new Error('expected cursor at video_9001:21, got ' + elements.get('navPosition').textContent);
+}
+sendKey('1', false);
+rep = exportNow();
+if (rep.summary.pass !== 2 || rep.summary.reviewed !== 2) {
+  throw new Error('second non-repeat press should mark pass, got ' + JSON.stringify(rep.summary));
+}
+if ('video_9001:22' in rep.decisions) {
+  throw new Error('third item should remain unreviewed');
+}
+""",
+    )

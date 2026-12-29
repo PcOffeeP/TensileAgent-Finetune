@@ -32,8 +32,8 @@
 
 # 生成零后端单文件离线盲审页面（默认输出到 <review-dir>/blind_review.html，禁止写入 data/）
 .venv/bin/python -m script.streaming_data.blind_review \
-  --review-dir /tmp/phase1-review-fold0-r4 \
-  --timeline /tmp/dev-timeline-v2.json
+  --review-dir audits/phase1-review-fold0-r4 \
+  --timeline audits/phase1-timeline/dev-timeline-v2.json
 
 # 运行本模块全部单元测试
 .venv/bin/python -m pytest -q script/streaming_data/tests
