@@ -297,4 +297,216 @@ def test_html_working_keys_match_backend_update_payload() -> None:
     assert keys, "WORKING_KEYS must not be empty"
     allowed = set(TimelineUpdatePayload.model_fields.keys())
     assert keys <= allowed, f"HTML WORKING_KEYS has fields rejected by extra='forbid': {sorted(keys - allowed)}"
-    assert {"has_unclamped", "unclamped_start_sec", "has_explosive_fracture"} <= keys
+    assert {"has_unclamped", "unclamped_start_sec", "has_explosive_fracture", "anomaly_records"} <= keys
+
+
+def test_typed_anomaly_records_and_unlocalized_no_anomaly_override(tmp_path: Path) -> None:
+    timeline_path = tmp_path / "dev-timeline-v2.json"
+    client = TestClient(create_app(timeline_path, media_root=tmp_path))
+    listing = client.get("/api/sources").json()
+    by_id = {s["source_id"]: s for s in listing["sources"]}
+
+    # Source note from authoritative CSV is exposed for review context.
+    assert by_id["video_0036"]["source_note"] == "视频中无可见断裂"
+    assert by_id["video_0054"]["source_note"] == "视频清晰度过低，导致断裂情况不清晰。"
+
+    # Reviewer can explicitly mark video_0036 as having no visual anomaly despite legacy CSV flag.
+    r36 = client.put(
+        "/api/sources/video_0036",
+        json={
+            "fracture_range_lower_sec": None,
+            "boundary_reviewed": True,
+            "necking_status": "no_visible_necking",
+            "has_delamination": False,
+            "delamination_reviewed": True,
+            "anomaly_records": [],
+            "anomaly_reviewed": True,
+            "qa_status": "reviewed",
+        },
+    )
+    assert r36.status_code == 200, r36.text
+    assert r36.json()["video_anomaly_spans"] == []
+    assert r36.json()["state_unjudgeable_spans"] == []
+    assert r36.json()["source_video_anomaly_unlocalized"] is False
+
+    # Typed anomaly records derive ordinary and severe spans accurately and persist across reload.
+    r4 = client.put(
+        "/api/sources/video_0004",
+        json={
+            "necking_status": "no_visible_necking",
+            "has_delamination": False,
+            "delamination_reviewed": True,
+            "anomaly_records": [
+                {"start": 1.0, "end": 5.0, "type": "upper_grip_hidden", "severe": False},
+                {"start": 10.0, "end": 14.0, "type": "severe_occlusion", "severe": False},
+                {"start": 20.0, "end": 22.0, "type": "blur_low_res", "severe": True},
+            ],
+            "anomaly_reviewed": True,
+            "qa_status": "reviewed",
+        },
+    )
+    assert r4.status_code == 200, r4.text
+    body4 = r4.json()
+    assert body4["video_anomaly_spans"] == [[1.0, 5.0], [10.0, 14.0], [20.0, 22.0]]
+    assert body4["state_unjudgeable_spans"] == [[10.0, 14.0], [20.0, 22.0]]
+    assert [r["type"] for r in body4["anomaly_records"]] == [
+        "upper_grip_hidden",
+        "severe_occlusion",
+        "blur_low_res",
+    ]
+    assert body4["anomaly_records"][1]["severe"] is True
+
+    reloaded = TestClient(create_app(timeline_path, media_root=tmp_path))
+    reloaded_by_id = {s["source_id"]: s for s in reloaded.get("/api/sources").json()["sources"]}
+    assert reloaded_by_id["video_0036"]["qa_status"] == "reviewed"
+    assert reloaded_by_id["video_0004"]["anomaly_records"] == body4["anomaly_records"]
+
+
+def test_source_label_override_persists_and_passes_authority_check(tmp_path: Path) -> None:
+    from script.streaming_data.init_timeline import build_timeline
+    from script.streaming_data.review import check_authority
+
+    timeline_path = tmp_path / "dev-timeline-v2.json"
+    client = TestClient(create_app(timeline_path, media_root=tmp_path))
+    pts56 = client.get("/api/timestamps/video_0056").json()
+
+    # Override video_0056 from 无法判断 -> 发生断裂 with explicit exact fracture frames and mode/site.
+    r56 = client.put(
+        "/api/sources/video_0056",
+        json={
+            "source_state": "发生断裂",
+            "authoritative_mode": "脆性断裂",
+            "authoritative_site": "夹持根部",
+            "t_frac_pre": pts56[100],
+            "t_frac_post": pts56[101],
+            "fracture_range_lower_sec": None,
+            "fracture_range_upper_sec": None,
+            "necking_status": "no_visible_necking",
+            "has_delamination": False,
+            "delamination_reviewed": True,
+            "anomaly_records": [],
+            "anomaly_reviewed": True,
+            "qa_status": "reviewed",
+        },
+    )
+    assert r56.status_code == 200, r56.text
+    body56 = r56.json()
+    assert body56["source_state"] == "发生断裂"
+    assert body56["authoritative_mode"] == "脆性断裂"
+    assert body56["authoritative_site"] == "夹持根部"
+    assert body56["fracture_frame_pre"] == 100
+    assert body56["fracture_frame_post"] == 101
+    assert body56["source_label_override"]["original"]["source_state"] == "无法判断"
+
+    # Reloading and downstream check_authority both accept explicit override with matching original snapshot.
+    reloaded = TestClient(create_app(timeline_path, media_root=tmp_path))
+    by_id = {s["source_id"]: s for s in reloaded.get("/api/sources").json()["sources"]}
+    assert by_id["video_0056"]["source_state"] == "发生断裂"
+    assert by_id["video_0056"]["original_source_meta"]["source_state"] == "无法判断"
+    base_by_id = {s["source_id"]: s for s in build_timeline()["sources"]}
+    check_authority(by_id["video_0056"], base_by_id["video_0056"])
+
+    # Range-fracture source video_0024 exposes original range bounds so resetting a trial exact-frame edit restores them.
+    v24 = by_id["video_0024"]
+    orig24 = v24["original_source_meta"]
+    assert orig24["fracture_range_lower_sec"] == v24["fracture_range_lower_sec"]
+    assert orig24["fracture_range_upper_sec"] == v24["fracture_range_upper_sec"]
+    assert orig24["fracture_range_lower_sec"] is not None and orig24["fracture_range_upper_sec"] is not None
+    # Simulate restoring original range bounds after trying an exact-frame edit -> both pending and reviewed saves pass.
+    r24_draft = reloaded.put(
+        "/api/sources/video_0024",
+        json={
+            "source_state": orig24["source_state"],
+            "authoritative_mode": orig24["authoritative_mode"],
+            "authoritative_site": orig24["authoritative_site"],
+            "t_frac_pre": None,
+            "t_frac_post": None,
+            "fracture_frame_pre": None,
+            "fracture_frame_post": None,
+            "fracture_range_lower_sec": orig24["fracture_range_lower_sec"],
+            "fracture_range_upper_sec": orig24["fracture_range_upper_sec"],
+            "boundary_reviewed": False,
+            "qa_status": "pending",
+        },
+    )
+    assert r24_draft.status_code == 200, r24_draft.text
+    r24_rev = reloaded.put(
+        "/api/sources/video_0024",
+        json={
+            "qa_updated_at": r24_draft.json()["qa_updated_at"],
+            "source_state": orig24["source_state"],
+            "authoritative_mode": orig24["authoritative_mode"],
+            "authoritative_site": orig24["authoritative_site"],
+            "t_frac_pre": None,
+            "t_frac_post": None,
+            "fracture_frame_pre": None,
+            "fracture_frame_post": None,
+            "fracture_range_lower_sec": orig24["fracture_range_lower_sec"],
+            "fracture_range_upper_sec": orig24["fracture_range_upper_sec"],
+            "boundary_reviewed": True,
+            "necking_status": "no_visible_necking",
+            "anomaly_records": [],
+            "anomaly_reviewed": True,
+            "qa_status": "reviewed",
+        },
+    )
+    assert r24_rev.status_code == 200, r24_rev.text
+    reloaded2 = TestClient(create_app(timeline_path, media_root=tmp_path))
+    v24_after = {s["source_id"]: s for s in reloaded2.get("/api/sources").json()["sources"]}["video_0024"]
+    assert v24_after["qa_status"] == "reviewed"
+    assert v24_after["fracture_range_lower_sec"] == orig24["fracture_range_lower_sec"]
+    assert v24_after["fracture_range_upper_sec"] == orig24["fracture_range_upper_sec"]
+
+
+def test_html_reset_source_override_boundary_cases() -> None:
+    import re
+    import shutil
+    import subprocess
+    from script.streaming_data.timeline_annotator import HTML_PATH
+
+    if shutil.which("node") is None:
+        pytest.skip("node not available")
+    html = HTML_PATH.read_text(encoding="utf-8")
+    m = re.search(r"<script>(.*)</script>", html, re.S)
+    assert m is not None
+    fn_m = re.search(r"(const OVERRIDABLE_KEYS = \[.*?\];).*?(function resetSourceOverride\(\) \{.*?\n\})", m.group(1), re.S)
+    assert fn_m is not None
+    harness = fn_m.group(1) + "\n" + fn_m.group(2) + r"""
+let entry, workingState;
+const currentEntry = () => entry;
+const changed = () => {};
+
+// 1. Explicit full-clip unjudgeable on 无法判断 -> try mode override -> reset preserves full-clip unjudgeable.
+entry = {
+  fracture_range_lower_sec: 3.333333, fracture_range_upper_sec: null, boundary_reviewed: true,
+  original_source_meta: { source_state: '无法判断', authoritative_mode: null, authoritative_site: null, t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: null, fracture_range_upper_sec: null }
+};
+workingState = { source_state: '无法判断', authoritative_mode: '脆性断裂', authoritative_site: null, t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: null, fracture_range_upper_sec: null, boundary_reviewed: true };
+resetSourceOverride();
+if (workingState.fracture_range_lower_sec !== null || workingState.boundary_reviewed !== true) {
+  throw new Error('Case 1 failed: ' + JSON.stringify(workingState));
+}
+
+// 2. Unreviewed 无法判断 -> switch to 发生断裂, mark upper only (sets boundary_reviewed=true) -> reset must NOT auto-confirm full-clip unjudgeable.
+entry = {
+  fracture_range_lower_sec: null, fracture_range_upper_sec: null, boundary_reviewed: false,
+  original_source_meta: { source_state: '无法判断', authoritative_mode: null, authoritative_site: null, t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: null, fracture_range_upper_sec: null }
+};
+workingState = { source_state: '发生断裂', authoritative_mode: null, authoritative_site: null, t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: null, fracture_range_upper_sec: 5.0, boundary_reviewed: true };
+resetSourceOverride();
+if (workingState.fracture_range_lower_sec !== null || workingState.fracture_range_upper_sec !== null || workingState.boundary_reviewed !== false) {
+  throw new Error('Case 2 failed: ' + JSON.stringify(workingState));
+}
+
+// 3. Range-fracture source -> try 无法判断 (single-sided lower) -> reset restores full original pair.
+entry = {
+  fracture_range_lower_sec: 31.3, fracture_range_upper_sec: null, boundary_reviewed: false,
+  original_source_meta: { source_state: '发生断裂', authoritative_mode: '韧性断裂', authoritative_site: '标距内', t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: 31.3, fracture_range_upper_sec: 31.733333 }
+};
+workingState = { source_state: '无法判断', authoritative_mode: '韧性断裂', authoritative_site: '标距内', t_frac_pre: null, t_frac_post: null, fracture_frame_pre: null, fracture_frame_post: null, fracture_range_lower_sec: 31.3, fracture_range_upper_sec: null, boundary_reviewed: false };
+resetSourceOverride();
+if (workingState.fracture_range_lower_sec !== 31.3 || workingState.fracture_range_upper_sec !== 31.733333 || workingState.boundary_reviewed !== false) {
+  throw new Error('Case 3 failed: ' + JSON.stringify(workingState));
+}
+"""
+    subprocess.run(["node", "-e", harness], check=True)

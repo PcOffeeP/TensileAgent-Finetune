@@ -6,6 +6,67 @@ from .derive_labels import SITE_LABELS
 
 AUX_MIGRATION_FIELDS = ("has_unclamped", "unclamped_start_sec", "has_explosive_fracture")
 
+ANOMALY_TYPES = (
+    "severe_occlusion",
+    "upper_grip_hidden",
+    "lower_grip_hidden",
+    "blur_low_res",
+    "frame_jump",
+    "camera_shift",
+    "other",
+)
+
+OVERRIDABLE_SOURCE_FIELDS = (
+    "source_state",
+    "authoritative_mode",
+    "authoritative_site",
+    "t_frac_pre",
+    "t_frac_post",
+    "fracture_frame_pre",
+    "fracture_frame_post",
+)
+MODE_LABELS = ("韧性断裂", "脆性断裂", "半脆半韧断裂", "无法判断")
+
+
+def normalize_anomaly_records(records, *, duration=None):
+    """Validate typed anomaly records and derive merged ordinary/severe spans."""
+    normalized = []
+    for raw in records or ():
+        start = float(raw["start"])
+        end = float(raw["end"])
+        kind = raw.get("type")
+        if kind not in ANOMALY_TYPES:
+            raise ValueError(f"未知异常类型: {kind}")
+        if not (isfinite(start) and isfinite(end)) or start < 0 or end <= start:
+            raise ValueError("异常区间起止时间无效")
+        if duration is not None and end > duration:
+            raise ValueError("异常区间超出片长")
+        severe = True if kind == "severe_occlusion" else bool(raw.get("severe", False))
+        normalized.append({"start": start, "end": end, "type": kind, "severe": severe})
+    normalized.sort(key=lambda r: (r["start"], r["end"], r["type"], r["severe"]))
+    ordinary = merge_spans([(r["start"], r["end"]) for r in normalized])
+    severe_spans = merge_spans([(r["start"], r["end"]) for r in normalized if r["severe"]])
+    return normalized, ordinary, severe_spans
+
+
+def records_from_spans(video_anomaly_spans, state_unjudgeable_spans):
+    """Build fallback typed anomaly records from legacy ordinary/severe span arrays."""
+    ordinary = merge_spans(video_anomaly_spans or ())
+    severe = merge_spans(state_unjudgeable_spans or ())
+    records = [{"start": a, "end": b, "type": "severe_occlusion", "severe": True} for a, b in severe]
+    for a, b in ordinary:
+        cur = a
+        for sa, sb in severe:
+            if sb <= cur or sa >= b:
+                continue
+            if sa > cur:
+                records.append({"start": cur, "end": sa, "type": "other", "severe": False})
+            cur = max(cur, sb)
+        if cur < b:
+            records.append({"start": cur, "end": b, "type": "other", "severe": False})
+    records.sort(key=lambda r: (r["start"], r["end"], r["type"]))
+    return records
+
 
 def backfill_aux_fields(entry, original):
     """Backfill missing v2 aux fields from authoritative source metadata without overwriting explicit values."""
@@ -28,6 +89,10 @@ def check_review(entry, *, pts=None, require_review=True):
     state = entry["source_state"]
     if state not in ("未断裂", "发生断裂", "无法判断"):
         raise ValueError("未知断裂状态")
+    if entry.get("authoritative_mode") is not None and entry["authoritative_mode"] not in MODE_LABELS:
+        raise ValueError("未知断裂模式")
+    if entry.get("authoritative_site") is not None and entry["authoritative_site"] not in SITE_LABELS:
+        raise ValueError("未知断裂位置")
     if precise != (entry.get("t_frac_post") is not None) or (precise and any(
             entry.get(k) is not None for k in ("fracture_range_lower_sec", "fracture_range_upper_sec"))):
         raise ValueError("精确前后帧与断裂范围冲突")
@@ -101,9 +166,9 @@ def check_review(entry, *, pts=None, require_review=True):
         raise ValueError("手工确认的连通或分离帧不能位于严重遮挡区间")
     if any(t is not None and a <= t < b for t in (neck, onset, unclamped_onset) for a, b in severe):
         raise ValueError("严重遮挡时不能标记首次可见现象")
+    if entry.get("anomaly_records") is not None:
+        normalize_anomaly_records(entry["anomaly_records"], duration=duration)
     if require_review:
-        if entry.get("requires_anomaly_span") and not ordinary:
-            raise ValueError("已确认异常的源需要定位区间")
         if (entry.get("anomaly_reviewed") is not True or entry.get("source_video_anomaly_unknown")
                 or entry.get("source_video_anomaly_unlocalized") or entry.get("video_anomaly_unknown_spans")):
             raise ValueError("请核实全片异常区间并消解未知标记")
@@ -118,10 +183,16 @@ def window_hidden(entry):
 
 def check_authority(entry, original):
     """Apply the same immutable source contract at each export boundary."""
-    for field in ("source_id", "material_type", "source_state", "t_frac_pre", "t_frac_post",
-                  "fracture_frame_pre", "fracture_frame_post", "authoritative_site",
-                  "authoritative_mode", "fold_assignment", "total_frames", "duration_sec"):
+    override = entry.get("source_label_override")
+    override_orig = override.get("original") if isinstance(override, dict) else None
+    for field in ("source_id", "material_type", "fold_assignment", "total_frames", "duration_sec"):
         if entry[field] != original[field]:
             raise ValueError(f"{entry['source_id']} stale source metadata: {field}")
-    if original["source_video_anomaly_unlocalized"] and not entry.get("video_anomaly_spans"):
-        raise ValueError(f"{entry['source_id']} missing confirmed anomaly spans")
+    for field in OVERRIDABLE_SOURCE_FIELDS:
+        if entry[field] != original[field]:
+            if isinstance(override_orig, dict) and field in override_orig and override_orig[field] == original[field]:
+                continue
+            raise ValueError(f"{entry['source_id']} stale source metadata: {field}")
+    if original["source_video_anomaly_unlocalized"] and (
+            entry.get("anomaly_reviewed") is not True or entry.get("source_video_anomaly_unlocalized")):
+        raise ValueError(f"{entry['source_id']} unlocalized anomaly not reviewed")

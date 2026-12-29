@@ -12,8 +12,8 @@
 | :--- | :--- |
 | `sampler.py` | 离线 `sample_streaming_frame_indices()` 与在线 `StreamingFrameBuffer`（默认 12 帧历史均匀 + 4 帧最近 2 秒，短前缀若分段会导致历史区比近期更密则自动退回全局均匀采样，同时支持 `recent_k=0` 全局均匀 `16+0` 消融分支；严格因果不看未来，基于 `ulp` 窗口容差保证相对秒与 Unix 秒选中一致帧号） |
 | `extract_prefix.py` | 最小抽帧出数 CLI：经 `ffprobe` 读真实逐帧时间戳、`StreamingFrameBuffer` 严格因果采样、`ffmpeg` 抽无损 RGB PNG（兼容 10-bit/VFR 与可选训练端 3:4 ROI 抖动），训练只接受已确认的 ROI 时间轴和匹配视频，输出兼容 `script/jev_cls/train.py` 的 JSONL 行或 `/v1/jev/predict` 请求体 JSON（强制拦截 `data/` 写入、`test` 源与 `DEC-007` 排除源） |
-| `timeline_annotator.py` / `timeline_annotator.html` | Phase 1 本地网页版原视频事件时间轴标注工具（仅监听 `127.0.0.1`）：只暴露 87 个有效开发源（硬屏蔽 21 个固定 `test` 源与 2 个 `DEC-007` 排除源），支持 ROI/原片视角同步切换播放、倍速与逐帧步进、一键打点颈缩起点/复材界面分离起点/未夹紧起点/爆炸性断裂判断/视频异常与严重遮挡区间、旧 v2 文件无损补齐默认值续标及实时 `12+4` 四维 `aux` 流式标签预览 |
-| `review.py` | 保存和出数共用的逐项复核、真实帧及权威源表校验（含 `has_unclamped`/`unclamped_start_sec` 与 `has_explosive_fracture` 互斥校验） |
+| `timeline_annotator.py` / `timeline_annotator.html` | Phase 1 本地网页版原视频事件时间轴标注工具（仅监听 `127.0.0.1`）：只暴露 87 个有效开发源（硬屏蔽 21 个固定 `test` 源与 2 个 `DEC-007` 排除源），支持 ROI/原片视角同步切换播放、倍速与逐帧步进、分段直点标注检查表、源表备注展示与原地源表标签修订留痕（不动受控 CSV）、7 类视频异常区间打点（严重遮挡/上或下夹具不可见/模糊低清/画面跳转/画面偏移抖动/其他）、旧 v2 文件无损补齐默认值续标及实时 `12+4` 四维 `aux` 流式标签预览 |
+| `review.py` | 保存和出数共用的逐项复核、真实帧及权威源表校验（含 `has_unclamped`/`unclamped_start_sec` 与 `has_explosive_fracture` 互斥校验、7 类 `anomaly_records` 规范化同步、人工复核无异常放行及带 `original` 快照的 `source_label_override` 溯源校验） |
 | `anchors.py` / `generate.py` | 冻结事件采样（含 `unclamped` 起点及 `-1.0 / +0.5 / +1.5 s` 前后点）和独立验证回放清单（`reference_event` 含 `unclamped`、`explosive_fracture`），按需批量导出训练、验证 JSONL 和盲审拼图。操作见[时间轴规范](../../docs/streaming-timeline-label.md) |
 | `timeline.py` | `SourceTimeline` 数据结构（含 `has_unclamped`、`unclamped_start_sec`、`has_explosive_fracture` 默认字段）与半开区间 `[start, stop)` 合并工具 `merge_spans()` |
 | `init_timeline.py` | 读取勘误后 `data/annotation-table-full.csv`（含 `异常_未夹紧`、`异常_爆炸性断裂` 初值）、`data/sub_video/manifest.json`、三折划分与 `DEC-007` 排除清单，经 `ReviewApp.matches` 身份核验导出 110 源时间轴草案（含 `video_0024` 等断裂范围上下界、223 条 `fold_0_val` 跳审区间、异常未知/未定位标记与审计标记；拒绝写入 `data/` 受保护目录） |
