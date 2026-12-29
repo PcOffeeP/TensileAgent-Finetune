@@ -85,15 +85,84 @@ def test_custom_windows_across_gaps_and_float_boundaries():
     buf = StreamingFrameBuffer()
     for i, t in enumerate(times):
         buf.push(t, i)
+    end = len(times) - 1
+    uniform_16 = sample(end, 30.0, total_k=16, recent_k=0)
     for t in times:
         for boundary in (t, max(0.0, t - 1e-5), t + 1e-5, t + 0.5):
             window = max(0, times[-1] - boundary)
             tol = max(1e-9, 8.0 * ulp(max(abs(times[-1]), abs(window), 1.0)))
             start = bisect_left(times, max(0.0, times[-1] - window - tol))
-            if 12 <= start <= len(times) - 4:
-                assert buf.sample(recent_window_sec=window)[-4][1] == start
-            elif start > len(times) - 4:
-                assert [i for _, i in buf.sample(recent_window_sec=window) if i >= start] == list(range(start, len(times)))
+            sampled = buf.sample(recent_window_sec=window)
+            got = [i for _, i in sampled]
+            if start <= len(times) - 4:
+                if start >= 12 and (start - 1) * 3 > (end - start) * 11:
+                    assert sampled[-4][1] == start
+                else:
+                    assert got == uniform_16
+            else:
+                assert [i for i in got if i >= start] == list(range(start, len(times)))
+                if start == end:
+                    assert got == uniform_16
+
+
+def test_short_prefix_12_plus_4_falls_back_to_uniform_without_density_inversion():
+    fps = 30.0
+    for end in (90, 150, 240, 281):  # 3s, 5s, 8s, and exact inflection boundary 9.37s
+        got = sample(end, fps, total_k=16, recent_k=4, recent_window_sec=2.0)
+        expected = sample(end, fps, total_k=16, recent_k=0, recent_window_sec=2.0)
+        assert got == expected
+        gaps = [b - a for a, b in zip(got, got[1:])]
+        assert max(gaps) - min(gaps) <= 1
+        buf = StreamingFrameBuffer()
+        for i in range(end + 1):
+            buf.push(i / fps, i)
+        assert [idx for _, idx in buf.sample(16, 4, 2.0)] == expected
+
+
+def test_long_prefix_12_plus_4_enters_split_with_strictly_denser_recent():
+    fps = 30.0
+    for end in (282, 300, 900):  # 9.4s (first split frame), 10s, 30s
+        got = sample(end, fps, total_k=16, recent_k=4, recent_window_sec=2.0)
+        recent_start = end - 60
+        history, recent = got[:12], got[12:]
+        assert (history[0], history[-1]) == (0, recent_start - 1)
+        assert (recent[0], recent[-1]) == (recent_start, end)
+        history_avg_step = (history[-1] - history[0]) / (len(history) - 1)
+        recent_avg_step = (recent[-1] - recent[0]) / (len(recent) - 1)
+        assert recent_avg_step < history_avg_step
+
+
+@pytest.mark.parametrize("history_k,recent_k", [(14, 2), (12, 4), (10, 6), (8, 8)])
+def test_ablation_ratios_monotonic_density_short_and_long_prefixes(history_k, recent_k):
+    fps = 30.0
+    window_frames = 60
+    total_k = history_k + recent_k
+    # Short prefix (3s): all ablation ratios fall back to global uniform.
+    assert sample(90, fps, total_k, recent_k, 2.0) == sample(90, fps, total_k, 0, 2.0)
+    # Exact natural inflection boundary: last uniform end vs first segmented end.
+    last_uniform_start = (window_frames * (history_k - 1)) // (recent_k - 1) + 1
+    last_uniform_end = last_uniform_start + window_frames
+    assert sample(last_uniform_end, fps, total_k, recent_k, 2.0) == sample(last_uniform_end, fps, total_k, 0, 2.0)
+    for end in (last_uniform_end + 1, 900):
+        got = sample(end, fps, total_k, recent_k, 2.0)
+        recent_start = end - window_frames
+        history, recent = got[:history_k], got[history_k:]
+        assert (history[0], history[-1]) == (0, recent_start - 1)
+        assert (recent[0], recent[-1]) == (recent_start, end)
+        history_avg_step = (history[-1] - history[0]) / (history_k - 1)
+        recent_avg_step = (recent[-1] - recent[0]) / (recent_k - 1)
+        assert recent_avg_step < history_avg_step
+
+
+def test_boundary_single_history_or_single_recent_slot():
+    # history_k == 1 (total_k=6, recent_k=5): falls back when recent_start * 4 <= 60 (end <= 75).
+    assert sample(75, 30.0, 6, 5, 2.0) == sample(75, 30.0, 6, 0, 2.0)
+    split = sample(76, 30.0, 6, 5, 2.0)
+    assert split[0] == 0 and split[1] == 16 and split[-1] == 76
+    assert (split[-1] - split[1]) / 4 < split[1] - split[0]
+    # recent_k == 1 (explicit or collapsed via zero recent window) falls back to global uniform.
+    assert sample(300, 30.0, 12, 1, 2.0) == sample(300, 30.0, 12, 0, 2.0)
+    assert sample(300, 30.0, 16, 4, 0.0) == sample(300, 30.0, 16, 0, 0.0)
 
 
 @pytest.mark.parametrize("fps", [24.0, 29.97, 30.0, 60.0])
@@ -101,7 +170,7 @@ def test_cfr_offline_and_online_sampler_match_every_prefix(fps):
     rel_buf = StreamingFrameBuffer()
     unix_buf = StreamingFrameBuffer()
     epoch_origin = 1760000000.0
-    for end in range(250):
+    for end in range(320):
         rel_buf.push(end / fps, end)
         unix_buf.push(epoch_origin + end / fps, end)
         rel_indices = [idx for _, idx in rel_buf.sample(16, 4, 2.0)]
