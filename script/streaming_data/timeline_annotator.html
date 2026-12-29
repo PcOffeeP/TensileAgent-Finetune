@@ -413,12 +413,11 @@ footer .row button { padding-block:8px; flex:1 }
         </div>
         <p class="hint warn" id="requiredHint" hidden>源表记为异常，若画面本身无异常可直接点“无异常”</p>
         <div class="detail" id="anomTools" hidden>
-          <small>顺序：① 起点 [ → ② 选类型 → ③ 终点 ]（左闭右开，不含终点）</small>
+          <small>局部：① 起点 [ → ② 选类型 → ③ 终点 ]；全片：② 选类型 → ③ 全片异常</small>
           <div class="anom-step">
-            <span class="anom-step-label">① 标记起点</span>
+            <span class="anom-step-label">① 标记起点（左闭右开，不含终点）</span>
             <div class="row">
               <button onclick="markAnomStart()">起点 <kbd>[</kbd></button>
-              <button onclick="markFullAnom()">全片异常</button>
             </div>
             <div class="row between warn" id="anomPending" hidden>
               <span id="anomPendingText"></span><button id="cancelAnom">取消起点</button>
@@ -438,10 +437,11 @@ footer .row button { padding-block:8px; flex:1 }
             <label class="row"><input type="checkbox" id="severe">同时导致试样状态不可判</label>
           </div>
           <div class="anom-step">
-            <span class="anom-step-label">③ 标记终点</span>
+            <span class="anom-step-label">③ 标记终点或按所选类型记全片</span>
             <div class="row">
               <button id="endAnom" onclick="markAnomEnd()">终点 <kbd>]</kbd></button>
               <button id="tailAnom" onclick="markAnomEnd(true)">至片尾</button>
+              <button onclick="markFullAnom()">全片异常</button>
             </div>
           </div>
           <div id="anomList"></div>
@@ -710,11 +710,14 @@ function resetSourceOverride() {
   const orig = e && e.original_source_meta;
   if (!orig) return;
   for (const k of OVERRIDABLE_KEYS) workingState[k] = orig[k] ?? null;
-  if (workingState.source_state === '未断裂') {
+  const hasExact = workingState.t_frac_pre != null || workingState.t_frac_post != null;
+  if (workingState.source_state === '未断裂' || hasExact) {
     workingState.fracture_range_lower_sec = null;
     workingState.fracture_range_upper_sec = null;
     workingState.boundary_reviewed = false;
-    if (workingState.has_explosive_fracture === true) workingState.has_explosive_fracture = false;
+    if (workingState.source_state === '未断裂' && workingState.has_explosive_fracture === true) {
+      workingState.has_explosive_fracture = false;
+    }
   } else if (workingState.source_state === '无法判断') {
     workingState.fracture_range_upper_sec = null;
   }
