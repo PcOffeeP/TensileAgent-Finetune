@@ -1,0 +1,33 @@
+{
+  "git_commit": "dd3ad02d193b9ed134be7f7ebe9ed8b567db264a",
+  "model_path": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/models/Qwen3-VL-8B-Instruct",
+  "dtype": "bfloat16",
+  "fold": 0,
+  "hyperparams": {
+    "lora_lr": 0.0001,
+    "head_lr": 0.0005,
+    "head_warmup_ratio": 0.3,
+    "epochs": 3,
+    "unfreeze_merger": false,
+    "grad_accum_steps": 1,
+    "max_grad_norm": 1.0,
+    "weight_decay": 0.01,
+    "seed": 42,
+    "log_every": 20
+  },
+  "train_jsonl": {
+    "path": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/phase1-dataset-fold0-r4-reviewed/train_reviewed.jsonl",
+    "n": 544,
+    "sha256": "8d78a8d7ddb8c12c1dfcfc3efe9ea78230676f99b3ff1ec1fa57d4d622e57125"
+  },
+  "val_jsonl": {
+    "path": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/phase1-dataset-fold0-r4-reviewed/val_reviewed.jsonl",
+    "n": 243,
+    "sha256": "bba7331e3ee4244098ea8a5d1bcd9403fb9c656100694050f1c7735d217ecbf0"
+  },
+  "best_epoch": 3,
+  "best_selection_score": 0.5270411819835713,
+  "elapsed_s": 2365.1812429986894,
+  "peak_alloc_mib": 21038.259765625,
+  "peak_reserved_mib": 23086.0
+}
