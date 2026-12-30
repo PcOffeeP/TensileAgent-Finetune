@@ -57,10 +57,6 @@ def fit_temperature(head, logits, targets, mask=None, *, per_label=False):
         valid &= np.asarray(mask, dtype=bool)
     grid = [1.0, *np.geomspace(0.05, 20, 121)]
     if per_label:
-        if not valid.any():
-            return dict(temperature=[1.0] * n_classes, n=0, before=None, after=None,
-                        per_label={label: dict(temperature=1.0, n=0, before=None, after=None)
-                                   for label in HEAD_SPECS[head]["labels"]})
         if not np.isfinite(z[valid]).all() or not np.isin(y[valid], range(2)).all():
             raise ValueError(f"{head}: invalid calibration data")
         y_int = y.astype(int)
@@ -69,14 +65,23 @@ def fit_temperature(head, logits, targets, mask=None, *, per_label=False):
             col_valid = valid[:, idx]
             if not col_valid.any():
                 temps.append(1.0)
-                per_label_stats[label] = dict(temperature=1.0, n=0, before=None, after=None)
+                per_label_stats[label] = dict(temperature=1.0, n=0, before=None, after=None,
+                                              skipped_reason="no_valid_samples")
                 continue
             col_z, col_y = z[col_valid, idx], y_int[col_valid, idx]
+            if np.unique(col_y).size < 2:
+                scores = _binary_scores(col_z, col_y)
+                temps.append(1.0)
+                per_label_stats[label] = dict(temperature=1.0, n=len(col_y), before=scores, after=scores,
+                                              skipped_reason="single_class")
+                continue
             t_col = float(min(grid, key=lambda x: _binary_scores(col_z / x, col_y)["nll"]))
             temps.append(t_col)
             per_label_stats[label] = dict(temperature=t_col, n=int(len(col_y)),
                                           before=_binary_scores(col_z, col_y),
                                           after=_binary_scores(col_z / t_col, col_y))
+        if not valid.any():
+            return dict(temperature=temps, n=0, before=None, after=None, per_label=per_label_stats)
         scaled_after = z / np.asarray(temps, dtype=float)
         return dict(temperature=temps, n=int(valid.sum()),
                     before=_binary_scores(z[valid], y_int[valid]),
@@ -163,8 +168,22 @@ def _aux_binary_metrics(rows, index, label, *, composite_only=False):
         "fn": fn,
         "precision": _rate(tp, tp + fp)["rate"],
         "recall": _rate(tp, tp + fn)["rate"],
-        "f1": _rate(2 * tp, 2 * tp + fp + fn)["rate"],
+        "f1": _rate(2 * tp, 2 * tp + fp + fn)["rate"] if tp + fn else None,
     }
+
+
+def state_metrics(pairs):
+    """Rows are true classes, columns are predictions, both in schema order."""
+    labels = HEAD_SPECS["state"]["labels"]
+    matrix = np.zeros((len(labels), len(labels)), dtype=int)
+    for actual, predicted in pairs:
+        if actual != -100:
+            matrix[actual, predicted] += 1
+    f1 = {label: _rate(2 * int(matrix[i, i]), int(matrix[i].sum() + matrix[:, i].sum()))["rate"]
+          for i, label in enumerate(labels)}
+    valid = [v for v in f1.values() if v is not None]
+    return dict(confusion_matrix=matrix.tolist(), accuracy=_rate(int(matrix.trace()), int(matrix.sum())),
+                per_class_f1=f1, macro_f1=sum(valid) / len(valid) if valid else None)
 
 
 def aggregate_metrics(rows):
@@ -191,7 +210,11 @@ def aggregate_metrics(rows):
                 if lead < 0:
                     raise ValueError(f"{sid}: pre-fracture sample after fracture")
                 first_lead[sid] = max(lead, first_lead.get(sid, 0))
-    return {"post_fracture": {"human_conditioned": _post(rows, False), "end_to_end": _post(rows, True)},
+    labels = HEAD_SPECS["state"]["labels"]
+    return {"state": state_metrics((r["targets"]["state"], labels.index(r["prediction"]["state"]["value"]))
+                                   for r in rows if r["targets"]["state"] != -100),
+            "video_anomaly": _aux_binary_metrics(rows, 0, "视频异常"),
+            "post_fracture": {"human_conditioned": _post(rows, False), "end_to_end": _post(rows, True)},
             "pre_fracture": {"warning_accuracy": _rate(sum(pre), len(pre)),
                              "brittle_false_warning_rate": _rate(sum(brittle), len(brittle)),
                              "mean_lead_seconds": float(np.mean(list(first_lead.values()))) if first_lead else None,
