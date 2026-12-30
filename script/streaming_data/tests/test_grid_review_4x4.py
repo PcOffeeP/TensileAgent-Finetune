@@ -1221,6 +1221,28 @@ def test_mismatched_schedule_fold_or_split_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="split mismatch"):
         load_review_items(review_dir, timeline_path)
 
+    # Same fold 0, but schedule.json lists a different source -> must fail closed.
+    (review_dir / "schedule.json").write_text(
+        json.dumps({"version": 2, "fold": 0, "step": 0.5, "sources": [
+            {"source_id": "video_9999", "split": "val", "timeline_sha256": entry_sha}
+        ]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="not listed in schedule.json"):
+        load_review_items(review_dir, timeline_path)
+
+
+def test_mixed_recent_k_across_train_and_val_rejected(tmp_path: Path) -> None:
+    e_tr = _make_entry("video_9001", fold_0_role="train", audit_flags=[])
+    e_va = _make_entry("video_9002", fold_0_role="val", audit_flags=[])
+    r_tr = _make_sample("video_9001", split="train", t_end=2.0, last_frame_idx=30, qa_bin="train_green_bin")
+    r_va = _make_sample("video_9002", split="val", t_end=2.0, last_frame_idx=30, qa_bin="val_all_review")
+    r_tr["recent_k"] = 4
+    r_va["recent_k"] = 8
+    review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[e_tr, e_va], train_rows=[r_tr], val_rows=[r_va])
+    with pytest.raises(ValueError, match="inconsistent recent_k"):
+        load_review_items(review_dir, timeline_path)
+
 
 def test_expected_labels_are_visible_without_reveal_and_follow_selection(tmp_path: Path) -> None:
     rows = [_make_sample(split="val", qa_bin="val_all_review", last_frame_idx=i) for i in (20, 21)]

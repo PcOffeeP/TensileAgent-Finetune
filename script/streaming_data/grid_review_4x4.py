@@ -239,6 +239,8 @@ def load_review_items(
                     f"but schedule.json has {expected_sched_fold!r}"
                 )
         sched_entry = schedule_sources_by_id.get(sid)
+        if schedule_sources_by_id and sched_entry is None:
+            raise ValueError(f"source {sid!r} not listed in schedule.json")
         if sched_entry is not None and isinstance(sched_entry.get("split"), str):
             if row.get("split") != sched_entry["split"]:
                 raise ValueError(
@@ -351,6 +353,8 @@ def load_review_items(
     fold_value: str | int | None = schedule_fold
     if fold_value is None and len(folds_seen) == 1:
         fold_value = next(iter(folds_seen))
+    if len(recent_ks_seen) > 1:
+        raise ValueError(f"inconsistent recent_k values across JSONL rows: {sorted(recent_ks_seen)}")
     recent_k_value = next(iter(recent_ks_seen)) if len(recent_ks_seen) == 1 else None
 
     item_digest_input = json.dumps(
@@ -577,7 +581,7 @@ kbd { margin-left:7px; font:14px ui-monospace,Menlo,monospace }
         </div>
         <div id="auxList"></div>
       </div>
-      <p id="scopeHint">审查重点：核对 16 帧是否包含断前/断后完整过程、有无严重遮挡，以及状态、预警、界面分离、视频异常是否一致；断裂模式沿用权威源表，不凭缩略图重判伸长量。</p>
+      <p id="scopeHint">审查重点：核对当前前缀实帧是否具备对应状态应有的视觉证据、有无严重遮挡，以及状态、预警、界面分离、视频异常是否一致；断裂模式沿用权威源表，不凭缩略图重判伸长量。</p>
     </div>
     <footer>
       <p id="storageWarn" class="warn" role="alert" hidden>本地存储不可用，刷新将丢失进度，请导出报告。</p>
@@ -1215,6 +1219,11 @@ function evaluateGreenBinVerdict(
   document.addEventListener("keydown", ev => {
     const active = document.activeElement;
     if (ev.isComposing || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (active?.tagName === "INPUT" && active.type === "range") {
+      if (ev.key === "Escape") { active.blur(); return; }
+      if (ev.key === "p" || ev.key === "P") { ev.preventDefault(); if (!$("btnAnim").disabled) setAnimMode(!animMode); return; }
+      return;
+    }
     if (["TEXTAREA", "INPUT", "SELECT"].includes(active?.tagName) || active?.isContentEditable) {
       if (ev.key === "Escape") active.blur();
       return;
