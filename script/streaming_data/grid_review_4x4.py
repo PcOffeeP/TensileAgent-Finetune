@@ -450,370 +450,146 @@ _HTML_TEMPLATE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TensileAgent 4×4 多框审查台</title>
+<title>4×4 多框审查</title>
 <style>
 :root {
-  color-scheme: dark;
-  --bg: #131517;
-  --panel: #1b1e21;
-  --raised: #24282c;
-  --edge: #32373d;
-  --ink: #eceff2;
-  --dim: #9aa3ad;
-  --green: #69c99b;
-  --amber: #e2b15b;
-  --red: #ef7d75;
-  --blue: #7ab8eb;
-  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme:dark; --base:#171819; --panel:#202223; --edge:#393c3e; --ink:#eceeef;
+  --dim:#a7acaf; --green:#8cceae; --amber:#edbc73; --red:#ff9389;
 }
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
 body {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  background: var(--bg);
-  color: var(--ink);
-  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
+  margin:0; height:100vh; overflow:hidden; display:grid; grid-template:46px minmax(0,1fr) / minmax(0,1fr);
+  background:var(--base); color:var(--ink); font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums;
 }
-button, select, textarea, input {
-  font: inherit;
-  color: inherit;
-  border: 1px solid var(--edge);
-  border-radius: 6px;
+h1,h2,p { margin:0 }
+h1,h2 { font-size:16px; font-weight:600 }
+button,select,textarea { font:inherit; color:inherit; border:1px solid #45484a; border-radius:4px; background:#2c2e30 }
+button,select { padding:5px 10px; cursor:pointer; white-space:nowrap }
+button:hover:enabled,select:hover { background:#393c3e; border-color:#65696b }
+button:active:enabled { transform:translateY(1px); filter:brightness(.88) }
+button:disabled { opacity:.42; cursor:not-allowed }
+:focus-visible { outline:2px solid #9bc7eb; outline-offset:-2px }
+header,nav,.row,.bar { display:flex; align-items:center; gap:10px }
+header,.bar { padding:0 16px; white-space:nowrap; border-bottom:1px solid var(--edge); background:var(--panel) }
+header { background:#252728; overflow-x:auto; font-size:13px }
+nav { height:100%; margin:0 auto 0 8px; gap:0 }
+nav button { height:100%; border:0; border-radius:0; background:none; color:#c3c7c9 }
+nav button[aria-pressed=true] { color:white; background:#323635; box-shadow:inset 0 -2px var(--green) }
+nav span { color:var(--dim); margin-left:6px; font-size:12px }
+main { display:grid; grid-template-columns:minmax(0,1fr) clamp(360px,30vw,420px); min-height:0 }
+section,aside { display:flex; flex-direction:column; min-height:0; min-width:0 }
+.bar { height:46px; flex:none; gap:8px }
+#sampleInfo { overflow:hidden; text-overflow:ellipsis; margin-right:auto; color:#d9dddf }
+#navPosition { margin-right:6px }
+#viewer { flex:1; min-height:0; background:#0c0d0d; display:grid; place-items:center; position:relative }
+#viewer img,#animCanvas { position:absolute; width:100%; height:100%; object-fit:contain }
+#animBar { display:flex; align-items:center; gap:10px; padding:6px 16px; border-top:1px solid var(--edge); background:var(--panel); font-size:13px }
+#animSlider { flex:1; accent-color:var(--green) }
+#scopeHint { margin:0; padding:14px 0 0; border-top:1px solid var(--edge); font-size:13px; line-height:1.55; color:var(--dim) }
+#imgFallback { max-width:85%; overflow-wrap:anywhere; text-align:center; font-size:16px }
+aside { background:var(--panel); border-left:1px solid var(--edge) }
+#greenBanner { padding:9px 18px; font-size:14px; border-bottom:1px solid var(--edge) }
+.scroll { flex:1; min-height:0; overflow:auto; padding:0 20px; scrollbar-width:thin }
+.heading { justify-content:space-between; height:46px }
+#answerPanel { font-size:15px }
+.state,.pair,#auxList { border-top:1px solid var(--edge); padding:18px 0 }
+.state,.pair,.aux { color:#c1c6c8 }
+.state strong { font-size:18px; margin-left:8px }
+strong { font-size:17px; font-weight:600; color:var(--ink) }
+#warning { padding:1px 6px; border-left:2px solid var(--amber); background:#41382b; font-size:14px }
+.pair,#auxList { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 24px }
+.pair strong { display:block; margin-top:6px }
+.aux { display:flex; align-items:center; justify-content:space-between }
+.dim,.quiet,summary { color:var(--dim) }
+.dim { font-weight:400 }
+.ok { color:var(--green) }
+.warn { color:var(--amber) }
+.error { color:var(--red) }
+summary { cursor:pointer }
+summary:hover { color:var(--ink) }
+pre { font:13px/1.55 ui-monospace,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; color:#c3c7c9 }
+#resetConfirm { display:flex; align-items:center; gap:6px; padding:6px 14px; background:#2c2222; border-bottom:1px solid var(--edge); font-size:13px }
+footer { border-top:1px solid var(--edge); padding:12px 20px 18px; background:var(--panel) }
+footer .row { justify-content:space-between }
+.quiet { padding:3px 6px; background:none; border-color:transparent }
+textarea { display:block; width:100%; resize:none; background:var(--base); padding:7px 9px; margin:6px 0 12px; font-size:15px }
+textarea:focus { outline:2px solid #9bc7eb }
+.actions button { flex:1; padding:10px; font-size:17px; font-weight:600 }
+kbd { margin-left:7px; font:14px ui-monospace,Menlo,monospace }
+#btnPass { background:#87cda8; color:#10251b; border-color:#87cda8 }
+#btnError { background:#703632; color:#ffdfdc; border-color:#b55e57 }
+.actions button:hover:enabled { filter:brightness(1.13) }
+@media (max-height:700px) {
+  .state,.pair,#auxList { padding:11px 0 }
+  footer { padding-block:6px 10px }
 }
-button, select {
-  background: var(--raised);
-  padding: 5px 10px;
-  cursor: pointer;
-}
-button:hover:not(:disabled), select:hover { background: #2e3338; border-color: #4b525a; }
-button:disabled { opacity: 0.4; cursor: not-allowed; }
-:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-textarea {
-  width: 100%;
-  min-height: 76px;
-  resize: vertical;
-  background: #121416;
-  padding: 8px 10px;
-  line-height: 1.45;
-}
-kbd {
-  display: inline-block;
-  padding: 1px 5px;
-  border: 1px solid #484f57;
-  border-radius: 4px;
-  background: #16181a;
-  font: 11px var(--mono);
-  color: var(--dim);
-}
-.mono { font-family: var(--mono); }
-.dim { color: var(--dim); }
-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  padding: 10px 16px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--edge);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-right: auto;
-}
-.brand h1 { margin: 0; font-size: 15px; font-weight: 650; }
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--edge);
-  background: #151719;
-  font-size: 12px;
-}
-.pill.ok { border-color: rgba(105,201,155,0.5); color: var(--green); }
-.pill.warn { border-color: rgba(226,177,91,0.55); color: var(--amber); }
-.pill.danger { border-color: rgba(239,125,117,0.7); color: var(--red); background: rgba(239,125,117,0.12); }
-.header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.btn-primary { background: #26483b; border-color: #3f7a62; color: #dcf7ea; font-weight: 600; }
-.btn-primary:hover:not(:disabled) { background: #2e5949; }
-.btn-pass { background: #204033; border-color: #3f7a62; color: var(--green); font-weight: 600; }
-.btn-pass:hover:not(:disabled) { background: #285241; }
-.btn-err { background: #442321; border-color: #82403c; color: var(--red); font-weight: 600; }
-.btn-err:hover:not(:disabled) { background: #592b28; }
-.btn-danger { background: #4d1f1d; border-color: #a54843; color: #ffd4d1; font-weight: 600; }
-.tabs-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 16px;
-  background: #171a1d;
-  border-bottom: 1px solid var(--edge);
-  overflow-x: auto;
-}
-.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 11px;
-  background: #1d2024;
-  border: 1px solid var(--edge);
-  font-size: 12.5px;
-}
-.tab-btn[aria-selected="true"] {
-  background: #2b333b;
-  border-color: var(--blue);
-  color: #ffffff;
-  font-weight: 600;
-}
-.tab-count { font: 11.5px var(--mono); color: var(--dim); }
-.tab-err { font: 11px var(--mono); color: var(--red); }
-.filter-bar { display: flex; align-items: center; gap: 8px; flex: none; }
-.workspace {
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(340px, 31vw, 460px);
-  gap: 1px;
-  background: var(--edge);
-}
-.stage-col {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: #0e1012;
-}
-.banner {
-  padding: 9px 14px;
-  font-size: 12.5px;
-  border-bottom: 1px solid var(--edge);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.banner.ok { background: rgba(105,201,155,0.12); color: #bff2d8; border-bottom-color: rgba(105,201,155,0.35); }
-.banner.warn { background: rgba(226,177,91,0.14); color: #f7deb0; border-bottom-color: rgba(226,177,91,0.4); }
-.banner.danger { background: rgba(239,125,117,0.16); color: #ffd4d1; border-bottom-color: rgba(239,125,117,0.5); }
-.banner-errors { display: flex; flex-wrap: wrap; gap: 6px; }
-.banner-link {
-  padding: 2px 7px;
-  font: 11.5px var(--mono);
-  background: rgba(0,0,0,0.28);
-  border-color: currentColor;
-}
-.canvas-wrap {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px;
-  overflow: auto;
-}
-.canvas-wrap img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  border: 1px solid #2b3036;
-  border-radius: 4px;
-  background: #181a1c;
-}
-.img-fallback {
-  padding: 18px;
-  border: 1px dashed var(--red);
-  border-radius: 6px;
-  color: var(--red);
-  max-width: 560px;
-}
-.nav-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 14px;
-  background: var(--panel);
-  border-top: 1px solid var(--edge);
-}
-.side-col {
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  background: var(--panel);
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.card {
-  background: #16181b;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 11px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.card h2 {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--dim);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-.meta-grid {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 5px 12px;
-  font-size: 12.5px;
-}
-.meta-grid dt { color: var(--dim); }
-.meta-grid dd { margin: 0; word-break: break-word; }
-.action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.action-row .full { grid-column: 1 / -1; }
-.status-badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.status-unreviewed { background: #262a2f; color: var(--dim); }
-.status-pass { background: rgba(105,201,155,0.18); color: var(--green); }
-.status-error { background: rgba(239,125,117,0.2); color: var(--red); }
-.aux-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-.aux-chip {
-  padding: 5px 8px;
-  border-radius: 5px;
-  border: 1px solid var(--edge);
-  background: #1d2024;
-  font-size: 12px;
-}
-.aux-chip.pos { border-color: rgba(226,177,91,0.65); background: rgba(226,177,91,0.13); color: #f6d598; }
-.aux-chip.masked { opacity: 0.65; border-style: dashed; }
-.hotkeys { font-size: 11.5px; color: var(--dim); line-height: 1.7; }
-.confirm-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 6px;
-  border: 1px solid rgba(239,125,117,0.6);
-  border-radius: 6px;
-  background: rgba(239,125,117,0.1);
-}
-@media (max-width: 960px) {
-  body { overflow: auto; height: auto; }
-  .workspace { grid-template-columns: 1fr; }
+@media (max-width:1100px) {
+  header,.bar { padding-inline:8px; gap:5px }
+  button,select { padding-inline:6px }
+  nav { overflow-x:auto; margin-left:0 }
 }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">
-    <h1>TensileAgent 4×4 多框审查台</h1>
-    <span id="metaPill" class="pill mono"></span>
-    <span id="overallPill" class="pill mono"></span>
-    <span id="greenPill" class="pill mono"></span>
-    <span id="storageWarn" class="pill warn" hidden></span>
-  </div>
-  <div class="header-actions">
-    <button id="btnExport" type="button" class="btn-primary">导出 audit-report.json</button>
-    <button id="btnReset" type="button">重置进度</button>
-    <span id="resetConfirm" class="confirm-bar" hidden>
-      <span style="font-size:12px;color:var(--red)">确认清空所有标注与备注？</span>
-      <button id="btnResetYes" type="button" class="btn-danger">确认清空</button>
-      <button id="btnResetNo" type="button">取消</button>
-    </span>
-  </div>
+  <h1>4×4 多框审查</h1>
+  <nav id="groupTabs" aria-label="审查分组"></nav>
+  <select id="filterSelect" aria-label="审查状态">
+    <option value="all">全部</option><option value="unreviewed">未审</option>
+    <option value="pass">通过</option><option value="error">标错</option>
+  </select>
+  <button id="btnExport">导出报告</button>
+  <button id="btnReset" class="quiet" title="清除本批全部审查进度">重置</button>
 </header>
-
-<div class="tabs-bar">
-  <div id="groupTabs" class="tabs" role="tablist"></div>
-  <div class="filter-bar">
-    <label for="filterSelect" class="dim" style="font-size:12px">筛选</label>
-    <select id="filterSelect">
-      <option value="all">全部</option>
-      <option value="unreviewed">未审</option>
-      <option value="pass">已通过</option>
-      <option value="error">有误</option>
-    </select>
-    <button id="btnJumpUnreviewed" type="button">下一未审</button>
-  </div>
+<div id="resetConfirm" hidden>
+  <span class="warn">清除本批全部审查记录和备注？</span>
+  <button id="btnResetNo">取消</button> <button id="btnResetYes" class="error">确认清除</button>
 </div>
-
-<main class="workspace">
-  <section class="stage-col">
-    <div id="greenBanner" class="banner" hidden>
-      <div id="greenBannerText"></div>
-      <div id="greenBannerErrors" class="banner-errors"></div>
+<main>
+  <section aria-label="拼图">
+    <div class="bar">
+      <strong id="sampleInfo"></strong><span id="navPosition"></span>
+      <button id="btnAnim" class="quiet" title="16 格原位动图预览（快捷键 P）" disabled>动图 <kbd>P</kbd></button>
+      <button id="btnJumpUnreviewed" class="quiet">下一条未审</button>
+      <button id="btnPrev">← 上一条</button><button id="btnNext">下一条 →</button>
     </div>
-    <div class="canvas-wrap">
-      <img id="collageImg" alt="4×4 多框拼图">
-      <div id="imgFallback" class="img-fallback" hidden></div>
+    <div id="viewer">
+      <p id="imgFallback" role="status"></p>
+      <canvas id="animCanvas" width="240" height="180" hidden></canvas>
     </div>
-    <div class="nav-bar">
-      <div style="display:flex;align-items:center;gap:8px">
-        <button id="btnPrev" type="button">上一条 <kbd>←</kbd></button>
-        <button id="btnNext" type="button">下一条 <kbd>→</kbd></button>
-      </div>
-      <div id="navPosition" class="mono dim"></div>
+    <div id="animBar" hidden>
+      <button id="btnAnimPause" class="quiet">暂停</button>
+      <input id="animSlider" type="range" min="0" max="15" value="0" aria-label="帧序号">
+      <span id="animFrameLabel">第 1 / 16 帧</span>
     </div>
   </section>
-
-  <aside class="side-col">
-    <section class="card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <h2>揭晓前可见信息</h2>
-        <span id="decisionBadge" class="status-badge status-unreviewed"></span>
+  <aside>
+    <p id="greenBanner" role="status" hidden></p>
+    <div class="scroll" id="inspector">
+      <div class="heading row"><h2>预期标签</h2><span id="decisionBadge" role="status"></span></div>
+      <div id="answerPanel" hidden>
+        <div class="state row">断裂状态<strong id="headState"></strong><b id="warning" class="warn" hidden>断前预警</b></div>
+        <div class="pair">
+          <div>断裂模式<strong id="headMode"></strong></div>
+          <div>断裂位置<strong id="headSite"></strong></div>
+        </div>
+        <div id="auxList"></div>
       </div>
-      <dl id="preMetaList" class="meta-grid"></dl>
-    </section>
-
-    <section class="card">
-      <h2>审核操作</h2>
-      <div class="action-row">
-        <button id="btnReveal" type="button" class="full btn-primary">揭晓 4 头真值 <kbd>Space</kbd></button>
-        <button id="btnPass" type="button" class="btn-pass">通过 <kbd>1</kbd></button>
-        <button id="btnError" type="button" class="btn-err">有误并记备注 <kbd>2</kbd></button>
-        <button id="btnClearDecision" type="button" class="full">清除当前判定</button>
+      <p id="scopeHint">审查重点：核对 16 帧是否包含断前/断后完整过程、有无严重遮挡，以及状态、预警、界面分离、视频异常是否一致；断裂模式沿用权威源表，不凭缩略图重判伸长量。</p>
+    </div>
+    <footer>
+      <p id="storageWarn" class="warn" role="alert" hidden>本地存储不可用，刷新将丢失进度，请导出报告。</p>
+      <div class="row"><label for="noteInput">备注</label><button id="btnClearDecision" class="quiet" title="清除本条审查结果和备注">清除</button></div>
+      <textarea id="noteInput" rows="2" placeholder="填写问题描述，按 Esc 退出输入"></textarea>
+      <div class="row actions">
+        <button id="btnPass" disabled>通过 <kbd>1</kbd></button>
+        <button id="btnError">标错 <kbd>2</kbd></button>
       </div>
-      <label for="noteInput" class="dim" style="font-size:12px">错误备注（实时写入本地缓存，Esc 退出输入恢复快捷键）</label>
-      <textarea id="noteInput" placeholder="发现误标、漏标、边界帧偏移或异常未覆盖时在此记录原因…"></textarea>
-    </section>
-
-    <section id="answerPanel" class="card" hidden>
-      <h2>揭晓后 Ground Truth（四头 + 阶段）</h2>
-      <dl id="answerMetaList" class="meta-grid"></dl>
-      <div id="auxList" class="aux-list"></div>
-    </section>
-
-    <section class="card">
-      <h2>快捷键</h2>
-      <div class="hotkeys">
-        <div><kbd>Space</kbd> 揭晓当前样本 4 头真值与阶段</div>
-        <div><kbd>1</kbd> 标记通过并自动跳转下一未审样本</div>
-        <div><kbd>2</kbd> 标记有误并聚焦备注输入框</div>
-        <div><kbd>←</kbd> / <kbd>→</kbd> 切换上一条 / 下一条</div>
-        <div><kbd>Esc</kbd> 退出备注输入框以恢复快捷键</div>
-      </div>
-    </section>
+    </footer>
   </aside>
 </main>
-
 <script>
 const PAYLOAD = __PAYLOAD_JSON__;
 const AUX_NAMES = ["视频异常", "界面分离", "未夹紧", "爆炸性断裂"];
@@ -896,7 +672,6 @@ function evaluateGreenBinVerdict(
 
 (function initViewer() {
   const storageKey = STORAGE_PREFIX + PAYLOAD.dataset_fingerprint;
-  let memoryFallback = null;
   let storageDegraded = false;
 
   const itemByKey = new Map();
@@ -976,7 +751,7 @@ function evaluateGreenBinVerdict(
       };
     } catch (err) {
       storageDegraded = true;
-      return memoryFallback || base;
+      return base;
     }
   }
 
@@ -984,27 +759,15 @@ function evaluateGreenBinVerdict(
   let filterMode = "all";
   let pinnedKey = null;
 
-  function updateStorageWarning() {
-    const warnEl = document.getElementById("storageWarn");
-    if (storageDegraded) {
-      warnEl.hidden = false;
-      warnEl.textContent = "localStorage 不可用，暂存内存（刷新将丢失）";
-    } else {
-      warnEl.hidden = true;
-      warnEl.textContent = "";
-    }
-  }
-
   function saveState() {
     state.updatedAt = new Date().toISOString();
-    memoryFallback = state;
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(state));
       storageDegraded = false;
     } catch (err) {
       storageDegraded = true;
     }
-    updateStorageWarning();
+    $("storageWarn").hidden = !storageDegraded;
   }
 
   function filteredItemsForGroup(groupName) {
@@ -1019,8 +782,7 @@ function evaluateGreenBinVerdict(
     return list.filter((it) => matches(it) || (pin !== null && it.key === pin));
   }
 
-  function currentItem() {
-    const list = filteredItemsForGroup(state.activeGroup);
+  function currentItem(list = filteredItemsForGroup(state.activeGroup)) {
     if (list.length === 0) return null;
     const found = list.find((it) => it.key === state.activeKey);
     if (found) return found;
@@ -1054,9 +816,7 @@ function evaluateGreenBinVerdict(
       totalPass += pass;
       totalError += error;
     }
-    const greenList = groupItems.get("train_green_bin") || [];
     const greenStats = groups.train_green_bin || { total: 0, reviewed: 0, pass: 0, error: 0 };
-    const greenErrors = greenList.filter((it) => state.decisions[it.key] === "error");
     const plan = PAYLOAD.green_sample_plan || {};
     const primaryKeys = Array.isArray(plan.primary_keys) ? plan.primary_keys : [];
     const expandKeys = Array.isArray(plan.expand_keys) ? plan.expand_keys : [];
@@ -1075,31 +835,6 @@ function evaluateGreenBinVerdict(
           expandedReviewedN,
         )
       : null;
-    const primaryTarget = typeof plan.primary_n === "number" ? plan.primary_n : Math.min(59, greenStats.total);
-    const expandTarget = typeof plan.expand_n === "number" ? plan.expand_n : Math.min(118, greenStats.total);
-    let nonSampleWarning = null;
-    if (greenStats.total >= 59 && greenVerdict) {
-      if (
-        greenStats.error === 0 &&
-        primaryReviewedN !== null &&
-        primaryReviewedN < primaryTarget &&
-        greenStats.reviewed > primaryReviewedN
-      ) {
-        nonSampleWarning =
-          "注意：当前仅在指定随机必审前 " + primaryTarget + " 条中完成 " + primaryReviewedN + " 条，另有 " +
-          (greenStats.reviewed - primaryReviewedN) + " 条非必审样本不能替代必审抽样。";
-      } else if (
-        greenStats.error === 1 &&
-        greenStats.total >= 118 &&
-        expandedReviewedN !== null &&
-        expandedReviewedN < expandTarget &&
-        greenStats.reviewed > expandedReviewedN
-      ) {
-        nonSampleWarning =
-          "注意：当前仅在指定随机扩抽前 " + expandTarget + " 条中完成 " + expandedReviewedN + " 条，另有 " +
-          (greenStats.reviewed - expandedReviewedN) + " 条非扩抽样本不能替代扩抽覆盖。";
-      }
-    }
     return {
       total: PAYLOAD.total_items,
       reviewed: totalReviewed,
@@ -1108,375 +843,232 @@ function evaluateGreenBinVerdict(
       unreviewed: PAYLOAD.total_items - totalReviewed,
       groups,
       greenVerdict,
-      greenErrors,
-      nonSampleWarning,
     };
   }
 
-  function appendMetaRow(dl, label, value) {
-    const dt = document.createElement("dt");
-    dt.textContent = label;
-    const dd = document.createElement("dd");
-    dd.textContent = value;
-    dl.appendChild(dt);
-    dl.appendChild(dd);
-  }
-
-  function formatLabel(value) {
-    if (value === -100) return "-100 (ignore)";
-    if (value === null || value === undefined) return "null";
-    if (typeof value === "boolean") return value ? "true" : "false";
-    return String(value);
-  }
-
-  function formatTimestampSummary(item) {
-    const ts = item.frame_timestamps || [];
-    if (!ts.length) return String(item.frame_count) + " 帧";
-    const first = Number(ts[0]).toFixed(3);
-    const last = Number(ts[ts.length - 1]).toFixed(3);
-    return item.frame_count + " 帧 · " + first + " s → " + last + " s";
-  }
-
-  function renderVerdictBanner(summary) {
-    const greenPill = document.getElementById("greenPill");
-    const banner = document.getElementById("greenBanner");
-    const bannerText = document.getElementById("greenBannerText");
-    const bannerErrors = document.getElementById("greenBannerErrors");
-    bannerErrors.textContent = "";
-
-    const v = summary.greenVerdict;
-    if (!v) {
-      greenPill.textContent = "绿筐: 无样本";
-      greenPill.className = "pill mono";
-      banner.hidden = true;
-      return;
-    }
-
-    const status = v.status;
-    const slotSuffix = v.total_n >= 59 && v.primary_reviewed_n != null
-      ? " · 必审 " + v.primary_reviewed_n + "/" + Math.min(59, v.total_n) +
-        (v.error_count === 1 && v.total_n >= 118 && v.expanded_reviewed_n != null
-          ? " · 扩抽 " + v.expanded_reviewed_n + "/118"
-          : "")
-      : "";
-    greenPill.textContent = "绿筐 " + v.reviewed_n + "/" + v.total_n + " (错 " + v.error_count + ")" + slotSuffix + " · " + status;
-
-    let cls = "ok";
-    let msg = "";
-    if (status === "FUSE_TRIPPED_FIX_TIMELINE") {
-      cls = "danger";
-      msg = "熔断触发（绿筐错误 >= 2，当前 " + v.error_count + "/" + v.reviewed_n + "）：停止继续放行，请回到 timeline_annotator 修正时间轴并重生成。";
-    } else if (status === "REVIEW_1_ERROR_FIX_REQUIRED") {
-      cls = "warn";
-      msg = "小绿筐全审完且有 1 条错误（" + v.reviewed_n + "/" + v.total_n + "，总样本 < 118 无法扩抽）：须先修正以下错误样本时间轴。";
-    } else if (status === "PASS_FULL_AUDIT") {
-      cls = "ok";
-      msg = "小绿筐全审通过（" + v.reviewed_n + "/" + v.total_n + " 零错误 · PASS_FULL_AUDIT）。";
-    } else if (status === "PASS" || status === "PASS_EXPANDED") {
-      cls = "ok";
-      msg = "绿筐验收通过（" + v.reviewed_n + "/" + v.total_n + slotSuffix + " · 错 " + v.error_count + " · " + status + "）。";
-    } else if (status === "EXPAND_TO_118") {
-      cls = "warn";
-      msg = v.total_n < 118
-        ? "绿筐发现 1 条错误，总样本不足 118 须全审且零新增错误（当前 " + v.reviewed_n + "/" + v.total_n + "）。"
-        : "绿筐发现 1 条错误，需扩抽覆盖随机前 118 条且零新增错误（当前扩抽 " +
-          (v.expanded_reviewed_n != null ? v.expanded_reviewed_n : v.reviewed_n) + "/118）。";
-    } else if (status === "CONTINUE_FULL_AUDIT") {
-      cls = v.error_count > 0 ? "warn" : "ok";
-      msg = v.error_count > 0
-        ? "小绿筐全审进行中（" + v.reviewed_n + "/" + v.total_n + "，已发现 1 条错误警告，再错 1 条即熔断）。"
-        : "小绿筐全审进行中（" + v.reviewed_n + "/" + v.total_n + "，0 错误，目标全审通过）。";
-    } else {
-      cls = summary.nonSampleWarning ? "warn" : "ok";
-      msg = "绿筐抽审进行中（必审 " + (v.primary_reviewed_n != null ? v.primary_reviewed_n : v.reviewed_n) +
-        "/" + Math.min(59, v.total_n) + " · " + status + "）。";
-    }
-    if (summary.nonSampleWarning) {
-      msg = msg + " " + summary.nonSampleWarning;
-    }
-
-    greenPill.className = "pill mono " + cls;
-    const showBanner = state.activeGroup === "train_green_bin" || status === "FUSE_TRIPPED_FIX_TIMELINE" || status === "REVIEW_1_ERROR_FIX_REQUIRED" || v.error_count > 0 || Boolean(summary.nonSampleWarning);
-    banner.hidden = !showBanner;
-    banner.className = "banner " + cls;
-    bannerText.textContent = msg;
-
-    for (const errItem of summary.greenErrors) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "banner-link";
-      btn.textContent = errItem.source_id + " #" + errItem.last_frame_idx;
-      btn.addEventListener("click", () => {
-        pinnedKey = null;
-        filterMode = "all";
-        document.getElementById("filterSelect").value = "all";
-        state.activeGroup = errItem.group;
-        state.activeKey = errItem.key;
-        saveState();
-        render();
-      });
-      bannerErrors.appendChild(btn);
-    }
-  }
-
-  function renderTabs(summary) {
-    const tabsEl = document.getElementById("groupTabs");
-    tabsEl.textContent = "";
-    for (const g of PAYLOAD.group_order) {
-      const st = summary.groups[g];
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "tab-btn";
-      btn.setAttribute("role", "tab");
-      btn.setAttribute("aria-selected", state.activeGroup === g ? "true" : "false");
-
-      const title = document.createElement("span");
-      title.textContent = PAYLOAD.group_labels[g] || g;
-      const count = document.createElement("span");
-      count.className = "tab-count";
-      count.textContent = st.reviewed + "/" + st.total;
-      btn.appendChild(title);
-      btn.appendChild(count);
-
-      if (st.error > 0) {
-        const err = document.createElement("span");
-        err.className = "tab-err";
-        err.textContent = "错" + st.error;
-        btn.appendChild(err);
+  const $ = id => document.getElementById(id);
+  const note = $("noteInput");
+  const pass = $("btnPass");
+  const tabs = PAYLOAD.group_order.map((group, i) => {
+    const button = document.createElement("button");
+    button.textContent = ["① 验证筐", "② 高风险黄筐", "③ 绿筐", "④ 历史标记"][i];
+    const count = button.appendChild(document.createElement("span"));
+    button.addEventListener("click", () => {
+      pinnedKey = null;
+      state.activeGroup = group;
+      const list = filteredItemsForGroup(group);
+      if (!list.some(it => it.key === state.activeKey)) {
+        state.activeKey = (list.find(it => !state.decisions[it.key]) || list[0])?.key ?? null;
       }
+      renderAndSave();
+    });
+    $("groupTabs").appendChild(button);
+    return {group, button, count};
+  });
 
-      btn.addEventListener("click", () => {
-        pinnedKey = null;
-        state.activeGroup = g;
-        const nextList = filteredItemsForGroup(g);
-        if (!nextList.some((it) => it.key === state.activeKey)) {
-          const firstUnrev = nextList.find((it) => !state.decisions[it.key]);
-          state.activeKey = (firstUnrev || nextList[0] || {}).key || null;
-        }
-        saveState();
-        render();
-      });
-      tabsEl.appendChild(btn);
+  function renderProgress() {
+    const {groups, greenVerdict: v} = computeSummary();
+    for (const {group, button, count} of tabs) {
+      const stats = groups[group];
+      button.setAttribute("aria-pressed", group === state.activeGroup);
+      count.textContent = stats.reviewed + "/" + stats.total;
+    }
+    const banner = $("greenBanner");
+    banner.hidden = state.activeGroup !== "train_green_bin" || !v;
+    if (banner.hidden) return;
+    const full = v.total_n < 59 || (v.error_count > 0 && v.total_n < 118);
+    const expanded = !full && v.error_count === 1;
+    const coverage = full ? "全审 " + v.reviewed_n + "/" + v.total_n
+      : expanded ? "扩抽 " + v.expanded_reviewed_n + "/118" : "必审 " + v.primary_reviewed_n + "/59";
+    const outside = !full && v.reviewed_n > (expanded ? v.expanded_reviewed_n : v.primary_reviewed_n);
+    const status = {
+      CONTINUE_FULL_AUDIT: v.error_count ? "再错即熔断" : "进行中",
+      PASS_FULL_AUDIT: "全审通过",
+      CONTINUE_TO_59: outside ? "非必审不计入覆盖" : "按抽样顺序审查",
+      PASS: "验收通过",
+      EXPAND_TO_118: full ? "须全审" : outside ? "扩抽外不计入覆盖" : "须扩抽",
+      PASS_EXPANDED: "扩抽通过",
+      REVIEW_1_ERROR_FIX_REQUIRED: "须修正时间轴",
+      FUSE_TRIPPED_FIX_TIMELINE: "已熔断，请修正时间轴",
+    }[v.status];
+    banner.className = v.error_count >= 2 ? "error" : v.status.startsWith("PASS") ? "ok" : v.error_count ? "warn" : "";
+    banner.textContent = (v.error_count >= 2 ? "已审 " + v.reviewed_n + "/" + v.total_n : coverage)
+      + " · " + v.error_count + " 错 · " + status;
+  }
+
+  function renderLabels(item) {
+    const t = item.targets;
+    $("headState").textContent = t.head_state ?? "缺失";
+    $("warning").hidden = t.is_pre_fracture_warning !== true;
+    for (const [id, value] of [["headMode", t.head_mode], ["headSite", t.head_site]]) {
+      $(id).className = value === -100 ? "dim" : "";
+      $(id).textContent = value === -100 ? "忽略损失" : value ?? "缺失";
+    }
+    $("auxList").textContent = "";
+    AUX_NAMES.forEach((name, i) => {
+      const row = document.createElement("div");
+      row.className = "aux";
+      row.textContent = name;
+      const label = row.appendChild(document.createElement("strong"));
+      const mask = t.aux_mask?.[i], value = t.head_aux?.[i];
+      label.textContent = mask === 0 ? "屏蔽" : mask !== 1 ? "缺失" : value === 1 ? "是" : value === 0 ? "否" : "缺失";
+      label.className = mask === 0 ? "dim" : label.textContent === "否" ? "" : "warn";
+      $("auxList").appendChild(row);
+    });
+  }
+
+  let displayedItem;
+  let image = null;
+  let animMode = false;
+  let animPaused = false;
+  let animIdx = 0;
+  let animTimer = null;
+
+  function stopAnimTimer() {
+    if (animTimer != null && typeof clearInterval === "function") clearInterval(animTimer);
+    animTimer = null;
+  }
+
+  function drawAnimFrame(idx) {
+    const item = displayedItem;
+    const canvas = $("animCanvas");
+    if (!item || !image || image.hidden && !animMode) return;
+    const count = Math.max(1, Math.min(16, item.frame_count || 16));
+    animIdx = ((idx % count) + count) % count;
+    const slider = $("animSlider");
+    slider.max = String(count - 1);
+    slider.value = String(animIdx);
+    const ts = item.frame_timestamps && item.frame_timestamps[animIdx];
+    $("animFrameLabel").textContent = `第 ${animIdx + 1} / ${count} 帧` + (typeof ts === "number" ? ` · ${ts.toFixed(2)}s` : "");
+    const ctx = canvas.getContext && canvas.getContext("2d");
+    if (!ctx) return;
+    const cellW = Math.round((image.naturalWidth || 960) / 4);
+    const headerH = Math.max(0, (image.naturalHeight || 756) - Math.round((image.naturalWidth || 960) * 0.75));
+    const cellH = Math.round(((image.naturalHeight || 756) - headerH) / 4);
+    if (cellW <= 0 || cellH <= 0) return;
+    if (canvas.width !== cellW || canvas.height !== cellH) { canvas.width = cellW; canvas.height = cellH; }
+    ctx.clearRect(0, 0, cellW, cellH);
+    ctx.drawImage(image, (animIdx % 4) * cellW, headerH + Math.floor(animIdx / 4) * cellH, cellW, cellH, 0, 0, cellW, cellH);
+  }
+
+  function setAnimMode(enabled) {
+    animMode = Boolean(enabled && displayedItem && image && !pass.disabled);
+    stopAnimTimer();
+    $("animCanvas").hidden = !animMode;
+    $("animBar").hidden = !animMode;
+    if (image && !pass.disabled) image.hidden = animMode;
+    $("btnAnim").textContent = animMode ? "拼图 P" : "动图 P";
+    $("btnAnimPause").textContent = animPaused ? "播放" : "暂停";
+    if (animMode) {
+      drawAnimFrame(animIdx);
+      if (!animPaused && typeof setInterval === "function") {
+        animTimer = setInterval(() => drawAnimFrame(animIdx + 1), 260);
+      }
     }
   }
 
-  function renderAnswerPanel(item, isRevealed) {
-    const panel = document.getElementById("answerPanel");
-    const dl = document.getElementById("answerMetaList");
-    const auxList = document.getElementById("auxList");
-    dl.textContent = "";
-    auxList.textContent = "";
-    if (!item || !isRevealed) {
-      panel.hidden = true;
+  function showItem(item) {
+    if (item === displayedItem) return;
+    displayedItem = item;
+    animMode = false;
+    animPaused = false;
+    animIdx = 0;
+    stopAnimTimer();
+    $("animCanvas").hidden = true;
+    $("animBar").hidden = true;
+    $("btnAnim").disabled = true;
+    $("btnAnim").textContent = "动图 P";
+    $("inspector").scrollTop = 0;
+    $("resetConfirm").hidden = true;
+    $("answerPanel").hidden = !item;
+    const fallback = $("imgFallback");
+    fallback.hidden = false;
+    fallback.className = "dim";
+    pass.disabled = true;
+    if (image) $("viewer").removeChild(image);
+    image = null;
+    if (!item) {
+      fallback.textContent = "当前分组和筛选下没有样本";
+      $("sampleInfo").textContent = $("sampleInfo").title = "";
       return;
     }
-    panel.hidden = false;
-    const t = item.targets || {};
-    appendMetaRow(dl, "stage", formatLabel(item.stage));
-    appendMetaRow(dl, "pre_fracture_warning", formatLabel(t.is_pre_fracture_warning));
-    appendMetaRow(dl, "head_state", formatLabel(t.head_state));
-    appendMetaRow(dl, "head_mode", formatLabel(t.head_mode));
-    appendMetaRow(dl, "head_site", formatLabel(t.head_site));
-    appendMetaRow(dl, "authoritative_mode", formatLabel(item.authoritative_mode));
-    if (item.authoritative_site !== undefined && item.authoritative_site !== null) {
-      appendMetaRow(dl, "authoritative_site", formatLabel(item.authoritative_site));
-    }
-    appendMetaRow(dl, "t_frac_post", item.t_frac_post != null ? Number(item.t_frac_post).toFixed(3) + " s" : "null");
-    appendMetaRow(dl, "reference", item.reference ? JSON.stringify(item.reference) : "null");
-
-    const aux = Array.isArray(t.head_aux) ? t.head_aux : [];
-    const mask = Array.isArray(t.aux_mask) ? t.aux_mask : [];
-    for (let i = 0; i < AUX_NAMES.length; i += 1) {
-      const chip = document.createElement("div");
-      const val = aux[i];
-      const m = mask[i];
-      chip.className = "aux-chip" + (val === 1 ? " pos" : "") + (m === 0 ? " masked" : "");
-      chip.textContent = AUX_NAMES[i] + ": " + formatLabel(val) + " (mask=" + formatLabel(m) + ")";
-      auxList.appendChild(chip);
-    }
+    renderLabels(item);
+    const info = item.source_id + "　末帧 #" + item.last_frame_idx + "　" + item.t_end.toFixed(3) + " s　" + (item.material_type ?? "");
+    $("sampleInfo").textContent = $("sampleInfo").title = info;
+    fallback.textContent = "正在加载拼图…";
+    // A late callback from another sample must never enable passing this one.
+    const img = document.createElement("img");
+    image = img;
+    img.alt = info;
+    img.hidden = true;
+    img.onload = () => {
+      if (image !== img) return;
+      fallback.hidden = true;
+      img.hidden = animMode;
+      pass.disabled = false;
+      $("btnAnim").disabled = false;
+    };
+    img.onerror = () => {
+      if (image !== img) return;
+      setAnimMode(false);
+      $("btnAnim").disabled = true;
+      pass.disabled = img.hidden = true;
+      fallback.hidden = false;
+      fallback.className = "error";
+      fallback.textContent = "拼图加载失败，无法通过。请检查文件后重新打开：" + item.img_src;
+    };
+    $("viewer").appendChild(img);
+    img.src = item.img_src;
   }
 
   function render() {
-    updateStorageWarning();
-    const summary = computeSummary();
-    document.getElementById("metaPill").textContent =
-      "Fold " + String(PAYLOAD.fold ?? "-") + " · recent_k=" + String(PAYLOAD.recent_k ?? "-");
-    document.getElementById("overallPill").textContent =
-      "总进度 " + summary.reviewed + "/" + summary.total + " (通过 " + summary.pass + " · 误 " + summary.error + ")";
-
-    renderVerdictBanner(summary);
-    renderTabs(summary);
-
+    renderProgress();
     const list = filteredItemsForGroup(state.activeGroup);
-    const item = currentItem();
-    const idx = item ? list.findIndex((it) => it.key === item.key) : -1;
+    const item = currentItem(list);
+    const idx = list.indexOf(item);
+    showItem(item);
+    // Keep the v1 report field accurate, including after a reset on this item.
+    if (item) state.revealed[item.key] = true;
+    $("btnPrev").disabled = idx <= 0;
+    $("btnNext").disabled = idx < 0 || idx >= list.length - 1;
+    $("navPosition").textContent = (idx + 1) + " / " + list.length;
+    const decision = item && state.decisions[item.key];
+    const badge = $("decisionBadge");
+    badge.textContent = !item ? "无样本" : decision === "pass" ? "已通过" : decision === "error" ? "已标错" : "未审";
+    badge.className = decision === "pass" ? "ok" : decision === "error" ? "error" : "dim";
+    note.value = item ? state.notes[item.key] || "" : "";
+    note.disabled = $("btnError").disabled = !item;
+    $("btnClearDecision").disabled = !decision && !note.value;
+    $("storageWarn").hidden = !storageDegraded;
+  }
 
-    const imgEl = document.getElementById("collageImg");
-    const fallbackEl = document.getElementById("imgFallback");
-    const preDl = document.getElementById("preMetaList");
-    preDl.textContent = "";
-
-    const badge = document.getElementById("decisionBadge");
-    const noteEl = document.getElementById("noteInput");
-    const btnReveal = document.getElementById("btnReveal");
-    const btnPass = document.getElementById("btnPass");
-    const btnError = document.getElementById("btnError");
-    const btnClear = document.getElementById("btnClearDecision");
-
-    document.getElementById("btnPrev").disabled = idx <= 0;
-    document.getElementById("btnNext").disabled = idx < 0 || idx >= list.length - 1;
-    document.getElementById("navPosition").textContent =
-      item ? (idx + 1) + " / " + list.length + " · " + item.key : "当前筛选下无样本 (0 / 0)";
-
-    if (!item) {
-      imgEl.hidden = true;
-      imgEl.removeAttribute("src");
-      fallbackEl.hidden = false;
-      fallbackEl.textContent = "当前分组与筛选条件下没有匹配样本，请切换筛选或分组。";
-      badge.className = "status-badge status-unreviewed";
-      badge.textContent = "无样本";
-      noteEl.value = "";
-      noteEl.disabled = true;
-      btnReveal.disabled = true;
-      btnPass.disabled = true;
-      btnError.disabled = true;
-      btnClear.disabled = true;
-      renderAnswerPanel(null, false);
-      return;
-    }
-
-    noteEl.disabled = false;
-    btnReveal.disabled = false;
-    btnPass.disabled = false;
-    btnError.disabled = false;
-
-    fallbackEl.hidden = true;
-    fallbackEl.textContent = "";
-    imgEl.hidden = false;
-    imgEl.onerror = () => {
-      imgEl.hidden = true;
-      fallbackEl.hidden = false;
-      fallbackEl.textContent = "拼图加载失败：" + item.img_src;
-    };
-    imgEl.onload = () => {
-      fallbackEl.hidden = true;
-      imgEl.hidden = false;
-    };
-    if (imgEl.getAttribute("src") !== item.img_src) {
-      imgEl.src = item.img_src;
-    }
-    imgEl.alt = item.source_id + " frame #" + item.last_frame_idx;
-
-    appendMetaRow(preDl, "分组", PAYLOAD.group_labels[item.group] || item.group);
-    if (item.group === "train_green_bin" && item.sample_slot != null) {
-      const gTotal = (summary.groups.train_green_bin || {}).total || 0;
-      let slotText;
-      if (gTotal < 59) {
-        slotText = "全审 #" + item.sample_slot + "/" + gTotal;
-      } else if (item.sample_slot <= 59) {
-        slotText = "随机必审 #" + item.sample_slot + "/59";
-      } else if (item.sample_slot <= 118) {
-        slotText = gTotal < 118
-          ? "扩抽全审 #" + item.sample_slot + "/" + gTotal
-          : "扩抽 #" + item.sample_slot + "/118";
-      } else {
-        slotText = "非必审 #" + item.sample_slot + "/" + gTotal;
-      }
-      appendMetaRow(preDl, "绿筐抽样序", slotText);
-    }
-    appendMetaRow(preDl, "列表序号", (idx + 1) + " / " + list.length);
-    appendMetaRow(preDl, "source_id", item.source_id);
-    appendMetaRow(preDl, "last_frame_idx", "#" + item.last_frame_idx);
-    appendMetaRow(preDl, "t_end / t_observed",
-      Number(item.t_end).toFixed(3) + " s / " +
-      (item.t_observed != null ? Number(item.t_observed).toFixed(3) + " s" : "-"));
-    appendMetaRow(preDl, "材料类型", String(item.material_type) + " (is_composite=" + String(item.is_composite) + ")");
-    appendMetaRow(preDl, "帧窗摘要", formatTimestampSummary(item));
-
-    const dec = state.decisions[item.key] || null;
-    if (dec === "pass") {
-      badge.className = "status-badge status-pass";
-      badge.textContent = "已标记：通过";
-    } else if (dec === "error") {
-      badge.className = "status-badge status-error";
-      badge.textContent = "已标记：有误";
-    } else {
-      badge.className = "status-badge status-unreviewed";
-      badge.textContent = "未审";
-    }
-    btnClear.disabled = !dec && !state.notes[item.key];
-
-    const isRevealed = state.revealed[item.key] === true;
-    btnReveal.textContent = isRevealed ? "已揭晓 4 头真值 (Space)" : "揭晓 4 头真值 (Space)";
-    renderAnswerPanel(item, isRevealed);
-
-    const savedNote = state.notes[item.key] || "";
-    if (noteEl.value !== savedNote) {
-      noteEl.value = savedNote;
-    }
+  function renderAndSave() {
+    render();
+    saveState();
   }
 
   function stepRelative(delta) {
     const list = filteredItemsForGroup(state.activeGroup);
-    const item = currentItem();
-    if (!item || list.length === 0) return;
-    const idx = list.findIndex((it) => it.key === item.key);
-    const nextIdx = Math.max(0, Math.min(list.length - 1, idx + delta));
-    if (nextIdx !== idx) {
-      pinnedKey = null;
-      state.activeKey = list[nextIdx].key;
-      saveState();
-      render();
-    }
-  }
-
-  function advanceToNextUnreviewed(fromKey, preList, preIdx) {
-    const list = Array.isArray(preList) ? preList : filteredItemsForGroup(state.activeGroup);
-    if (!list.length) {
-      state.activeKey = null;
-      return;
-    }
-    const idx = typeof preIdx === "number" && preIdx >= 0
-      ? preIdx
-      : Math.max(0, list.findIndex((it) => it.key === fromKey));
-    for (let i = idx + 1; i < list.length; i += 1) {
-      if (!state.decisions[list[i].key]) {
-        state.activeKey = list[i].key;
-        return;
-      }
-    }
-    for (let i = 0; i < idx; i += 1) {
-      if (!state.decisions[list[i].key]) {
-        state.activeKey = list[i].key;
-        return;
-      }
-    }
-    if (filterMode === "unreviewed") {
-      state.activeKey = null;
-    } else if (idx + 1 < list.length) {
-      state.activeKey = list[idx + 1].key;
-    }
-  }
-
-  function doReveal() {
-    const item = currentItem();
-    if (!item) return;
-    state.revealed[item.key] = true;
-    saveState();
-    render();
+    const next = list[list.indexOf(currentItem(list)) + delta];
+    if (!next) return;
+    pinnedKey = null;
+    state.activeKey = next.key;
+    renderAndSave();
   }
 
   function markPass() {
-    const preList = filteredItemsForGroup(state.activeGroup);
-    const item = currentItem();
-    if (!item) return;
-    const key = item.key;
-    const preIdx = preList.findIndex((it) => it.key === key);
+    if (pass.disabled) return;
+    // Capture the order before the decision removes this item from the filter.
+    const list = filteredItemsForGroup(state.activeGroup);
+    const idx = list.indexOf(currentItem(list));
+    if (idx < 0) return;
     pinnedKey = null;
-    state.decisions[key] = "pass";
-    advanceToNextUnreviewed(key, preList, preIdx);
-    saveState();
-    render();
+    state.decisions[list[idx].key] = "pass";
+    const remaining = list.slice(idx + 1).concat(list.slice(0, idx));
+    const next = remaining.find(it => !state.decisions[it.key]) || list[idx + 1];
+    if (next) state.activeKey = next.key;
+    else if (filterMode === "unreviewed") state.activeKey = null;
+    renderAndSave();
   }
 
   function markError() {
@@ -1484,9 +1076,8 @@ function evaluateGreenBinVerdict(
     if (!item) return;
     pinnedKey = item.key;
     state.decisions[item.key] = "error";
-    saveState();
-    render();
-    document.getElementById("noteInput").focus();
+    renderAndSave();
+    note.focus();
   }
 
   function clearCurrentDecision() {
@@ -1495,38 +1086,20 @@ function evaluateGreenBinVerdict(
     pinnedKey = null;
     delete state.decisions[item.key];
     delete state.notes[item.key];
-    saveState();
-    render();
+    renderAndSave();
   }
 
   function jumpNextUnreviewedAny() {
-    const currentList = groupItems.get(state.activeGroup) || [];
-    const curIdx = Math.max(-1, currentList.findIndex((it) => it.key === state.activeKey));
-    for (let i = curIdx + 1; i < currentList.length; i += 1) {
-      if (!state.decisions[currentList[i].key]) {
-        pinnedKey = null;
-        filterMode = "all";
-        document.getElementById("filterSelect").value = "all";
-        state.activeKey = currentList[i].key;
-        saveState();
-        render();
-        return;
-      }
-    }
-    for (const g of PAYLOAD.group_order) {
-      const list = groupItems.get(g) || [];
-      const hit = list.find((it) => !state.decisions[it.key]);
-      if (hit) {
-        pinnedKey = null;
-        filterMode = "all";
-        document.getElementById("filterSelect").value = "all";
-        state.activeGroup = g;
-        state.activeKey = hit.key;
-        saveState();
-        render();
-        return;
-      }
-    }
+    const list = groupItems.get(state.activeGroup);
+    const idx = list.findIndex(it => it.key === state.activeKey);
+    const pending = it => !state.decisions[it.key];
+    const next = list.slice(idx + 1).find(pending) || PAYLOAD.items.find(pending);
+    if (!next) return;
+    pinnedKey = null;
+    filterMode = $("filterSelect").value = "all";
+    state.activeGroup = next.group;
+    state.activeKey = next.key;
+    renderAndSave();
   }
 
   function exportReport() {
@@ -1596,85 +1169,62 @@ function evaluateGreenBinVerdict(
     URL.revokeObjectURL(url);
   }
 
-  document.getElementById("btnPrev").addEventListener("click", () => stepRelative(-1));
-  document.getElementById("btnNext").addEventListener("click", () => stepRelative(1));
-  document.getElementById("btnReveal").addEventListener("click", doReveal);
-  document.getElementById("btnPass").addEventListener("click", markPass);
-  document.getElementById("btnError").addEventListener("click", markError);
-  document.getElementById("btnClearDecision").addEventListener("click", clearCurrentDecision);
-  document.getElementById("btnJumpUnreviewed").addEventListener("click", jumpNextUnreviewedAny);
-  document.getElementById("btnExport").addEventListener("click", exportReport);
-
-  document.getElementById("filterSelect").addEventListener("change", (ev) => {
+  $("btnPrev").addEventListener("click", () => stepRelative(-1));
+  $("btnNext").addEventListener("click", () => stepRelative(1));
+  $("btnAnim").addEventListener("click", () => setAnimMode(!animMode));
+  $("btnAnimPause").addEventListener("click", () => {
+    animPaused = !animPaused;
+    setAnimMode(animMode);
+  });
+  $("animSlider").addEventListener("input", ev => {
+    animPaused = true;
+    stopAnimTimer();
+    $("btnAnimPause").textContent = "播放";
+    drawAnimFrame(Number(ev.target.value));
+  });
+  pass.addEventListener("click", markPass);
+  $("btnError").addEventListener("click", markError);
+  $("btnClearDecision").addEventListener("click", clearCurrentDecision);
+  $("btnJumpUnreviewed").addEventListener("click", jumpNextUnreviewedAny);
+  $("btnExport").addEventListener("click", exportReport);
+  $("filterSelect").addEventListener("change", ev => {
     pinnedKey = null;
     filterMode = ev.target.value;
-    render();
+    ev.target.blur();
+    renderAndSave();
   });
-
-  document.getElementById("noteInput").addEventListener("input", (ev) => {
+  note.addEventListener("input", () => {
     const item = currentItem();
     if (!item) return;
-    const val = ev.target.value;
-    if (val) {
-      state.notes[item.key] = val;
-    } else {
-      delete state.notes[item.key];
-    }
+    if (note.value) state.notes[item.key] = note.value;
+    else delete state.notes[item.key];
     saveState();
-    document.getElementById("btnClearDecision").disabled = !state.decisions[item.key] && !val;
+    $("btnClearDecision").disabled = !state.decisions[item.key] && !note.value;
   });
-
-  const btnReset = document.getElementById("btnReset");
-  const resetConfirm = document.getElementById("resetConfirm");
-  btnReset.addEventListener("click", () => {
-    resetConfirm.hidden = false;
-  });
-  document.getElementById("btnResetNo").addEventListener("click", () => {
-    resetConfirm.hidden = true;
-  });
-  document.getElementById("btnResetYes").addEventListener("click", () => {
-    resetConfirm.hidden = true;
+  $("btnReset").addEventListener("click", () => { $("resetConfirm").hidden = false; });
+  $("btnResetNo").addEventListener("click", () => { $("resetConfirm").hidden = true; });
+  $("btnResetYes").addEventListener("click", () => {
+    $("resetConfirm").hidden = true;
     pinnedKey = null;
-    try {
-      window.localStorage.removeItem(storageKey);
-    } catch (err) {
-      storageDegraded = true;
-    }
-    memoryFallback = null;
+    try { window.localStorage.removeItem(storageKey); } catch { storageDegraded = true; }
     state = defaultState();
-    filterMode = "all";
-    document.getElementById("filterSelect").value = "all";
-    saveState();
-    render();
+    filterMode = $("filterSelect").value = "all";
+    renderAndSave();
   });
 
-  document.addEventListener("keydown", (ev) => {
+  document.addEventListener("keydown", ev => {
     const active = document.activeElement;
-    const tag = active ? active.tagName : "";
-    const editing = tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || (active && active.isContentEditable);
-    if (ev.key === "Escape") {
-      if (editing && active && typeof active.blur === "function") {
-        active.blur();
-      }
+    if (ev.isComposing || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (["TEXTAREA", "INPUT", "SELECT"].includes(active?.tagName) || active?.isContentEditable) {
+      if (ev.key === "Escape") active.blur();
       return;
     }
-    if (ev.repeat || editing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (ev.key === " " || ev.code === "Space") {
-      ev.preventDefault();
-      doReveal();
-    } else if (ev.key === "1") {
-      ev.preventDefault();
-      markPass();
-    } else if (ev.key === "2") {
-      ev.preventDefault();
-      markError();
-    } else if (ev.key === "ArrowLeft") {
-      ev.preventDefault();
-      stepRelative(-1);
-    } else if (ev.key === "ArrowRight") {
-      ev.preventDefault();
-      stepRelative(1);
-    }
+    if (!["1", "2", "p", "P", "ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+    ev.preventDefault();
+    if (ev.key === "1") markPass();
+    else if (ev.key === "2") markError();
+    else if (ev.key === "p" || ev.key === "P") { if (!$("btnAnim").disabled) setAnimMode(!animMode); }
+    else stepRelative(ev.key === "ArrowLeft" ? -1 : 1);
   });
 
   render();

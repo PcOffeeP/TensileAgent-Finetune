@@ -650,10 +650,6 @@ def test_load_review_items_rejects_corrupt_or_truncated_png(tmp_path: Path) -> N
 
 
 def test_unreviewed_filter_mark_pass_does_not_skip_next_item(tmp_path: Path) -> None:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node is not installed")
-
     entry = _make_entry("video_9001", fold_0_role="val")
     val_rows = [
         _make_sample("video_9001", split="val", t_end=2.0, last_frame_idx=20, qa_bin="val_all_review"),
@@ -663,83 +659,24 @@ def test_unreviewed_filter_mark_pass_does_not_skip_next_item(tmp_path: Path) -> 
     review_dir, timeline_path = _write_fixture_bundle(tmp_path, entries=[entry], train_rows=[], val_rows=val_rows)
     html = render_grid_review_4x4_html(load_review_items(review_dir, timeline_path))
 
-    parser = _ScriptExtractor()
-    parser.feed(html)
-    js_scripts = [body for attrs, body in parser.scripts if (attrs.get("type") or "").lower() != "application/json"]
-    js_file = tmp_path / "viewer.js"
-    js_file.write_text("\n;\n".join(js_scripts), encoding="utf-8")
-
-    ids = sorted(set(re.findall(r'\bid="([^"]+)"', html)))
-    probe_code = f"""
-const fs = require('fs');
-const vm = require('vm');
-const jsCode = fs.readFileSync({json.dumps(str(js_file))}, 'utf8');
-const ids = {json.dumps(ids)};
-const elements = new Map();
-let activeEl = null;
-const docListeners = new Map();
-class El {{
-  constructor(tag, id) {{
-    this.tagName = tag; this.id = id; this.hidden = false; this.disabled = false;
-    this.className = ''; this.value = ''; this._text = ''; this.children = [];
-    this.attrs = new Map(); this.listeners = new Map(); this.src = ''; this.alt = '';
-  }}
-  get textContent() {{ return this.children.length ? this._text + this.children.map(c => c.textContent).join('') : this._text; }}
-  set textContent(v) {{ this._text = String(v); this.children = []; }}
-  appendChild(c) {{ this.children.push(c); return c; }}
-  setAttribute(k, v) {{ this.attrs.set(k, String(v)); if (k === 'src') this.src = String(v); }}
-  getAttribute(k) {{ return k === 'src' && this.src ? this.src : (this.attrs.get(k) ?? null); }}
-  removeAttribute(k) {{ this.attrs.delete(k); if (k === 'src') this.src = ''; }}
-  addEventListener(t, fn) {{ if (!this.listeners.has(t)) this.listeners.set(t, []); this.listeners.get(t).push(fn); }}
-  dispatchEvent(ev) {{ ev.target = ev.target || this; for (const fn of (this.listeners.get(ev.type) || [])) fn(ev); }}
-  focus() {{ activeEl = this; }}
-  blur() {{ if (activeEl === this) activeEl = null; }}
-}}
-for (const id of ids) {{
-  const tag = id === 'filterSelect' ? 'SELECT' : id === 'noteInput' ? 'TEXTAREA' : 'DIV';
-  const el = new El(tag, id);
-  if (id === 'filterSelect') el.value = 'all';
-  elements.set(id, el);
-}}
-const store = new Map();
-const sandbox = {{
-  window: null,
-  document: {{
-    body: new El('BODY', 'body'),
-    get activeElement() {{ return activeEl; }},
-    getElementById: (id) => elements.get(id),
-    createElement: (tag) => new El(tag.toUpperCase(), null),
-    addEventListener: (t, fn) => {{ if (!docListeners.has(t)) docListeners.set(t, []); docListeners.get(t).push(fn); }},
-  }},
-  localStorage: {{
-    getItem: (k) => store.get(k) ?? null,
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k),
-  }},
-  Blob: class {{}},
-  URL: {{ createObjectURL: () => '', revokeObjectURL: () => {{}} }},
-  console, Date, Number, String, Boolean, Array, Object, Map, Set, Math, JSON, Error,
-}};
-sandbox.window = sandbox;
-vm.runInNewContext(jsCode, sandbox);
-
-const sel = elements.get('filterSelect');
-sel.value = 'unreviewed';
-sel.dispatchEvent({{ type: 'change', target: sel }});
-
-for (const fn of (docListeners.get('keydown') || [])) {{
-  fn({{ type: 'keydown', key: '1', code: 'Digit1', ctrlKey: false, metaKey: false, altKey: false, preventDefault() {{}} }});
-}}
-const nav = elements.get('navPosition').textContent;
-if (!nav.includes('video_9001:21')) {{
-  throw new Error('Expected markPass in unreviewed filter to advance to video_9001:21, got: ' + nav);
-}}
-"""
-    res = subprocess.run([node, "-e", probe_code], capture_output=True, text=True, check=False)
-    assert res.returncode == 0, f"unreviewed filter advance check failed:\n{res.stdout}\n{res.stderr}"
+    _run_viewer_js_harness(
+        tmp_path, html, """
+setFilter('unreviewed');
+for (const [frame, count] of [[20, 3], [21, 2], [22, 1]]) {
+  assertFrame(frame);
+  assert.equal(elements.get('navPosition').textContent, '1 / ' + count);
+  sendKey('1');
+}
+assert.equal(elements.get('navPosition').textContent, '0 / 0');
+assert.ok(elements.get('answerPanel').hidden && elements.get('btnPass').disabled);
+assert.equal(exportNow().summary.pass, 3);
+""",
+    )
 
 
-def _run_viewer_js_harness(tmp_path: Path, html: str, test_script: str) -> str:
+def _run_viewer_js_harness(
+    tmp_path: Path, html: str, test_script: str, *, saved: dict | None = None
+) -> str:
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
@@ -755,7 +692,9 @@ const fs = require('fs');
 const vm = require('vm');
 const jsCode = fs.readFileSync({json.dumps(str(js_file))}, 'utf8');
 const ids = {json.dumps(ids)};
+const assert = require('node:assert/strict');
 const elements = new Map();
+let autoLoad = true;
 let activeEl = null;
 const docListeners = new Map();
 const exportedReports = [];
@@ -766,6 +705,11 @@ class El {{
     this.attrs = new Map(); this.listeners = new Map(); this.src = ''; this.alt = '';
     this.href = ''; this.download = '';
   }}
+  set src(url) {{
+    this._src = url;
+    if (autoLoad && url && this.tagName === 'IMG') this.onload();
+  }}
+  get src() {{ return this._src; }}
   get textContent() {{ return this.children.length ? this._text + this.children.map(c => c.textContent).join('') : this._text; }}
   set textContent(v) {{ this._text = String(v); this.children = []; }}
   appendChild(c) {{ this.children.push(c); return c; }}
@@ -793,6 +737,8 @@ for (const id of ids) {{
   elements.set(id, el);
 }}
 const store = new Map();
+const saved = {json.dumps(saved)};
+if (saved) store.set('tensile-blind-review/v1:' + saved.fingerprint, JSON.stringify(saved));
 const sandbox = {{
   window: null,
   document: {{
@@ -817,6 +763,9 @@ const sandbox = {{
 sandbox.window = sandbox;
 vm.runInNewContext(jsCode, sandbox);
 
+function assertFrame(frame) {{
+  assert.ok(elements.get('sampleInfo').textContent.includes('末帧 #' + frame));
+}}
 function sendKey(key, repeat = false) {{
   const code = key === ' ' ? 'Space' : (key >= '0' && key <= '9' ? 'Digit' + key : key);
   for (const fn of (docListeners.get('keydown') || [])) {{
@@ -978,7 +927,10 @@ let rep = exportNow();
 if (rep.green_bin_verdict.status !== 'CONTINUE_TO_59') {
   throw new Error('Expected CONTINUE_TO_59 when primary[0] skipped, got ' + JSON.stringify(rep.green_bin_verdict));
 }
+assert.ok(elements.get('greenBanner').textContent.includes('必审 58/59'));
+assert.ok(elements.get('greenBanner').textContent.includes('非必审不计入覆盖'));
 // Now reset and mark exact primary[0..58] pass -> PASS
+elements.get('btnReset').click();
 elements.get('btnResetYes').click();
 for (let i = 0; i < 59; i++) {
   sendKey('1', false);
@@ -989,6 +941,7 @@ if (rep.green_bin_verdict.status !== 'PASS') {
 }
 
 // Reset, skip expand[0] (item 0), mark item 1 error and items 2..118 pass (118 reviewed, 1 error) -> EXPAND_TO_118
+elements.get('btnReset').click();
 elements.get('btnResetYes').click();
 sendKey('ArrowRight', false);
 sendKey('2', false);
@@ -1002,7 +955,10 @@ if (rep.green_bin_verdict.status !== 'EXPAND_TO_118') {
   throw new Error('Expected EXPAND_TO_118 when expand[0] skipped, got ' + JSON.stringify(rep.green_bin_verdict));
 }
 
+assert.ok(elements.get('greenBanner').textContent.includes('扩抽 117/118'));
+assert.ok(elements.get('greenBanner').textContent.includes('扩抽外不计入覆盖'));
 // Reset, mark expand[0] error and expand[1..117] pass -> PASS_EXPANDED
+elements.get('btnReset').click();
 elements.get('btnResetYes').click();
 sendKey('2', false);
 if (activeEl && activeEl.blur) activeEl.blur();
@@ -1102,9 +1058,7 @@ let rep = exportNow();
 if (rep.summary.pass !== 1 || rep.summary.reviewed !== 1) {
   throw new Error('repeat=true keys should be ignored, got ' + JSON.stringify(rep.summary));
 }
-if (!elements.get('navPosition').textContent.includes('video_9001:21')) {
-  throw new Error('expected cursor at video_9001:21, got ' + elements.get('navPosition').textContent);
-}
+assertFrame(21);
 sendKey('1', false);
 rep = exportNow();
 if (rep.summary.pass !== 2 || rep.summary.reviewed !== 2) {
@@ -1138,9 +1092,7 @@ sendKey('ArrowLeft', false);
 sendKey('2', false);
 typeNote('A');
 elements.get('btnJumpUnreviewed').click();
-if (!elements.get('navPosition').textContent.includes('video_9001:20')) {
-  throw new Error('no-op jump should keep pinned item A displayed, got ' + elements.get('navPosition').textContent);
-}
+assertFrame(20);
 if (elements.get('noteInput').disabled) {
   throw new Error('noteInput must stay enabled after no-op jump');
 }
@@ -1176,9 +1128,7 @@ if (!rep.decisions['video_9001:21'] || rep.decisions['video_9001:21'].decision !
 setFilter('unreviewed');
 sendKey('2', false);
 elements.get('btnJumpUnreviewed').click();
-if (!elements.get('navPosition').textContent.includes('video_9001:20')) {
-  throw new Error('no-op jump in unreviewed filter should preserve A');
-}
+assertFrame(20);
 if (elements.get('noteInput').disabled) {
   throw new Error('noteInput disabled after no-op jump in unreviewed filter');
 }
@@ -1208,8 +1158,8 @@ def test_80_item_green_bin_uses_total_80_denominator_and_wording(tmp_path: Path)
         """
 sendKey('2', false);
 if (activeEl && activeEl.blur) activeEl.blur();
-const bannerText = elements.get('greenBannerText').textContent;
-if (!bannerText.includes('总样本不足 118 须全审') || !bannerText.includes('1/80')) {
+const bannerText = elements.get('greenBanner').textContent;
+if (!bannerText.includes('须全审') || !bannerText.includes('1/80')) {
   throw new Error('unexpected 80-item expansion banner: ' + bannerText);
 }
 if (bannerText.includes('/118')) {
@@ -1219,10 +1169,10 @@ for (let i = 0; i < 59; i++) {
   sendKey('ArrowRight', false);
 }
 for (let slot = 60; slot <= 80; slot++) {
-  const preText = elements.get('preMetaList').textContent;
-  const expected = `扩抽全审 #${slot}/80`;
-  if (!preText.includes(expected)) {
-    throw new Error(`missing ${expected} in preMetaList: ${preText}`);
+  const navText = elements.get('navPosition').textContent;
+  const expected = `${slot} / 80`;
+  if (!navText.includes(expected)) {
+    throw new Error(`missing ${expected} in navPosition: ${navText}`);
   }
   if (slot < 80) sendKey('ArrowRight', false);
 }
@@ -1270,3 +1220,157 @@ def test_mismatched_schedule_fold_or_split_rejected(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="split mismatch"):
         load_review_items(review_dir, timeline_path)
+
+
+def test_expected_labels_are_visible_without_reveal_and_follow_selection(tmp_path: Path) -> None:
+    rows = [_make_sample(split="val", qa_bin="val_all_review", last_frame_idx=i) for i in (20, 21)]
+    rows[0]["targets"].update(
+        head_mode=-100, head_site=-100, is_pre_fracture_warning=None,
+        head_aux=[1, 1, 0, 0], aux_mask=[1, 0, 1, 0],
+    )
+    rows[1]["targets"].update(head_mode="韧性断裂", head_site="标距内", is_pre_fracture_warning=True)
+    d, t = _write_fixture_bundle(
+        tmp_path, entries=[_make_entry(fold_0_role="val")], train_rows=[], val_rows=rows
+    )
+    html = render_grid_review_4x4_html(load_review_items(d, t))
+    assert "btnReveal" not in html and "Space" not in html
+    assert '<details' not in html and 'rawData' not in html
+    _run_viewer_js_harness(
+        tmp_path, html, """
+const get = id => elements.get(id);
+assert.equal(get('answerPanel').hidden, false);
+assert.equal(get('headState').textContent, '未断裂');
+assert.equal(get('headMode').textContent, '忽略损失');
+assert.equal(get('headSite').textContent, '忽略损失');
+assert.ok(get('warning').hidden);
+assert.deepEqual(get('auxList').children.map(row => row.textContent),
+                 ['视频异常是', '界面分离屏蔽', '未夹紧否', '爆炸性断裂屏蔽']);
+sendKey(' ');
+assert.equal(exportNow().summary.reviewed, 0);
+sendKey('ArrowRight');
+assert.ok(!get('warning').hidden);
+assert.equal(get('headMode').textContent, '韧性断裂');
+assert.equal(get('headSite').textContent, '标距内');
+sendKey('2');
+typeNote('检查 12');
+for (const key of ['1', '2', 'ArrowLeft', 'ArrowRight']) sendKey(key);
+assertFrame(21);
+const report = exportNow();
+assert.equal(report.summary.pass, 0);
+assert.equal(report.errors[0].note, '检查 12');
+assert.equal(report.decisions['video_9001:21'].revealed, true);
+sendKey('Escape');
+sendKey('ArrowLeft');
+assertFrame(20);
+assert.ok(get('warning').hidden);
+""",
+    )
+
+
+def test_failed_or_pending_collage_cannot_pass_even_after_rerender(tmp_path: Path) -> None:
+    rows = [_make_sample(split="val", qa_bin="val_all_review", last_frame_idx=i) for i in (20, 21, 22)]
+    d, t = _write_fixture_bundle(
+        tmp_path, entries=[_make_entry(fold_0_role="val")], train_rows=[], val_rows=rows
+    )
+    _run_viewer_js_harness(
+        tmp_path, render_grid_review_4x4_html(load_review_items(d, t)), """
+autoLoad = false;
+sendKey('ArrowRight');
+const pending = elements.get('viewer').children[0];
+sendKey('1');
+assertFrame(21);
+sendKey('ArrowRight');
+const failed = elements.get('viewer').children[0];
+failed.onerror();
+pending.onload();
+const msg = elements.get('imgFallback');
+assert.match(msg.textContent, /拼图加载失败.*000022/);
+sendKey('2');
+typeNote('图片缺失');
+sendKey('Escape');
+elements.get('btnClearDecision').click();
+setFilter('unreviewed');
+assert.ok(!msg.hidden && elements.get('btnPass').disabled);
+assert.match(msg.textContent, /拼图加载失败/);
+sendKey('1');
+elements.get('btnPass').click();
+assert.equal(exportNow().summary.reviewed, 0);
+assertFrame(22);
+sendKey('ArrowLeft');
+elements.get('viewer').children[0].onload();
+failed.onerror();
+assert.ok(msg.hidden && !elements.get('btnPass').disabled);
+sendKey('1');
+assert.equal(exportNow().summary.pass, 1);
+assertFrame(22);
+""",
+    )
+
+
+def test_green_banner_only_in_green_group_and_tracks_small_bin(tmp_path: Path) -> None:
+    train = [_make_sample(last_frame_idx=i) for i in range(20, 62)]
+    val = [_make_sample("video_9002", split="val", qa_bin="val_all_review")]
+    d, t = _write_fixture_bundle(
+        tmp_path, entries=[_make_entry(fold_0_role="train"), _make_entry("video_9002", fold_0_role="val")],
+        train_rows=train, val_rows=val,
+    )
+    _run_viewer_js_harness(
+        tmp_path, render_grid_review_4x4_html(load_review_items(d, t)), """
+const tabs = elements.get('groupTabs').children;
+const banner = elements.get('greenBanner');
+assert.ok(banner.hidden);
+tabs[2].click();
+assert.ok(!banner.hidden);
+assert.ok(banner.textContent.includes('全审 0/42'));
+for (let i = 0; i < 42; i++) sendKey('1');
+assert.match(banner.textContent, /全审通过/);
+sendKey('2');
+assert.match(banner.textContent, /1 错.*须修正/);
+sendKey('Escape');
+sendKey('ArrowLeft');
+sendKey('2');
+assert.match(banner.textContent, /2 错.*熔断/);
+assert.equal(exportNow().green_bin_verdict.status, 'FUSE_TRIPPED_FIX_TIMELINE');
+tabs[0].click();
+assert.ok(banner.hidden);
+assert.ok(tabs[2].textContent.includes('42/42'));
+""",
+    )
+
+
+def test_resume_v1_without_reveal_and_export_preserves_old_decisions(tmp_path: Path) -> None:
+    rows = [_make_sample(split="val", qa_bin="val_all_review", last_frame_idx=i) for i in (20, 21)]
+    d, t = _write_fixture_bundle(
+        tmp_path, entries=[_make_entry(fold_0_role="val")], train_rows=[], val_rows=rows
+    )
+    payload = load_review_items(d, t)
+    old = {
+        "version": 1, "fingerprint": payload["dataset_fingerprint"], "activeGroup": "val_all_review",
+        "activeKey": "video_9001:21", "decisions": {"video_9001:20": "pass", "video_9001:21": "error"},
+        "notes": {"video_9001:21": "原有备注"}, "revealed": {}, "updatedAt": None,
+    }
+    _run_viewer_js_harness(
+        tmp_path, render_grid_review_4x4_html(payload), """
+assertFrame(21);
+assert.equal(elements.get('noteInput').value, '原有备注');
+assert.ok(!elements.get('answerPanel').hidden);
+assert.equal(elements.get('decisionBadge').textContent, '已标错');
+const report = exportNow();
+assert.equal(report.schema, 'tensile-blind-review-report/1');
+assert.equal(report.decisions['video_9001:20'].revealed, false);
+assert.equal(report.decisions['video_9001:21'].revealed, true);
+assert.equal(report.errors[0].note, '原有备注');
+sendKey('ArrowLeft');
+const updated = JSON.parse(store.get('tensile-blind-review/v1:' + saved.fingerprint));
+assert.equal(updated.version, 1);
+assert.equal(updated.activeKey, 'video_9001:20');
+assert.deepEqual(updated.decisions, saved.decisions);
+assert.deepEqual(updated.notes, saved.notes);
+sandbox.localStorage.setItem = () => { throw Error('storage unavailable'); };
+sendKey('2');
+typeNote('临时记录');
+assert.ok(!elements.get('storageWarn').hidden);
+assert.equal(exportNow().decisions['video_9001:20'].note, '临时记录');
+""",
+        saved=old,
+    )
