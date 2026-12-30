@@ -30,6 +30,40 @@ def probabilities(head, logits, temperature=1.0):
     return exp / exp.sum(axis=-1, keepdims=True)
 
 
+def binary_auroc(y_true, scores):
+    """Fraction of positive-negative pairs ranked correctly, with half credit for ties."""
+    y, scores = np.asarray(y_true), np.asarray(scores, dtype=float)
+    if y.ndim != 1 or y.shape != scores.shape:
+        raise ValueError("expected matching 1-D targets and scores")
+    if not np.isin(y, (0, 1)).all() or not np.isfinite(scores).all():
+        raise ValueError("expected binary targets and finite scores")
+    pos, neg = scores[y == 1], scores[y == 0]
+    if not len(pos) or not len(neg):
+        return None
+    wins = sum((p > neg).sum() + 0.5 * (p == neg).sum() for p in pos)
+    return float(wins / (len(pos) * len(neg)))
+
+
+def site_collapse_diagnostics(rows):
+    """Evaluate site diversity on true fracture events regardless of predicted state."""
+    labels = HEAD_SPECS["site"]["labels"]
+    matrix = np.zeros((len(labels), len(labels)), dtype=int)
+    for row in rows:
+        t = row["targets"]
+        if t["state"] == 1 and t["site"] != -100:
+            pred = labels.index(row["prediction"]["site"]["value"])
+            matrix[t["site"], pred] += 1
+    true_counts = matrix.sum(axis=1).tolist()
+    histogram = matrix.sum(axis=0).tolist()
+    n, correct = sum(true_counts), int(matrix.trace())
+    unique = sum(count > 0 for count in histogram)
+    recall = {label: int(matrix[i, i]) / true_counts[i] if true_counts[i] else None
+              for i, label in enumerate(labels)}
+    return dict(n=n, pred_histogram=histogram, unique_pred_classes=unique, correct=correct,
+                majority_baseline=max(true_counts) / n if n else None, per_class_recall=recall,
+                passed=n > 0 and unique >= 2 and correct > 0)
+
+
 def _binary_scores(scaled, y):
     nll = np.logaddexp(0, np.where(y, -scaled, scaled))
     conf = np.exp(-np.logaddexp(0, -abs(scaled)))

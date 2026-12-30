@@ -19,7 +19,8 @@ from PIL import Image
 
 from script.checks.output_guard import assert_safe_output_path
 from script.data_split.exclusions import assert_training_ids_allowed, load_dev_exclusions
-from .eval_metrics import aggregate_metrics, fit_temperature, probabilities, state_metrics
+from .eval_metrics import (aggregate_metrics, binary_auroc, fit_temperature, probabilities,
+                           site_collapse_diagnostics, state_metrics)
 from .runtime import encode_video
 from .schema import HEAD_SPECS, MATERIALS, decode_and_gate_predictions
 
@@ -141,10 +142,13 @@ def validate(model, processor, rows, device):
     raw_f1 = state_metrics((r["targets"]["state"], v["state"].argmax())
                            for r, v in zip(rows, logits))["macro_f1"]
     calibration = {}
-    for h in HEAD_SPECS:
+    for h, spec in HEAD_SPECS.items():
         mask = [r["targets"]["aux_mask"] for r in rows] if h == "aux" else None
-        stats = fit_temperature(h, [v[h] for v in logits], [r["targets"][h] for r in rows], mask,
-                                per_label=h == "aux")
+        values = [v[h] for v in logits] if logits else np.empty((0, len(spec["labels"])))
+        targets = [r["targets"][h] for r in rows]
+        if h == "aux" and not logits:
+            targets, mask = np.empty_like(values, dtype=int), None
+        stats = fit_temperature(h, values, targets, mask, per_label=h == "aux")
         model.temperatures[h] = stats["temperature"]
         calibration[h] = stats
     fields = ("source_id", "fold", "recent_k", "stage", "t_end", "frame_timestamps", "material_type",
@@ -155,9 +159,24 @@ def validate(model, processor, rows, device):
         predictions.append(dict({k: r.get(k) for k in fields}, review_override=r.get("review_override", False),
                                 logits={h: a.tolist() for h, a in v.items()}, probs=probs,
                                 prediction=decode_and_gate_predictions(probs, r["is_composite"])))
+    site_diag = site_collapse_diagnostics(predictions)
+    site_diag["logit_std"] = np.std([v["site"] for v in logits], axis=0).tolist() if logits else []
+    aux_auroc = {}
+    for i, label in enumerate(HEAD_SPECS["aux"]["labels"][:2]):
+        valid = [r for r in predictions if r["targets"]["aux_mask"][i] and (i == 0 or r["is_composite"])]
+        aux_auroc[label] = binary_auroc([r["targets"]["aux"][i] for r in valid],
+                                        [r["logits"]["aux"][i] for r in valid])
     report = dict(calibration=calibration, in_sample_calibration=True, metrics=aggregate_metrics(predictions),
+                  site_diagnostics=site_diag, site_gate_passed=site_diag["passed"], aux_auroc=aux_auroc,
                   uncalibrated_state_macro_f1=raw_f1, selection_score=raw_f1 if raw_f1 is not None else -1.0)
     return report, predictions
+
+
+def _scheduled_lr(base_lr, step, start_step, total_steps, schedule, min_ratio=0.1):
+    if schedule == "constant" or total_steps <= start_step + 1 or step <= start_step:
+        return float(base_lr)
+    progress = min(max((step - start_step) / (total_steps - start_step - 1), 0.0), 1.0)
+    return float(base_lr * (min_ratio + (1.0 - min_ratio) * 0.5 * (1.0 + math.cos(math.pi * progress))))
 
 
 def train_epoch(model, processor, train, device, opt, args, epoch, start, log):
@@ -166,7 +185,7 @@ def train_epoch(model, processor, train, device, opt, args, epoch, start, log):
     model.train()
     updates_per_epoch = math.ceil(len(train) / args.grad_accum_steps)
     total_updates = args.epochs * updates_per_epoch
-    warmup_updates = math.floor(args.head_warmup_ratio * args.epochs * updates_per_epoch)
+    warmup_updates = math.floor(args.head_warmup_ratio * total_updates)
     params = [p for group in opt.param_groups for p in group["params"]]
     update_step = (epoch - 1) * updates_per_epoch
     for i in range(0, len(train), args.grad_accum_steps):
@@ -185,6 +204,11 @@ def train_epoch(model, processor, train, device, opt, args, epoch, start, log):
         norm = float(torch.nn.utils.clip_grad_norm_(params, args.max_grad_norm))
         if not math.isfinite(norm):
             raise RuntimeError(f"non-finite gradient norm {norm} before update {update_step + 1}")
+        lora_lr_now = (_scheduled_lr(args.lora_lr, update_step, warmup_updates, total_updates, args.lr_schedule)
+                       if active else 0.0)
+        head_lr_now = _scheduled_lr(args.head_lr, update_step, 0, total_updates, args.lr_schedule)
+        opt.param_groups[0]["lr"] = lora_lr_now
+        opt.param_groups[1]["lr"] = head_lr_now
         opt.step()
         opt.zero_grad(set_to_none=True)
         update_step += 1
@@ -192,6 +216,7 @@ def train_epoch(model, processor, train, device, opt, args, epoch, start, log):
             elapsed = time.monotonic() - start
             entry = dict(epoch=epoch, sample_step=(epoch - 1) * len(train) + i + len(group),
                          update_step=update_step, loss=float(group_loss), grad_norm=norm, lora_active=active,
+                         lora_lr=lora_lr_now, head_lr=head_lr_now,
                          elapsed_s=elapsed, eta_s=elapsed * (total_updates - update_step) / update_step)
             line = json.dumps(entry, allow_nan=False)
             print(line, file=log, flush=True)
@@ -216,6 +241,7 @@ def main():
     parser.add_argument("--fold", type=int, choices=range(3), required=True)
     parser.add_argument("--lora-lr", type=float, default=1e-4)
     parser.add_argument("--head-lr", type=float, default=5e-4)
+    parser.add_argument("--lr-schedule", choices=("constant", "cosine"), default="constant")
     parser.add_argument("--head-warmup-ratio", type=float, default=0.3)
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--dtype", choices=("bfloat16", "float32", "float16"), default="bfloat16")
@@ -263,23 +289,30 @@ def main():
     model.backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     processor = AutoProcessor.from_pretrained(args.model_path)
     opt = optimizer_for(model, args.lora_lr, args.head_lr, args.weight_decay)
-    best_score, epoch_metrics = -math.inf, []
+    best_key = (False, -math.inf)
+    qualified_best_epoch = None
+    epoch_metrics = []
     with (out / "trainer_log.jsonl").open("w", encoding="utf-8") as log:
         for epoch in range(1, args.epochs + 1):
             rng.shuffle(train)
             train_epoch(model, processor, train, device, opt, args, epoch, start, log)
             report, predictions = validate(model, processor, val, device)
-            score = report["selection_score"]
-            epoch_metrics.append(dict(epoch=epoch, selection_score=score, metrics=report["metrics"]))
-            if score > best_score:
-                best_score, best_epoch, best_report = score, epoch, report
+            epoch_metrics.append(dict(epoch=epoch, **{k: report[k] for k in (
+                "selection_score", "site_gate_passed", "site_diagnostics", "aux_auroc", "metrics")}))
+            cand_key = (bool(report["site_gate_passed"]), float(report["selection_score"]))
+            if cand_key > best_key:
+                best_key, best_epoch, best_report = cand_key, epoch, report
+                if report["site_gate_passed"]:
+                    qualified_best_epoch = epoch
                 model.save_jev_artifact(out)
-                _write_json(out / "validation.json", dict(report, best_epoch=epoch))
                 with (out / "val_predictions.jsonl").open("w", encoding="utf-8") as file:
                     for prediction in predictions:
                         print(json.dumps(prediction, ensure_ascii=False, allow_nan=False), file=file)
-    _write_json(out / "validation.json", dict(best_report, best_epoch=best_epoch, epoch_metrics=epoch_metrics))
-    meta.update(best_epoch=best_epoch, best_selection_score=best_score, elapsed_s=time.monotonic() - start,
+            _write_json(out / "validation.json", dict(
+                best_report, best_epoch=best_epoch, qualified_best_epoch=qualified_best_epoch,
+                epoch_metrics=epoch_metrics))
+    meta.update(best_epoch=best_epoch, qualified_best_epoch=qualified_best_epoch,
+                best_selection_score=best_key[1], elapsed_s=time.monotonic() - start,
                 peak_alloc_mib=torch.cuda.max_memory_allocated() / 2**20,
                 peak_reserved_mib=torch.cuda.max_memory_reserved() / 2**20)
     _write_json(out / "train_meta.json", meta)
