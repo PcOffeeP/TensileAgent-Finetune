@@ -19,7 +19,7 @@
 | `init_timeline.py` | 读取勘误后 `data/annotation-table-full.csv`（含 `异常_未夹紧`、`异常_爆炸性断裂` 初值）、`data/sub_video/manifest.json`、三折划分与 `DEC-007` 排除清单，经 `ReviewApp.matches` 身份核验导出 110 源时间轴草案（含 `video_0024` 等断裂范围上下界、223 条 `fold_0_val` 跳审区间、异常未知/未定位标记与审计标记；拒绝写入 `data/` 受保护目录） |
 | `derive_labels.py` | 确定性四头标签派生 `derive_streaming_target()`（含颈缩前兆预警 `is_pre_fracture_warning`、4 维 `head_aux`/`aux_mask`：`视频异常 / 界面分离 / 未夹紧 / 爆炸性断裂`，以及未知/未定位/遮挡屏蔽）及与 `script/jev_cls/schema.py` 对齐的阶段门控 `apply_inference_gate()`（`DISABLED_SLOTS = ()`） |
 | `qa_gate.py` | ZPD 三尺度分筐 `classify_sample_bin()`（强制校验非空 `fold_assignment` 与当前折一致，拒绝固定 test 源进入训练/验证；黄筐路由所有审计/待判/未定位异常/未定位未夹紧/边界样本）、绿筐 `59-0 / 118-1` 验收判定 `evaluate_green_bin_audit()` 与 4×4 拼图渲染 `render_4x4_contact_sheet()` |
-| `grid_review_4x4.py` | 零后端离线单文件 HTML 4×4 多框审查页生成器：按 `val_all_review` → `train_yellow_high_risk` → `train_green_bin` → `train_yellow_audit_only` 四组优先队列分组，强制 `source_id + last_frame_idx` 1:1 配对防孤立 PNG，打开即显示四头预期标签，按 `1` 通过并前进、`2` 标错并填写备注、`←` / `→` 切换样本，内置 `localStorage` 断点续审、小绿筐全审/熔断判定及一键导出 `audit-report.json` |
+| `grid_review_4x4.py` | 离线 HTML 与本机实时审查服务。按验证筐、高风险黄筐、绿筐、历史标记分组，以源 ID 和末帧号配对拼图。支持四头纠错、备注、绿筐判定和单独生成复核版训练与验证文件 |
 
 ## 2. 常用命令
 
@@ -35,6 +35,27 @@
   --review-dir audits/phase1-review-fold0-r4 \
   --timeline audits/phase1-timeline/dev-timeline-v2.json
 
+# 启动本机审查服务，浏览器打开 http://127.0.0.1:8768/
+review=audits/phase1-review-fold0-r4
+timeline=audits/phase1-timeline/dev-timeline-v2.json
+.venv/bin/python -m script.streaming_data.grid_review_4x4 \
+  --review-dir "$review" --timeline "$timeline" --serve
+
+# 确认页面显示已落盘后，另行合入到独立目录
+.venv/bin/python -m script.streaming_data.grid_review_4x4 \
+  --review-dir "$review" --timeline "$timeline" \
+  --apply-decisions "$review/review_decisions.json" \
+  --apply-output-dir audits/phase1-reviewed-fold0-r4
+
 # 运行本模块全部单元测试
 .venv/bin/python -m pytest -q script/streaming_data/tests
 ```
+
+## 3. 审查和保存
+
+- 默认循环播放拼图内的实帧，末四帧放慢。按 `P` 切换拼图并记住偏好。用 `Alt + ↑ / ↓` 随时翻页，备注框内左右键只移动光标。退出输入后可用 `W / S` 翻页。
+- 直点右侧状态、模式、位置及四项异常。非复材屏蔽界面分离，未断裂锁定爆炸性断裂为否。未断裂且模式为韧性时显示预警，未断裂且模式忽略时预警为空，其余为否。
+- 未改标签时按 `1` 通过并前进，按 `2` 标错并填写备注。改后按 `2` 确认纠错并前进，或还原原标签后重新判断。仅编辑标签尚未提交。已纠错样本在绿筐抽检中仍计为发现错误。
+- 静态页靠浏览器本地存储续审，可导出 `audit-report.json`。服务只允许 `--host 127.0.0.1` 或 `localhost`，默认 `--port 8768`。首次打开会补齐同源、同指纹的本地历史记录，服务已有记录优先。浏览器隔离不同协议、主机和端口，服务页无法读取 `file://` 或其他端口的存储。
+- 服务自动保存到审查目录的 `review_decisions.json`，可用 `--decisions-path` 指定其他路径。未审备注单独保存在 `draft_notes`，不计入已审。遇到“未落盘”先重试。清除仅影响当前条，确认重置会清空本批台账。每份台账只启动一个服务。
+- 合入需要原时间轴、拼图、两份 JSONL 和原有的 `schedule.json`（如有）。仅 `corrected` 替换目标并标记 `review_override`，其余保留原标签。输出 `train_reviewed.jsonl`、`val_reviewed.jsonl` 和 `review_report.json`。帧路径改为相对输出目录，仍依赖原帧。指纹、标签或任一划分的 `train.load_rows` 校验失败时停止，禁止输出到受控 `data/` 或覆盖原目录。

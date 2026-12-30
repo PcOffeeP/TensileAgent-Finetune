@@ -15,6 +15,9 @@ from PIL import Image
 import pytest
 
 from script.streaming_data.grid_review_4x4 import (
+    apply_decisions,
+    create_app,
+    main,
     classify_review_group,
     evaluate_green_bin_verdict,
     load_review_items,
@@ -520,7 +523,16 @@ function extractFn(code, name) {{
   return null;
 }}
 const fnSrc = extractFn(src, 'evaluateGreenBinVerdict');
+const calls = [], timers = new Map();
+let timerId = 0;
 const sandbox = {{
+  addEventListener: () => {{}},
+  setTimeout: (fn, delay) => {{ timers.set(++timerId, {{fn, delay}}); return timerId; }},
+  clearTimeout: id => timers.delete(id),
+  fetch: async (path, options) => {{
+    calls.push([path, options.method, options.body && JSON.parse(options.body)]);
+    return {{ok:true, json:async () => ({{synced:1, decisions:{{}}}})}};
+  }},
   window: {{}},
   document: {{
     getElementById: () => null,
@@ -739,7 +751,16 @@ for (const id of ids) {{
 const store = new Map();
 const saved = {json.dumps(saved)};
 if (saved) store.set('tensile-blind-review/v1:' + saved.fingerprint, JSON.stringify(saved));
+const calls = [], timers = new Map();
+let timerId = 0;
 const sandbox = {{
+  addEventListener: () => {{}},
+  setTimeout: (fn, delay) => {{ timers.set(++timerId, {{fn, delay}}); return timerId; }},
+  clearTimeout: id => timers.delete(id),
+  fetch: async (path, options) => {{
+    calls.push([path, options.method, options.body && JSON.parse(options.body)]);
+    return {{ok:true, json:async () => ({{synced:1, decisions:{{}}}})}};
+  }},
   window: null,
   document: {{
     body: new El('BODY', 'body'),
@@ -763,13 +784,16 @@ const sandbox = {{
 sandbox.window = sandbox;
 vm.runInNewContext(jsCode, sandbox);
 
+function selected(el) {{
+  return el.children.find(b=>b.getAttribute('aria-pressed') === 'true').textContent;
+}}
 function assertFrame(frame) {{
   assert.ok(elements.get('sampleInfo').textContent.includes('末帧 #' + frame));
 }}
-function sendKey(key, repeat = false) {{
+function sendKey(key, repeat = false, altKey = false) {{
   const code = key === ' ' ? 'Space' : (key >= '0' && key <= '9' ? 'Digit' + key : key);
   for (const fn of (docListeners.get('keydown') || [])) {{
-    fn({{ type: 'keydown', key, code, repeat, ctrlKey: false, metaKey: false, altKey: false, preventDefault() {{}} }});
+    fn({{ type: 'keydown', key, code, repeat, ctrlKey: false, metaKey: false, altKey, preventDefault() {{}} }});
   }}
 }}
 function setFilter(mode) {{
@@ -833,7 +857,7 @@ if ('video_9001:21' in report.decisions) {
 sendKey('1', false);
 sendKey('1', false);
 setFilter('pass');
-sendKey('ArrowLeft', false);
+sendKey('w', false);
 sendKey('2', false);
 if (elements.get('noteInput').disabled) throw new Error('noteInput disabled in pass filter');
 typeNote('A 错误');
@@ -918,8 +942,8 @@ def test_green_bin_seeded_shuffle_and_required_coverage(tmp_path: Path, total_n:
             tmp_path / "js_cov",
             html,
             """
-// Step through items 0..59: skip item 0 via ArrowRight, mark 1..59 pass (59 reviewed, primary[0] unreviewed)
-sendKey('ArrowRight', false);
+// Step through items 0..59: skip item 0 via S, mark 1..59 pass (59 reviewed, primary[0] unreviewed)
+sendKey('s', false);
 for (let i = 1; i <= 59; i++) {
   sendKey('1', false);
 }
@@ -943,10 +967,10 @@ if (rep.green_bin_verdict.status !== 'PASS') {
 // Reset, skip expand[0] (item 0), mark item 1 error and items 2..118 pass (118 reviewed, 1 error) -> EXPAND_TO_118
 elements.get('btnReset').click();
 elements.get('btnResetYes').click();
-sendKey('ArrowRight', false);
+sendKey('s', false);
 sendKey('2', false);
 if (activeEl && activeEl.blur) activeEl.blur();
-sendKey('ArrowRight', false);
+sendKey('s', false);
 for (let i = 2; i <= 118; i++) {
   sendKey('1', false);
 }
@@ -962,7 +986,7 @@ elements.get('btnReset').click();
 elements.get('btnResetYes').click();
 sendKey('2', false);
 if (activeEl && activeEl.blur) activeEl.blur();
-sendKey('ArrowRight', false);
+sendKey('s', false);
 for (let i = 1; i < 118; i++) {
   sendKey('1', false);
 }
@@ -1088,7 +1112,7 @@ def test_noop_jump_unreviewed_preserves_pinned_item_and_note(tmp_path: Path) -> 
 sendKey('1', false);
 sendKey('1', false);
 setFilter('pass');
-sendKey('ArrowLeft', false);
+sendKey('w', false);
 sendKey('2', false);
 typeNote('A');
 elements.get('btnJumpUnreviewed').click();
@@ -1166,7 +1190,7 @@ if (bannerText.includes('/118')) {
   throw new Error('80-item banner must not use /118 denominator: ' + bannerText);
 }
 for (let i = 0; i < 59; i++) {
-  sendKey('ArrowRight', false);
+  sendKey('s', false);
 }
 for (let slot = 60; slot <= 80; slot++) {
   const navText = elements.get('navPosition').textContent;
@@ -1174,7 +1198,7 @@ for (let slot = 60; slot <= 80; slot++) {
   if (!navText.includes(expected)) {
     throw new Error(`missing ${expected} in navPosition: ${navText}`);
   }
-  if (slot < 80) sendKey('ArrowRight', false);
+  if (slot < 80) sendKey('s', false);
 }
 """,
     )
@@ -1261,28 +1285,28 @@ def test_expected_labels_are_visible_without_reveal_and_follow_selection(tmp_pat
         tmp_path, html, """
 const get = id => elements.get(id);
 assert.equal(get('answerPanel').hidden, false);
-assert.equal(get('headState').textContent, '未断裂');
-assert.equal(get('headMode').textContent, '忽略损失');
-assert.equal(get('headSite').textContent, '忽略损失');
+assert.equal(selected(get('headState')), '未断裂');
+assert.equal(selected(get('headMode')), '忽略损失');
+assert.equal(selected(get('headSite')), '忽略损失');
 assert.ok(get('warning').hidden);
-assert.deepEqual(get('auxList').children.map(row => row.textContent),
+assert.deepEqual(get('auxList').children.map(row => row._text + selected(row.children[0])),
                  ['视频异常是', '界面分离屏蔽', '未夹紧否', '爆炸性断裂屏蔽']);
 sendKey(' ');
 assert.equal(exportNow().summary.reviewed, 0);
-sendKey('ArrowRight');
+sendKey('s');
 assert.ok(!get('warning').hidden);
-assert.equal(get('headMode').textContent, '韧性断裂');
-assert.equal(get('headSite').textContent, '标距内');
+assert.equal(selected(get('headMode')), '韧性断裂');
+assert.equal(selected(get('headSite')), '标距内');
 sendKey('2');
 typeNote('检查 12');
-for (const key of ['1', '2', 'ArrowLeft', 'ArrowRight']) sendKey(key);
+for (const key of ['1', '2', 'w', 's']) sendKey(key);
 assertFrame(21);
 const report = exportNow();
 assert.equal(report.summary.pass, 0);
 assert.equal(report.errors[0].note, '检查 12');
 assert.equal(report.decisions['video_9001:21'].revealed, true);
 sendKey('Escape');
-sendKey('ArrowLeft');
+sendKey('w');
 assertFrame(20);
 assert.ok(get('warning').hidden);
 """,
@@ -1297,11 +1321,11 @@ def test_failed_or_pending_collage_cannot_pass_even_after_rerender(tmp_path: Pat
     _run_viewer_js_harness(
         tmp_path, render_grid_review_4x4_html(load_review_items(d, t)), """
 autoLoad = false;
-sendKey('ArrowRight');
+sendKey('s');
 const pending = elements.get('viewer').children[0];
 sendKey('1');
 assertFrame(21);
-sendKey('ArrowRight');
+sendKey('s');
 const failed = elements.get('viewer').children[0];
 failed.onerror();
 pending.onload();
@@ -1318,7 +1342,7 @@ sendKey('1');
 elements.get('btnPass').click();
 assert.equal(exportNow().summary.reviewed, 0);
 assertFrame(22);
-sendKey('ArrowLeft');
+sendKey('w');
 elements.get('viewer').children[0].onload();
 failed.onerror();
 assert.ok(msg.hidden && !elements.get('btnPass').disabled);
@@ -1349,7 +1373,7 @@ assert.match(banner.textContent, /全审通过/);
 sendKey('2');
 assert.match(banner.textContent, /1 错.*须修正/);
 sendKey('Escape');
-sendKey('ArrowLeft');
+sendKey('w');
 sendKey('2');
 assert.match(banner.textContent, /2 错.*熔断/);
 assert.equal(exportNow().green_bin_verdict.status, 'FUSE_TRIPPED_FIX_TIMELINE');
@@ -1382,7 +1406,7 @@ assert.equal(report.schema, 'tensile-blind-review-report/1');
 assert.equal(report.decisions['video_9001:20'].revealed, false);
 assert.equal(report.decisions['video_9001:21'].revealed, true);
 assert.equal(report.errors[0].note, '原有备注');
-sendKey('ArrowLeft');
+sendKey('w');
 const updated = JSON.parse(store.get('tensile-blind-review/v1:' + saved.fingerprint));
 assert.equal(updated.version, 1);
 assert.equal(updated.activeKey, 'video_9001:20');
@@ -1396,3 +1420,431 @@ assert.equal(exportNow().decisions['video_9001:20'].note, '临时记录');
 """,
         saved=old,
     )
+
+
+@pytest.fixture
+def batch(tmp_path):
+    # Real fold membership lets the production train loader check both outputs.
+    return _write_fixture_bundle(
+        tmp_path / "审查 目录", entries=[_make_entry("video_0002"), _make_entry("video_0001", fold_0_role="val")],
+        train_rows=[_make_sample("video_0002")],
+        val_rows=[_make_sample("video_0001", split="val", qa_bin="val_all_review", last_frame_idx=i)
+                  for i in (20, 21)],
+    )
+
+
+def _client(batch, path=None):
+    from fastapi.testclient import TestClient
+
+    return TestClient(create_app(*batch, decisions_path=path))
+
+
+def test_service_ledger_reloads_merges_and_resets(batch):
+    d, t = batch
+    file = d / "review_decisions.json"
+    client = _client(batch)
+    for path in ("/", "/grid_review_4x4.html", "/api/state", "/train_green_bin/video_0002_000020.png"):
+        response = client.get(path)
+        assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+        if path.endswith(".png"):
+            assert response.content == (d / path[1:]).read_bytes()
+        elif path != "/api/state":
+            assert '"server_mode": true' in response.text
+    url = "/api/decisions/video_0001:20"
+    assert client.put(url, json={"note": "先写备注"}).status_code == 200
+    assert client.get("/api/state").json()["summary"]["reviewed"] == 0
+    assert client.put(url, json={"decision": "error"}).status_code == 200
+    saved = json.loads(file.read_text())
+    assert saved["version"] == 2
+    record = saved["decisions"]["video_0001:20"]
+    assert record["note"] == "先写备注" and record["targets"] == record["original_targets"]
+    assert record["group"] == "val_all_review" and record["split"] == "val"
+    client = _client(batch)
+    assert client.get("/api/state").json() == saved
+    assert "先写备注" in client.get("/").text
+    body = {"fingerprint": saved["dataset_fingerprint"], "decisions": {
+        "video_0001:20": "pass", "video_0001:21": "error"}, "notes": {
+        "video_0001:20": "旧备注", "video_0001:21": "历史备注", "video_0002:20": "未审草稿"}}
+    assert client.post("/api/sync_legacy", json=dict(body, fingerprint="other")).status_code == 422
+    assert client.post("/api/sync_legacy", json=body).json()["synced"] == 2
+    assert client.post("/api/sync_legacy", json=body).json()["synced"] == 0
+    merged = json.loads(file.read_text())
+    assert merged["decisions"]["video_0001:20"] == record
+    assert merged["decisions"]["video_0001:21"]["note"] == "历史备注"
+    assert merged["draft_notes"] == {"video_0002:20": "未审草稿"}
+    assert merged["summary"]["groups"]["val_all_review"]["error"] == 2
+    assert client.delete(url).status_code == 200
+    assert set(_client(batch).get("/api/state").json()["decisions"]) == {"video_0001:21"}
+    assert client.post("/api/reset").status_code == 200
+    reset = json.loads(file.read_text())
+    assert not reset["decisions"] and not reset["draft_notes"] and reset["summary"]["unreviewed"] == 3
+
+
+def test_service_concurrent_writes_and_failed_replace(batch, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from fastapi.testclient import TestClient
+
+    path = batch[0] / "review_decisions.json"
+    client = TestClient(create_app(*batch), raise_server_exceptions=False)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(lambda key: client.put("/api/decisions/" + key, json={"decision": "pass"}),
+                                ["video_0001:20", "video_0001:21", "video_0002:20"]))
+    assert all(r.status_code == 200 for r in results)
+    before = json.loads(path.read_text())
+    assert before["summary"]["pass"] == 3
+
+    def fail_replace(self, dest):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+    assert client.delete("/api/decisions/video_0001:20").status_code == 500
+    assert json.loads(path.read_text()) == client.get("/api/state").json() == before
+
+
+@pytest.mark.parametrize("patch", [
+    {"head_state": "已断裂"}, {"head_site": -100.0}, {"head_mode": "未知"},
+    {"head_mode": "韧性断裂"}, {"head_mode": -100}, {"is_pre_fracture_warning": 0},
+    {"head_aux": [0, 1, 0, 0]}, {"aux_mask": [1, 1, 1, 1]},
+    {"head_aux": [0, 0, 0, 1]}, {"aux_mask": [1, 0, 1, 0]},
+    {"head_aux": [True, 0, 0, 0]}, {"aux_mask": [1, 0]}, {"state": 0},
+])
+def test_service_rejects_invalid_training_targets(batch, patch):
+    client = _client(batch)
+    target = dict(_make_sample()["targets"], **patch)
+    response = client.put("/api/decisions/video_0001:20", json={"decision": "corrected", "targets": target})
+    assert response.status_code == 422 and response.headers["cache-control"] == "no-store"
+    assert not client.get("/api/state").json()["decisions"]
+
+
+def test_service_paths_and_cli_boundary(batch, tmp_path, monkeypatch):
+    import uvicorn
+
+    d, t = batch
+    client = _client(batch)
+    for path in ("/train.jsonl", "/other/video_0002_000020.png", "/train_green_bin/%2e%2e%2ftimeline.json",
+                 "/val_all_review/%2e%2e%2ftrain_green_bin%2fvideo_0002_000020.png"):
+        assert client.get(path).status_code == 404
+    png = d / "train_green_bin/video_0002_000020.png"
+    png.unlink()
+    png.symlink_to(t)
+    assert client.get("/train_green_bin/" + png.name).status_code == 404
+    with pytest.raises(ValueError, match="unsafe collage"):
+        _client(batch)
+    png.unlink()
+    _write_png(png)
+    args = ["--review-dir", str(d), "--timeline", str(t)]
+    for bad in (["--serve", "--host", "0.0.0.0"], ["--apply-decisions", "missing.json"],
+                ["--serve", "--apply-decisions", "x"], ["--apply-output-dir", "x"]):
+        with pytest.raises(SystemExit):
+            main(args + bad)
+    for bad_path in (REPO_ROOT / "data/ledger.json", d / "train.jsonl", d / "val.jsonl", t):
+        with pytest.raises(ValueError):
+            create_app(d, t, bad_path)
+    for bad_path in (REPO_ROOT / "data/derived", d):
+        with pytest.raises(ValueError):
+            apply_decisions(d, t, tmp_path / "missing.json", bad_path)
+    calls = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: calls.append(kwargs))
+    assert main(args + ["--serve"]) == 0
+    assert calls == [{"host": "127.0.0.1", "port": 8768}]
+
+
+@pytest.mark.parametrize("schedule", [True, False])
+def test_apply_corrected_targets_verified_with_train_loader(batch, tmp_path, schedule):
+    from script.jev_cls.train import load_rows
+
+    d, t = batch
+    if not schedule:
+        (d / "schedule.json").unlink()
+    file = tmp_path / "独立 记录.json"
+    client = _client(batch, file)
+    originals = {split: (d / f"{split}.jsonl").read_bytes() for split in ("train", "val")}
+    for key, mode, site, warning in (("video_0001:20", -100, -100, None), ("video_0002:20", "韧性断裂", "标距内", True)):
+        targets = dict(_make_sample()["targets"], head_mode=mode, head_site=site, is_pre_fracture_warning=warning)
+        assert client.put("/api/decisions/" + key, json={"decision": "corrected", "targets": targets}).is_success
+    assert client.put("/api/decisions/video_0001:21", json={"decision": "error"}).is_success
+    before = file.read_bytes()
+    out = tmp_path / "新 目录" / "reviewed"
+    assert main(["--review-dir", str(d), "--timeline", str(t), "--apply-decisions", str(file),
+                 "--apply-output-dir", str(out)]) == 0
+    report = json.loads((out / "review_report.json").read_text())
+    assert report["validated_rows"] == {"train": 1, "val": 2}
+    assert report["summary"]["corrected"] == 2 and report["green_bin_verdict"]["error_count"] == 1
+    assert file.read_bytes() == before
+    for split in ("train", "val"):
+        assert originals[split] == (d / f"{split}.jsonl").read_bytes()
+        orig = load_rows(d / f"{split}.jsonl", 0, split)
+        reviewed = load_rows(out / f"{split}_reviewed.jsonl", 0, split)
+        assert [f.resolve() for row in reviewed for f in row["frames"]] == [
+            f.resolve() for row in orig for f in row["frames"]]
+        assert reviewed[0]["review_override"] is True
+        assert reviewed[0]["targets"]["mode"] == (0 if split == "train" else -100)
+        assert reviewed[0]["is_pre_fracture_warning"] is (True if split == "train" else None)
+        if split == "val":
+            assert "review_override" not in reviewed[1] and reviewed[1]["targets"] == orig[1]["targets"]
+
+
+@pytest.mark.parametrize("corrupt", ["fingerprint", "target", "snapshot", "split", "missing", "changed_media"])
+def test_apply_fails_closed_before_publishing(batch, tmp_path, corrupt):
+    d, t = batch
+    file = d / "review_decisions.json"
+    client = _client(batch)
+    client.put("/api/decisions/video_0001:20", json={"decision": "pass"}).raise_for_status()
+    data = json.loads(file.read_text())
+    rec = data["decisions"]["video_0001:20"]
+    if corrupt == "fingerprint":
+        data["dataset_fingerprint"] = "other"
+    elif corrupt == "target":
+        rec["targets"]["aux_mask"][1] = 1
+    elif corrupt == "snapshot":
+        rec["original_targets"]["head_site"] = "标距内"
+    elif corrupt == "split":
+        rec["split"] = "train"
+    elif corrupt == "missing":
+        del rec["targets"]
+    else:
+        _write_png(d / "val_all_review/video_0001_000020.png", color=(99, 99, 99))
+    file.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        apply_decisions(d, t, file, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_js_animation_hotkeys_editing_and_restoration(batch, tmp_path):
+    html = render_grid_review_4x4_html(load_review_items(*batch))
+    assert "ArrowLeft" not in html and "ArrowRight" not in html
+    _run_viewer_js_harness(tmp_path, html, """
+const get = id => elements.get(id);
+const aux = i => get('auxList').children[i].children[0];
+assert.equal(get('animCanvas').hidden, false);
+assert.equal(get('viewer').children[0].hidden, true);
+for (let i=0; i<16; i++) {
+  const [id, t] = [...timers][0];
+  assert.equal(t.delay, i===15 ? 650 : i>=12 ? 360 : 180);
+  timers.delete(id); t.fn();
+}
+sendKey('P');
+assert.equal(timers.size, 0);
+assert.equal(get('animCanvas').hidden, true);
+sendKey('ArrowRight'); assertFrame(20);
+sendKey('S'); assertFrame(21);
+assert.equal(get('animCanvas').hidden, true);
+sendKey('ArrowLeft'); assertFrame(21);
+get('noteInput').focus(); typeNote("中文 ws12");
+sendKey('w'); assertFrame(21);
+sendKey('ArrowUp',false,true); assertFrame(20);
+sendKey('ArrowDown',false,true); assertFrame(21);
+assert.equal(get('noteInput').value, '中文 ws12');
+sendKey('Escape'); sendKey('W'); sendKey('p');
+assert.equal(get('animCanvas').hidden,false);
+assert.ok(aux(1).children.every(b=>b.disabled));
+assert.ok(aux(3).children.every(b=>b.disabled));
+get('headState').children[1].click(); aux(3).children[0].click();
+assert.equal(selected(aux(3)),'是');
+get('headState').children[0].click();
+assert.equal(selected(aux(3)),'否');
+get('headMode').children[0].click();
+assert.equal(get('warning').hidden,false);
+assert.equal(get('decisionBadge').textContent,'已修改（标错）');
+assert.equal(get('btnError').textContent,'保存修改并下一条 2');
+sendKey('1'); assertFrame(20);
+get('btnRestore').click();
+assert.equal(get('warning').hidden,true);
+assert.equal(get('btnPass').disabled,false);
+get('headMode').children[4].click();
+assert.equal(get('headSite').children[4].getAttribute('aria-pressed'),'true');
+aux(0).children[2].click();
+typeNote('新目标'); sendKey('2'); assertFrame(21);
+const r=exportNow(), rec=r.decisions['video_0001:20'];
+assert.equal(r.summary.corrected,1);
+assert.equal(rec.decision,'corrected');
+assert.equal(rec.note,'新目标');
+assert.equal(rec.targets.is_pre_fracture_warning,null);
+assert.equal(rec.targets.head_site,-100);
+assert.deepEqual(rec.targets.aux_mask,[0,0,1,1]);
+assert.deepEqual(rec.original_targets.aux_mask,[1,0,1,1]);
+sendKey('w'); get('btnRestore').click(); sendKey('1');
+assert.equal(exportNow().decisions['video_0001:20'].decision,'pass');
+""")
+
+
+def test_js_server_sync_and_note_writes_are_ordered(batch, tmp_path):
+    client = _client(batch)
+    client.put("/api/decisions/video_0002:20", json={"decision": "pass", "note": "服务器"}).raise_for_status()
+    saved = {"fingerprint": client.get("/api/state").json()["dataset_fingerprint"],
+             "decisions": {"video_0002:20": "error", "video_0001:21": "pass"},
+             "notes": {"video_0002:20": "旧", "video_0001:21": "保留"}}
+    _run_viewer_js_harness(tmp_path, client.get("/").text, """
+assert.equal(elements.get('animCanvas').hidden,false);
+assert.equal(calls[0][0],'/api/sync_legacy');
+assert.deepEqual(Object.keys(calls[0][2].decisions), ['video_0001:21']);
+assert.equal(exportNow().decisions['video_0002:20'].note, '服务器');
+typeNote('先'); typeNote('先记录');
+sendKey('s'); typeNote('另一条');
+elements.get('headMode').children[0].click();
+sendKey('2');
+setImmediate(()=>{
+  assert.match(elements.get('syncStatus').textContent,/已自动同步 1 条/);
+  assert.deepEqual(calls.slice(1).map(c=>[c[0],c[1],c[2].note,c[2].decision]),[
+    ['/api/decisions/video_0001%3A20','PUT','先记录',undefined],
+    ['/api/decisions/video_0001%3A21','PUT','另一条',undefined],
+    ['/api/decisions/video_0001%3A21','PUT','另一条','corrected'],
+  ]);
+  assert.equal(calls[3][2].targets.is_pre_fracture_warning,true);
+  assert.equal(elements.get('saveStatus').textContent,'已落盘');
+});
+""", saved=saved)
+
+
+def test_apply_loader_rejection_publishes_neither_split(batch, tmp_path):
+    d, t = batch
+    val = _make_sample("video_0001", split="val", qa_bin="val_all_review")
+    val["frame_timestamps"][1] = val["frame_timestamps"][0]
+    _write_jsonl(d / "val.jsonl", [val, dict(val, frame_indices=list(range(6, 22)))])
+    client = _client(batch)
+    client.put("/api/decisions/video_0002:20", json={"decision": "pass"}).raise_for_status()
+    out = tmp_path / "reviewed"
+    with pytest.raises(ValueError, match="invalid frame_timestamps"):
+        apply_decisions(d, t, d / "review_decisions.json", out)
+    assert not out.exists()
+
+
+def test_js_note_retry_keeps_last_text_and_does_not_mark_reviewed(batch, tmp_path):
+    client = _client(batch)
+    html = client.get("/").text
+    _run_viewer_js_harness(tmp_path, html, """
+const get = id => elements.get(id);
+const savedFetch = sandbox.fetch;
+sandbox.fetch = async () => ({ok:false, status:500});
+typeNote('第一次'); typeNote('最后一版');
+assert.equal([...timers.values()].filter(t=>t.delay===300).length,1);
+[...timers.values()].find(t=>t.delay===300).fn();
+setImmediate(()=>{
+  assert.match(get('saveStatus').textContent,/未落盘/);
+  assert.equal(get('retry').hidden,false);
+  const local=JSON.parse([...store.values()][0]);
+  assert.equal(local.pending.length,1);
+  assert.equal(local.pending[0].body.note,'最后一版');
+  sandbox.fetch=savedFetch;
+  get('retry').click();
+  setImmediate(()=>{
+    assert.equal(get('saveStatus').textContent,'已落盘');
+    assert.equal(calls[0][2].note,'最后一版');
+    assert.equal(exportNow().summary.reviewed,0);
+    assert.equal(JSON.parse([...store.values()][0]).pending.length,0);
+  });
+});
+""")
+
+
+def test_service_rejects_stale_page_and_cross_origin_reset(batch):
+    client = _client(batch)
+    url = "/api/decisions/video_0001:20"
+    assert client.put(url, json={"decision": "pass"}, headers={"X-Review-Fingerprint": "old"}).status_code == 409
+    assert client.post("/api/reset", headers={"Origin": "http://elsewhere.invalid"}).status_code == 403
+    assert client.put(url, json={"decision": "corrected"}).status_code == 422
+    assert client.put(url, json={"decision": "error", "targets": dict(
+        _make_sample()["targets"], head_site="标距内")}).status_code == 422
+    assert client.get("/api/state").json()["summary"]["reviewed"] == 0
+
+
+def test_state_switch_resets_incompatible_heads_and_backend_rejects_contradictions(tmp_path):
+    from fastapi.testclient import TestClient
+    from script.streaming_data.grid_review_4x4 import apply_decisions, create_app
+
+    val_entry = _make_entry("video_0001", fold_0_role="val", audit_flags=[])
+    tr_entry = _make_entry("video_0002", fold_0_role="train", audit_flags=[])
+    val_row = _make_sample("video_0001", split="val", t_end=5.0, last_frame_idx=30, qa_bin="val_all_review")
+    val_row["targets"] = {
+        "head_state": "发生断裂",
+        "head_mode": "脆性断裂",
+        "head_site": "标距内",
+        "head_aux": [0, 0, 0, 0],
+        "aux_mask": [1, 0, 1, 1],
+        "is_pre_fracture_warning": False,
+    }
+    tr_row = _make_sample("video_0002", split="train", t_end=2.0, last_frame_idx=30, qa_bin="train_green_bin")
+    tr_row["targets"] = dict(val_row["targets"])
+    d, t = _write_fixture_bundle(tmp_path, entries=[val_entry, tr_entry], train_rows=[tr_row], val_rows=[val_row])
+    client = TestClient(create_app(d, t, d / "review_decisions.json"))
+
+    # 1. Backend rejects contradictory unfractured brittle/site and unknown state with fractured mode/site or unmasked explosive.
+    assert client.put("/api/decisions/video_0001:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "未断裂", "head_mode": "脆性断裂", "head_site": "标距内",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 1], "is_pre_fracture_warning": False,
+        },
+    }).status_code == 422
+    assert client.put("/api/decisions/video_0001:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "无法判断", "head_mode": "脆性断裂", "head_site": "标距内",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 1], "is_pre_fracture_warning": False,
+        },
+    }).status_code == 422
+    assert client.put("/api/decisions/video_0001:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "无法判断", "head_mode": "无法判断", "head_site": "无法判断",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 1], "is_pre_fracture_warning": False,
+        },
+    }).status_code == 422
+
+    # 2. Frontend state switches auto-sanitize mode/site/explosive so clicking state -> key 2 produces valid targets.
+    html = client.get("/").text
+    _run_viewer_js_harness(tmp_path / "js_switch", html, """
+const clickChoice = (id, label) => {
+  const btn = elements.get(id).children.find(b => b.textContent === label);
+  assert.ok(btn && !btn.disabled, 'missing enabled choice ' + id + ':' + label);
+  btn.click();
+};
+// Switch 发生断裂/脆性/标距内 -> 未断裂: auto-resets mode/site to 无法判断, disables 脆性/半脆半韧.
+clickChoice('headState', '未断裂');
+assert.equal(elements.get('headMode').children.find(b => b.textContent === '脆性断裂').disabled, true);
+assert.equal(elements.get('headMode').children.find(b => b.textContent === '无法判断').getAttribute('aria-pressed'), 'true');
+assert.equal(elements.get('headSite').children.find(b => b.textContent === '无法判断').getAttribute('aria-pressed'), 'true');
+sendKey('2');
+assert.equal(calls.length, 1);
+assert.deepEqual(calls[0][2].targets, {
+  head_state: '未断裂', head_mode: '无法判断', head_site: '无法判断',
+  head_aux: [0, 0, 0, 0], aux_mask: [1, 0, 1, 1], is_pre_fracture_warning: false,
+});
+
+// Switch to 无法判断: auto-resets mode/site to 无法判断 and masks explosive (0, 0).
+setImmediate(() => {
+  clickChoice('headState', '无法判断');
+  sendKey('2');
+  setImmediate(() => {
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1][2].targets, {
+      head_state: '无法判断', head_mode: '无法判断', head_site: '无法判断',
+      head_aux: [0, 0, 0, 0], aux_mask: [1, 0, 1, 0], is_pre_fracture_warning: false,
+    });
+  });
+});
+""")
+
+    # 3. Valid sanitized corrections persist and apply cleanly into reviewed JSONL.
+    r1 = client.put("/api/decisions/video_0001:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "未断裂", "head_mode": "无法判断", "head_site": "无法判断",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 1], "is_pre_fracture_warning": False,
+        },
+    })
+    assert r1.status_code == 200, r1.text
+    r2 = client.put("/api/decisions/video_0002:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "无法判断", "head_mode": "无法判断", "head_site": "无法判断",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 0], "is_pre_fracture_warning": False,
+        },
+    })
+    assert r2.status_code == 200, r2.text
+    out = tmp_path / "reviewed_out"
+    apply_decisions(d, t, d / "review_decisions.json", out)
+    va_rows = [json.loads(line) for line in (out / "val_reviewed.jsonl").read_text(encoding="utf-8").splitlines()]
+    tr_rows = [json.loads(line) for line in (out / "train_reviewed.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert va_rows[0]["targets"]["head_state"] == "未断裂" and va_rows[0]["targets"]["head_mode"] == "无法判断"
+    assert tr_rows[0]["targets"]["head_state"] == "无法判断" and tr_rows[0]["targets"]["aux_mask"][3] == 0
