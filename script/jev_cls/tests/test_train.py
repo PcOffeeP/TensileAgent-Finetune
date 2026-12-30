@@ -164,6 +164,7 @@ def fake_run(tmp_path, monkeypatch):
     model.named_parameters.return_value = [("backbone.lora", body), ("head", head)]
     events = []
     run = SimpleNamespace(model=model, body=body, opt=opt, events=events, states=[0, 1], norm=0.8)
+    run.val_logits = lambda epoch, row: {}
 
     class Loss:
         def __truediv__(self, divisor):
@@ -182,6 +183,7 @@ def fake_run(tmp_path, monkeypatch):
         epoch = model.eval.call_count
         state = run.states[epoch - 1]
         vectors = dict(state=np.eye(3)[state] * epoch, mode=np.eye(4)[3], site=np.eye(4)[3], aux=np.zeros(4))
+        vectors.update(run.val_logits(epoch, row))
         result = {}
         for h, values in vectors.items():
             tensor = Mock()
@@ -246,6 +248,8 @@ def test_best_epoch_artifacts_and_accumulation(tmp_path, monkeypatch, fake_run, 
         assert (out / f).read_text() == str(best)
     report = json.loads((out / "validation.json").read_text())
     assert report["best_epoch"] == best and report["in_sample_calibration"] is True
+    assert report["qualified_best_epoch"] is None and report["site_diagnostics"]["n"] == 0
+    assert report["aux_auroc"] == {"视频异常": None, "界面分离": None}
     assert report["selection_score"] == report["uncalibrated_state_macro_f1"] == report["metrics"]["state"]["macro_f1"] == 1
     assert [e["selection_score"] for e in report["epoch_metrics"]] == [1 - s for s in states]
     assert report["calibration"]["aux"]["temperature"] == [1.0] * 4
@@ -265,16 +269,98 @@ def test_best_epoch_artifacts_and_accumulation(tmp_path, monkeypatch, fake_run, 
     assert [e["sample_step"] for e in entries] == [2, 3, 5, 6]
     assert [e["update_step"] for e in entries] == [1, 2, 3, 4]
     assert [e["lora_active"] for e in entries] == [False, True, True, True]
+    assert [e["lora_lr"] for e in entries] == [0, 1e-4, 1e-4, 1e-4]
+    assert [e["head_lr"] for e in entries] == [5e-4] * 4
     assert all(e["loss"] == 6 and e["grad_norm"] == 0.8 for e in entries)
     assert entries[-1]["eta_s"] == 0
     meta = json.loads((out / "train_meta.json").read_text())
     assert meta["best_epoch"] == best and meta["best_selection_score"] == 1
+    assert meta["qualified_best_epoch"] is None and meta["hyperparams"]["lr_schedule"] == "constant"
     assert meta["peak_alloc_mib"] == 1 and meta["peak_reserved_mib"] == 2
     assert meta["hyperparams"]["seed"] == 71 and meta["dtype"] == "bfloat16" and meta["fold"] == 0
     for split, n in (("train", 3), ("val", 2)):
         path = tmp_path / f"{split}.jsonl"
         assert meta[f"{split}_jsonl"] == dict(path=str(path.resolve()), n=n,
                                              sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+@pytest.mark.parametrize("warmup,epochs,accum,frozen", [(0, 2, 1, 0), (0.3, 2, 1, 1), (1, 2, 1, 6),
+                                                       (0, 1, 3, 0), (0.5, 1, 2, 1)])
+def test_cosine_optimizer_and_log(tmp_path, monkeypatch, fake_run, warmup, epochs, accum, frozen):
+    out = tmp_path / "out"
+    applied = []
+    fake_run.opt.step.side_effect = lambda: applied.append([g["lr"] for g in fake_run.opt.param_groups])
+    run_cli(monkeypatch, out, "--lr-schedule", "cosine", "--head-warmup-ratio", str(warmup),
+            "--epochs", str(epochs), "--grad-accum-steps", str(accum), "--log-every", "1",
+            "--lora-lr", "0.002", "--head-lr", "0.003")
+    entries = [json.loads(line) for line in (out / "trainer_log.jsonl").read_text().splitlines()]
+    assert applied == [[e["lora_lr"], e["head_lr"]] for e in entries]
+    total = epochs * ((3 + accum - 1) // accum)
+    assert len(entries) == total
+    assert [e["lora_active"] for e in entries] == [i >= frozen for i in range(total)]
+    for index, base, start in [(0, 0.002, frozen), (1, 0.003, 0)]:
+        rates = [step[index] for step in applied]
+        assert rates[:start] == [0.0] * start
+        expected = base * (0.55 + 0.45 * np.cos(np.linspace(0, np.pi, total - start)))
+        assert rates[start:] == pytest.approx(expected)
+        assert all(a >= b for a, b in zip(rates[start:], rates[start + 1:]))
+
+
+@pytest.mark.parametrize("qualifies", [True, False])
+def test_site_gate_selects_matching_artifacts(tmp_path, monkeypatch, fake_run, qualifies):
+    val = tmp_path / "val.jsonl"
+    rows = [json.loads(line) for line in val.read_text().splitlines()]
+    for site, r in enumerate(rows):
+        r["targets"].update(state=1, site=site)
+    val.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    fake_run.states = [1, 0, 1]
+
+    def site_logits(epoch, row):
+        pred = row["targets"]["site"] if qualifies and epoch == 2 else (3 if epoch == 1 else 0)
+        return dict(site=np.eye(4)[pred] * epoch)
+
+    fake_run.val_logits = site_logits
+    out = tmp_path / "out"
+    run_cli(monkeypatch, out, "--epochs", "3")
+    best = 2 if qualifies else 1
+    for f in ("adapter/adapter_model.safetensors", "jev_heads.pt"):
+        assert (out / f).read_text() == str(best)
+    report = json.loads((out / "validation.json").read_text())
+    meta = json.loads((out / "train_meta.json").read_text())
+    assert report["best_epoch"] == meta["best_epoch"] == best
+    assert report["qualified_best_epoch"] == meta["qualified_best_epoch"] == (2 if qualifies else None)
+    assert report["selection_score"] == meta["best_selection_score"] == (0 if qualifies else 1)
+    history = report["epoch_metrics"]
+    assert [e["epoch"] for e in history] == [1, 2, 3]
+    assert [e["selection_score"] for e in history] == [1, 0, 1]
+    assert [e["site_gate_passed"] for e in history] == [False, qualifies, False]
+    assert all(e["site_diagnostics"]["n"] == 2 for e in history)
+    assert history[1]["site_diagnostics"]["logit_std"] == ([1, 1, 0, 0] if qualifies else [0] * 4)
+    for key in ("metrics", "site_diagnostics", "site_gate_passed", "aux_auroc"):
+        assert report[key] == history[best - 1][key]
+    predictions = [json.loads(line) for line in (out / "val_predictions.jsonl").read_text().splitlines()]
+    assert [p["logits"]["state"] for p in predictions] == [[2, 0, 0] if qualifies else [0, 1, 0]] * 2
+    assert [p["prediction"]["site"]["value"] for p in predictions] == (
+        ["标距内", "标距外非根部"] if qualifies else ["无法判断"] * 2)
+
+
+def test_validate_empty_diagnostics(fake_run):
+    report, predictions = train.validate(fake_run.model, None, [], "cpu")
+    assert predictions == [] and report["site_diagnostics"]["logit_std"] == []
+    assert report["site_gate_passed"] is False and report["aux_auroc"] == {"视频异常": None, "界面分离": None}
+
+
+def test_validate_aux_auroc_uses_masked_raw_logits(tmp_path, fake_run):
+    template = load_rows(tmp_path / "val.jsonl", 0, "val")[0]
+    rows = []
+    for composite, target, mask, scores in [(True, 0, 1, [1000, 1001]), (True, 1, 1, [1001, 1000]),
+                                            (True, 1, 0, [-1, 2000]), (False, 0, 1, [1000, -1])]:
+        targets = dict(template["targets"], aux=[target, target, 0, 0], aux_mask=[mask, mask, 1, 1])
+        rows.append(dict(template, is_composite=composite, targets=targets, scores=scores))
+    fake_run.val_logits = lambda epoch, row: dict(aux=np.array([*row["scores"], 0, 0]))
+    fake_run.model.train()
+    report, _ = train.validate(fake_run.model, None, rows, "cpu")
+    assert report["aux_auroc"] == {"视频异常": 1.0, "界面分离": 0.0}
 
 
 @pytest.mark.parametrize("norm", [float("nan"), float("inf")])

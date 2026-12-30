@@ -6,7 +6,8 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from script.jev_cls.eval_metrics import aggregate_metrics, fit_temperature, probabilities
+from script.jev_cls.eval_metrics import (aggregate_metrics, binary_auroc, fit_temperature, probabilities,
+                                       site_collapse_diagnostics)
 from script.jev_cls.schema import DISABLED_SLOTS, HEAD_SPECS, SCHEMA_VERSION, decode_and_gate_predictions, schema_sha256
 from script.jev_cls.serve_fastapi import create_app
 
@@ -65,6 +66,37 @@ def row(sid, truth, pred, mat="复材", delam=1, unclamped=0, explosive=0, aux_m
                 targets=dict(state=truth[0], mode=truth[1], site=truth[2],
                              aux=[0, delam, unclamped, explosive], aux_mask=list(aux_mask)),
                 prediction=decode_and_gate_predictions(p, mat == "复材"), **meta)
+
+
+def test_binary_auroc():
+    y = [0, 1, 0, 1]
+    assert binary_auroc(y, [-1, 1, 0, 2]) == 1.0
+    assert binary_auroc(y, [1, -1, 0, -2]) == 0.0
+    assert binary_auroc(y, [4] * 4) == 0.5
+    assert binary_auroc(y, [0, 1, 1, 2]) == 0.875
+    for targets in ([], [0, 0], [1, 1]):
+        assert binary_auroc(targets, targets) is None
+    for targets, scores in [([0], []), ([1], [np.nan]), ([0, 1], [np.inf, 2]), ([np.nan], [0])]:
+        with pytest.raises(ValueError):
+            binary_auroc(targets, scores)
+
+
+@pytest.mark.parametrize("sites,correct,passed", [
+    ([3, 3, 3], 0, False), ([0, 0, 0], 2, False), ([1, 2, 0], 0, False), ([0, 1, 1], 2, True),
+])
+def test_site_collapse_diagnostics(sites, correct, passed):
+    excluded = [row("pre", (0, 0, 0), (1, 0, 2)), row("masked", (1, 0, -100), (1, 0, 2))]
+    empty = site_collapse_diagnostics(excluded)
+    assert empty["n"] == 0 and empty["passed"] is False and empty["majority_baseline"] is None
+    assert empty["pred_histogram"] == [0] * 4 and all(v is None for v in empty["per_class_recall"].values())
+    rows = [row("post", (1, 0, t), (0, 0, p)) for t, p in zip([0, 0, 1], sites)]
+    diag = site_collapse_diagnostics(rows + excluded)
+    assert diag["n"] == 3 and diag["majority_baseline"] == 2 / 3
+    assert diag["pred_histogram"] == [sites.count(i) for i in range(4)]
+    assert diag["unique_pred_classes"] == len(set(sites))
+    assert diag["correct"] == correct and diag["passed"] is passed
+    if passed:
+        assert diag["per_class_recall"] == {"标距内": 0.5, "标距外非根部": 1.0, "夹持根部": None, "无法判断": None}
 
 
 def test_conditional_and_triggered_denominators():
