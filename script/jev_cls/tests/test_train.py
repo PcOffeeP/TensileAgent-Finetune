@@ -1,7 +1,14 @@
+from contextlib import nullcontext
+import hashlib
 import json
+import sys
+from types import SimpleNamespace
+from unittest.mock import Mock, call
 
+import numpy as np
 import pytest
 
+from script.jev_cls import train
 from script.jev_cls.train import load_rows
 
 
@@ -108,3 +115,188 @@ def test_non_uniform_streaming_timestamps_preserved_in_processor_metadata(tmp_pa
     assert meta["fps"] == 1000000
     assert meta["frames_indices"] == expected_indices
     assert meta["total_num_frames"] == expected_indices[-1] + 1
+
+
+def run_cli(monkeypatch, out, *extra):
+    root = out.parent
+    monkeypatch.setattr(sys, "argv", ["train", "--model-path", str(root / "model"), "--fold", "0",
+                                     "--train-jsonl", str(root / "train.jsonl"), "--val-jsonl", str(root / "val.jsonl"),
+                                     "--output-dir", str(out), "--epochs", "2", *extra])
+    train.main()
+
+
+def test_output_guard_before_loading_or_writing(tmp_path, monkeypatch):
+    target = tmp_path / "target"
+    target.mkdir()
+    link = tmp_path / "alias"
+    link.symlink_to(target, target_is_directory=True)
+    for path in (link, link / "child"):
+        with pytest.raises(ValueError, match="symlink"):
+            run_cli(monkeypatch, path)
+    assert not list(target.iterdir())
+    (target / "jev_heads.pt").write_bytes(b"old")
+    with pytest.raises(ValueError, match="non-empty"):
+        run_cli(monkeypatch, target)
+    assert (target / "jev_heads.pt").read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("flag,value", [("--grad-accum-steps", "0"), ("--log-every", "0"),
+                                        ("--max-grad-norm", "0"), ("--max-grad-norm", "nan"),
+                                        ("--weight-decay", "-0.1"), ("--weight-decay", "inf")])
+def test_invalid_training_options(tmp_path, monkeypatch, flag, value):
+    with pytest.raises(SystemExit) as exc:
+        run_cli(monkeypatch, tmp_path / "out", flag, value)
+    assert exc.value.code == 2 and not (tmp_path / "out").exists()
+
+
+@pytest.fixture
+def fake_run(tmp_path, monkeypatch):
+    targets = dict(state=0, mode=3, site=3, aux=[0]*4, aux_mask=[1, 0, 1, 1], is_pre_fracture_warning=False)
+    row = dict(fold="fold_0", recent_k=4, stage="pre", t_end=1.0, frame_timestamps=[0.5],
+               frames=["f.png"], material_type="金属", targets=targets, authoritative_mode="脆性断裂",
+               t_frac_post=2.0, review_override=True)
+    for split, sid, n in (("train", "video_0002", 3), ("val", "video_0001", 2)):
+        (tmp_path / f"{split}.jsonl").write_text((json.dumps(dict(row, source_id=sid)) + "\n") * n)
+
+    model, body, head, opt = Mock(), Mock(), Mock(), Mock()
+    model.temperatures = {}
+    model.to.return_value = model
+    model.named_parameters.return_value = [("backbone.lora", body), ("head", head)]
+    events = []
+    run = SimpleNamespace(model=model, body=body, opt=opt, events=events, states=[0, 1], norm=0.8)
+
+    class Loss:
+        def __truediv__(self, divisor):
+            return SimpleNamespace(backward=lambda: events.append(("backward", divisor)),
+                                   detach=lambda: 6.0 / divisor)
+
+    model.compute_loss.return_value = Loss()
+    body.requires_grad_.side_effect = lambda flag: setattr(body, "active", flag)
+
+    def forward(model, processor, row, device):
+        if row["source_id"] == "video_0002":
+            assert model.train.call_count == model.eval.call_count + 1
+            events.append(("forward", body.active))
+            return {}
+        assert model.train.call_count == model.eval.call_count
+        epoch = model.eval.call_count
+        state = run.states[epoch - 1]
+        vectors = dict(state=np.eye(3)[state] * epoch, mode=np.eye(4)[3], site=np.eye(4)[3], aux=np.zeros(4))
+        result = {}
+        for h, values in vectors.items():
+            tensor = Mock()
+            tensor.float.return_value.cpu.return_value.numpy.return_value = values.astype(np.float32)
+            result[h] = [tensor]
+        return result
+
+    def save(path):
+        assert body.active
+        (path / "adapter").mkdir(exist_ok=True)
+        for f in ("adapter/adapter_model.safetensors", "jev_heads.pt"):
+            (path / f).write_text(str(model.eval.call_count))
+
+    def adam(groups, weight_decay):
+        opt.param_groups = groups
+        run.decay = weight_decay
+        return opt
+
+    def clip(params, max_norm):
+        assert list(params) == [body, head]
+        events.append(("clip", max_norm))
+        return run.norm
+
+    model.save_jev_artifact.side_effect = save
+    opt.step.side_effect = lambda: events.append("step")
+    opt.zero_grad.side_effect = lambda set_to_none: events.append(("zero", set_to_none))
+    torch = Mock()
+    torch.inference_mode = nullcontext
+    torch.optim.AdamW.side_effect = adam
+    torch.nn.utils.clip_grad_norm_.side_effect = clip
+    torch.cuda.max_memory_allocated.return_value = 2**20
+    torch.cuda.max_memory_reserved.return_value = 2**21
+    run.torch = torch
+    factory = Mock()
+    factory.from_pretrained_qwen3_vl.return_value = model
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(AutoProcessor=Mock()))
+    monkeypatch.setitem(sys.modules, "script.jev_cls.model", SimpleNamespace(Qwen3VLMultiHeadJev=factory))
+    monkeypatch.setattr(train, "forward_row", forward)
+    return run
+
+
+@pytest.mark.parametrize("states,best", [([0, 1], 1), ([0, 0], 1), ([1, 0], 2)])
+def test_best_epoch_artifacts_and_accumulation(tmp_path, monkeypatch, fake_run, states, best, capsys):
+    run = fake_run
+    run.states = states
+    out = tmp_path / "out"
+    out.mkdir()
+    run_cli(monkeypatch, out, "--grad-accum-steps", "2", "--log-every", "1", "--seed", "71",
+            "--weight-decay", "0.03", "--max-grad-norm", "2.5")
+    assert run.model.train.call_count == run.model.eval.call_count == 2
+    run.torch.manual_seed.assert_called_once_with(71)
+    run.torch.cuda.manual_seed_all.assert_called_once_with(71)
+    assert run.decay == 0.03
+    expected = []
+    for update, size in enumerate([2, 1, 2, 1]):
+        expected += [("forward", update >= 1), ("backward", size)] * size
+        expected += [("clip", 2.5), "step", ("zero", True)]
+    assert run.events == expected
+    assert run.model.save_jev_artifact.call_args_list == [call(out)] * best
+    for f in ("adapter/adapter_model.safetensors", "jev_heads.pt"):
+        assert (out / f).read_text() == str(best)
+    report = json.loads((out / "validation.json").read_text())
+    assert report["best_epoch"] == best and report["in_sample_calibration"] is True
+    assert report["selection_score"] == report["uncalibrated_state_macro_f1"] == report["metrics"]["state"]["macro_f1"] == 1
+    assert [e["selection_score"] for e in report["epoch_metrics"]] == [1 - s for s in states]
+    assert report["calibration"]["aux"]["temperature"] == [1.0] * 4
+    assert isinstance(report["calibration"]["state"]["temperature"], float)
+    predictions = [json.loads(line) for line in (out / "val_predictions.jsonl").read_text().splitlines()]
+    assert len(predictions) == 2
+    for p in predictions:
+        assert "frames" not in p and p["targets"]["aux_mask"] == [1, 0, 1, 1]
+        assert p["review_override"] and p["is_pre_fracture_warning"] is False
+        assert p["logits"]["state"] == [best, 0, 0] and p["prediction"]["state"]["value"] == "未断裂"
+        assert p["fold"] == "fold_0" and p["recent_k"] == 4 and p["frame_timestamps"] == [0.5]
+        for h, stats in report["calibration"].items():
+            assert p["probs"][h] == pytest.approx(train.probabilities(h, p["logits"][h], stats["temperature"]))
+    log = (out / "trainer_log.jsonl").read_text()
+    assert capsys.readouterr().out == log
+    entries = [json.loads(line) for line in log.splitlines()]
+    assert [e["sample_step"] for e in entries] == [2, 3, 5, 6]
+    assert [e["update_step"] for e in entries] == [1, 2, 3, 4]
+    assert [e["lora_active"] for e in entries] == [False, True, True, True]
+    assert all(e["loss"] == 6 and e["grad_norm"] == 0.8 for e in entries)
+    assert entries[-1]["eta_s"] == 0
+    meta = json.loads((out / "train_meta.json").read_text())
+    assert meta["best_epoch"] == best and meta["best_selection_score"] == 1
+    assert meta["peak_alloc_mib"] == 1 and meta["peak_reserved_mib"] == 2
+    assert meta["hyperparams"]["seed"] == 71 and meta["dtype"] == "bfloat16" and meta["fold"] == 0
+    for split, n in (("train", 3), ("val", 2)):
+        path = tmp_path / f"{split}.jsonl"
+        assert meta[f"{split}_jsonl"] == dict(path=str(path.resolve()), n=n,
+                                             sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+@pytest.mark.parametrize("norm", [float("nan"), float("inf")])
+def test_nonfinite_gradient_stops_before_step(tmp_path, monkeypatch, fake_run, norm):
+    fake_run.norm = norm
+    with pytest.raises(RuntimeError, match="non-finite gradient"):
+        run_cli(monkeypatch, tmp_path / "out")
+    fake_run.opt.step.assert_not_called()
+    fake_run.model.save_jev_artifact.assert_not_called()
+
+
+def test_masked_selection_fallback_and_full_warmup(tmp_path, monkeypatch, fake_run):
+    val = tmp_path / "val.jsonl"
+    row = json.loads(val.read_text().splitlines()[0])
+    row["targets"]["state"] = -100
+    val.write_text(json.dumps(row))
+    out = tmp_path / "out"
+    run_cli(monkeypatch, out, "--head-warmup-ratio", "1")
+    report = json.loads((out / "validation.json").read_text())
+    assert report["selection_score"] == -1.0 and report["uncalibrated_state_macro_f1"] is None
+    assert report["best_epoch"] == 1
+    fake_run.model.save_jev_artifact.assert_called_once_with(out)
+    assert fake_run.events.count(("forward", False)) == 6
+    assert fake_run.decay == 0.01
+    fake_run.torch.manual_seed.assert_called_once_with(42)

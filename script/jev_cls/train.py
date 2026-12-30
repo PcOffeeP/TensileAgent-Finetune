@@ -6,16 +6,20 @@ Integer state/mode/site/aux targets are also accepted. Include authoritative_mod
 and t_frac_post for validation warning metrics. Run with python -m script.jev_cls.train.
 """
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
 import random
+import subprocess
+import time
 
 import numpy as np
 from PIL import Image
 
+from script.checks.output_guard import assert_safe_output_path
 from script.data_split.exclusions import assert_training_ids_allowed, load_dev_exclusions
-from .eval_metrics import aggregate_metrics, fit_temperature, probabilities
+from .eval_metrics import aggregate_metrics, fit_temperature, probabilities, state_metrics
 from .runtime import encode_video
 from .schema import HEAD_SPECS, MATERIALS, decode_and_gate_predictions
 
@@ -106,7 +110,7 @@ def load_rows(path, fold, split):
     return rows
 
 
-def optimizer_for(model, lora_lr, head_lr):
+def optimizer_for(model, lora_lr, head_lr, weight_decay=0.01):
     import torch
 
     body, heads = [], []
@@ -115,7 +119,8 @@ def optimizer_for(model, lora_lr, head_lr):
             if p.dtype == torch.float16:
                 raise ValueError(f"trainable parameter {name!r} uses raw float16; use bfloat16 or float32")
             (body if name.startswith("backbone.") else heads).append(p)
-    return torch.optim.AdamW([dict(params=body, lr=lora_lr), dict(params=heads, lr=head_lr)])
+    return torch.optim.AdamW([dict(params=body, lr=lora_lr), dict(params=heads, lr=head_lr)],
+                             weight_decay=weight_decay)
 
 
 def forward_row(model, processor, row, device):
@@ -133,17 +138,75 @@ def validate(model, processor, rows, device):
     with torch.inference_mode():
         logits = [{h: v[0].float().cpu().numpy() for h, v in forward_row(model, processor, r, device).items()}
                   for r in rows]
+    raw_f1 = state_metrics((r["targets"]["state"], v["state"].argmax())
+                           for r, v in zip(rows, logits))["macro_f1"]
     calibration = {}
     for h in HEAD_SPECS:
         mask = [r["targets"]["aux_mask"] for r in rows] if h == "aux" else None
-        stats = fit_temperature(h, [v[h] for v in logits], [r["targets"][h] for r in rows], mask)
+        stats = fit_temperature(h, [v[h] for v in logits], [r["targets"][h] for r in rows], mask,
+                                per_label=h == "aux")
         model.temperatures[h] = stats["temperature"]
         calibration[h] = stats
-    scored = []
+    fields = ("source_id", "fold", "recent_k", "stage", "t_end", "frame_timestamps", "material_type",
+              "is_composite", "targets", "is_pre_fracture_warning", "authoritative_mode", "t_frac_post")
+    predictions = []
     for r, v in zip(rows, logits):
-        probs = {h: probabilities(h, v[h], model.temperatures[h]) for h in HEAD_SPECS}
-        scored.append(dict(r, prediction=decode_and_gate_predictions(probs, r["is_composite"])))
-    return {"calibration": calibration, "metrics": aggregate_metrics(scored)}
+        probs = {h: probabilities(h, v[h], model.temperatures[h]).tolist() for h in HEAD_SPECS}
+        predictions.append(dict({k: r.get(k) for k in fields}, review_override=r.get("review_override", False),
+                                logits={h: a.tolist() for h, a in v.items()}, probs=probs,
+                                prediction=decode_and_gate_predictions(probs, r["is_composite"])))
+    report = dict(calibration=calibration, in_sample_calibration=True, metrics=aggregate_metrics(predictions),
+                  uncalibrated_state_macro_f1=raw_f1, selection_score=raw_f1 if raw_f1 is not None else -1.0)
+    return report, predictions
+
+
+def train_epoch(model, processor, train, device, opt, args, epoch, start, log):
+    import torch
+
+    model.train()
+    updates_per_epoch = math.ceil(len(train) / args.grad_accum_steps)
+    total_updates = args.epochs * updates_per_epoch
+    warmup_updates = math.floor(args.head_warmup_ratio * args.epochs * updates_per_epoch)
+    params = [p for group in opt.param_groups for p in group["params"]]
+    update_step = (epoch - 1) * updates_per_epoch
+    for i in range(0, len(train), args.grad_accum_steps):
+        active = update_step >= warmup_updates
+        if i == 0 or update_step == warmup_updates:
+            for p in opt.param_groups[0]["params"]:
+                p.requires_grad_(active)
+        group = train[i:i + args.grad_accum_steps]
+        group_loss = 0.0
+        for row in group:
+            logits = forward_row(model, processor, row, device)
+            targets = {h: torch.tensor([v], device=device) for h, v in row["targets"].items()}
+            loss = model.compute_loss(logits, targets) / len(group)
+            loss.backward()
+            group_loss += loss.detach()
+        norm = float(torch.nn.utils.clip_grad_norm_(params, args.max_grad_norm))
+        if not math.isfinite(norm):
+            raise RuntimeError(f"non-finite gradient norm {norm} before update {update_step + 1}")
+        opt.step()
+        opt.zero_grad(set_to_none=True)
+        update_step += 1
+        if update_step % args.log_every == 0 or update_step % updates_per_epoch == 0:
+            elapsed = time.monotonic() - start
+            entry = dict(epoch=epoch, sample_step=(epoch - 1) * len(train) + i + len(group),
+                         update_step=update_step, loss=float(group_loss), grad_norm=norm, lora_active=active,
+                         elapsed_s=elapsed, eta_s=elapsed * (total_updates - update_step) / update_step)
+            line = json.dumps(entry, allow_nan=False)
+            print(line, file=log, flush=True)
+            print(line, flush=True)
+    # save_jev_artifact includes unfrozen visual merger parameters by requires_grad.
+    for p in opt.param_groups[0]["params"]:
+        p.requires_grad_(True)
+
+
+def _write_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+
+
+def _input_meta(path, rows):
+    return dict(path=str(path.resolve()), n=len(rows), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
 
 def main():
@@ -157,43 +220,69 @@ def main():
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--dtype", choices=("bfloat16", "float32", "float16"), default="bfloat16")
     parser.add_argument("--unfreeze-merger", action="store_true")
+    parser.add_argument("--grad-accum-steps", type=int, default=1)
+    parser.add_argument("--max-grad-norm", type=float, default=1.0)
+    parser.add_argument("--weight-decay", type=float, default=0.01)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--log-every", type=int, default=20)
     args = parser.parse_args()
+    if args.grad_accum_steps < 1 or args.log_every < 1:
+        parser.error("--grad-accum-steps and --log-every must be >= 1")
+    if not 0 < args.max_grad_norm < math.inf or not 0 <= args.weight_decay < math.inf:
+        parser.error("--max-grad-norm must be positive and --weight-decay nonnegative, both finite")
     if args.epochs < 1 or not 0 <= args.head_warmup_ratio <= 1 or min(args.head_lr, args.lora_lr) <= 0:
         parser.error("invalid epochs, warmup ratio or learning rate")
     if args.dtype == "float16" and args.unfreeze_merger:
         parser.error("--dtype float16 with --unfreeze-merger is unsupported without GradScaler; use bfloat16 or float32")
+    out = assert_safe_output_path(args.output_dir)
+    if out.exists() and any(out.iterdir()):
+        raise ValueError(f"non-empty output directory: {out}")
+    out.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
     train, val = [load_rows(path, args.fold, split) for path, split in
                   ((args.train_jsonl, "train"), (args.val_jsonl, "val"))]
     import torch
     from transformers import AutoProcessor
     from .model import Qwen3VLMultiHeadJev
 
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, text=True).strip()
+    meta = dict(git_commit=commit,
+                model_path=str(args.model_path.resolve()), dtype=args.dtype, fold=args.fold,
+                hyperparams={k: v for k, v in vars(args).items()
+                             if not isinstance(v, Path) and k not in ("fold", "dtype")},
+                train_jsonl=_input_meta(args.train_jsonl, train), val_jsonl=_input_meta(args.val_jsonl, val))
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(args.seed)
+    rng = random.Random(args.seed)
     device = torch.device("cuda")
     model = Qwen3VLMultiHeadJev.from_pretrained_qwen3_vl(
         args.model_path.resolve(), dtype=args.dtype, freeze_merger=not args.unfreeze_merger).to(device)
     model.backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     processor = AutoProcessor.from_pretrained(args.model_path)
-    opt = optimizer_for(model, args.lora_lr, args.head_lr)
-    warmup = math.floor(args.head_warmup_ratio * args.epochs * len(train))
-    rng = random.Random(42)
-    model.train()
-    for epoch in range(args.epochs):
-        rng.shuffle(train)
-        for i, row in enumerate(train):
-            step = epoch * len(train) + i
-            if step == 0 or step == warmup:
-                for p in opt.param_groups[0]["params"]:
-                    p.requires_grad_(step >= warmup)
-            opt.zero_grad(set_to_none=True)
-            logits = forward_row(model, processor, row, device)
-            targets = {h: torch.tensor([v], device=device) for h, v in row["targets"].items()}
-            model.compute_loss(logits, targets).backward()
-            opt.step()
-    for p in opt.param_groups[0]["params"]:
-        p.requires_grad_(True)
-    report = validate(model, processor, val, device)
-    model.save_jev_artifact(args.output_dir)
-    (args.output_dir / "validation.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    opt = optimizer_for(model, args.lora_lr, args.head_lr, args.weight_decay)
+    best_score, epoch_metrics = -math.inf, []
+    with (out / "trainer_log.jsonl").open("w", encoding="utf-8") as log:
+        for epoch in range(1, args.epochs + 1):
+            rng.shuffle(train)
+            train_epoch(model, processor, train, device, opt, args, epoch, start, log)
+            report, predictions = validate(model, processor, val, device)
+            score = report["selection_score"]
+            epoch_metrics.append(dict(epoch=epoch, selection_score=score, metrics=report["metrics"]))
+            if score > best_score:
+                best_score, best_epoch, best_report = score, epoch, report
+                model.save_jev_artifact(out)
+                _write_json(out / "validation.json", dict(report, best_epoch=epoch))
+                with (out / "val_predictions.jsonl").open("w", encoding="utf-8") as file:
+                    for prediction in predictions:
+                        print(json.dumps(prediction, ensure_ascii=False, allow_nan=False), file=file)
+    _write_json(out / "validation.json", dict(best_report, best_epoch=best_epoch, epoch_metrics=epoch_metrics))
+    meta.update(best_epoch=best_epoch, best_selection_score=best_score, elapsed_s=time.monotonic() - start,
+                peak_alloc_mib=torch.cuda.max_memory_allocated() / 2**20,
+                peak_reserved_mib=torch.cuda.max_memory_reserved() / 2**20)
+    _write_json(out / "train_meta.json", meta)
 
 
 if __name__ == "__main__":

@@ -232,3 +232,40 @@ def test_http_contract_and_png_requests(monkeypatch):
     openapi_paths = client.app.openapi()["paths"]
     for method, route in documented:
         assert route in openapi_paths and method.lower() in openapi_paths[route]
+
+
+def test_per_label_temperature_skips_masked_single_class_and_empty():
+    z = [[-8, 8, 5, -3], [-7, 7, 4, 3], [8, -8, 3, 0]]
+    y = [[0, 1, 0, 0], [0, 1, 1, 1], [1, 0, 1, 0]]
+    mask = [[1, 1, 0, 1], [1, 1, 0, 1], [0, 0, 0, 0]]
+    result = fit_temperature("aux", z, y, mask, per_label=True)
+    assert result["temperature"][:3] == [1.0, 1.0, 1.0]
+    for label in ("视频异常", "界面分离"):
+        stats = result["per_label"][label]
+        assert stats["temperature"] == 1.0 and stats["n"] == 2
+        assert stats["skipped_reason"] == "single_class"
+        assert stats["before"] == stats["after"] and stats["before"]["nll"] > 0
+    assert result["per_label"]["未夹紧"] == dict(temperature=1.0, n=0, before=None, after=None,
+                                               skipped_reason="no_valid_samples")
+    assert result["temperature"][3] < 1 and "skipped_reason" not in result["per_label"]["爆炸性断裂"]
+    empty = fit_temperature("aux", z, y, np.zeros_like(mask), per_label=True)
+    assert empty["before"] is empty["after"] is None
+    assert all(col["skipped_reason"] == "no_valid_samples" for col in empty["per_label"].values())
+
+
+def test_state_confusion_and_zero_positive_video_anomaly():
+    rows = [row("A", (0, 3, 3), (0,), aux_pred=(0.8, 0.1, 0.1, 0.1)),
+            row("B", (0, 3, 3), (1,)), row("C", (1, 0, 0), (1,)),
+            row("D", (-100, -100, -100), (2,), aux_mask=(0, 0, 0, 0))]
+    report = aggregate_metrics(rows)
+    assert report["state"] == dict(confusion_matrix=[[1, 1, 0], [0, 1, 0], [0, 0, 0]],
+                                   accuracy=dict(correct=2, n=3, rate=2/3),
+                                   per_class_f1={"未断裂": 2/3, "发生断裂": 2/3, "无法判断": None}, macro_f1=2/3)
+    assert report["video_anomaly"] == dict(n=3, positive_sources=0, tp=0, fp=1, fn=0,
+                                          precision=0.0, recall=None, f1=None)
+    assert aggregate_metrics(rows[-1:])["state"]["macro_f1"] is None
+    predicted_only = aggregate_metrics(rows[:2])["state"]
+    assert predicted_only["per_class_f1"]["发生断裂"] == 0
+    assert predicted_only["macro_f1"] == 1/3
+    rows[0]["targets"]["aux"][0] = 1
+    assert aggregate_metrics(rows)["video_anomaly"]["f1"] == 1
