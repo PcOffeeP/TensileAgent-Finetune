@@ -1,0 +1,6121 @@
+{
+  "version": 2,
+  "sources": [
+    {
+      "source_id": "video_0001",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1213,
+      "duration_sec": 40.433333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1164,
+      "fracture_frame_post": 1165,
+      "t_frac_pre": 38.8,
+      "t_frac_post": 38.833333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 32.9,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          39.833333,
+          40.1
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          1150
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:40:44.019699+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          39.833333,
+          40.1
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 39.833333,
+          "end": 40.1,
+          "type": "severe_occlusion",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0002",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 194,
+      "duration_sec": 6.466666,
+      "source_state": "未断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": null,
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:21:31.081516+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": true,
+      "unclamped_start_sec": 5.766667,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "是",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0003",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 912,
+      "duration_sec": 30.4,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 786,
+      "fracture_frame_post": 787,
+      "t_frac_pre": 26.2,
+      "t_frac_post": 26.233333,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:21:59.500302+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0004",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 5657,
+      "duration_sec": 188.566666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5510,
+      "fracture_frame_post": 5511,
+      "t_frac_pre": 183.666667,
+      "t_frac_post": 183.7,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": true,
+      "t_necking_start": null,
+      "delamination_start_sec": 183.7,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "mode_conflict_in_reviews"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          300
+        ],
+        [
+          2448,
+          3048
+        ],
+        [
+          5527,
+          5657
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:22:19.031577+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0007",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1530,
+      "duration_sec": 51.0,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1484,
+      "fracture_frame_post": 1485,
+      "t_frac_pre": 49.466667,
+      "t_frac_post": 49.5,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 46.3,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          47.666667
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          1470
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:42:54.976741+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 47.666667,
+          "type": "lower_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0009",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 5767,
+      "duration_sec": 192.233333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5651,
+      "fracture_frame_post": 5652,
+      "t_frac_pre": 188.366667,
+      "t_frac_post": 188.4,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": true,
+      "t_necking_start": null,
+      "delamination_start_sec": 188.4,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          600
+        ],
+        [
+          2518,
+          3118
+        ],
+        [
+          5037,
+          5637
+        ],
+        [
+          5668,
+          5767
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:22:49.716152+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0011",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 457,
+      "duration_sec": 15.233333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 403,
+      "fracture_frame_post": 404,
+      "t_frac_pre": 13.433333,
+      "t_frac_post": 13.466667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 0.766667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          3.0,
+          5.733333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          300
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:43:57.977274+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 3.0,
+          "end": 5.733333,
+          "type": "upper_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0012",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 414,
+      "duration_sec": 13.8,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 404,
+      "fracture_frame_post": 405,
+      "t_frac_pre": 13.466667,
+      "t_frac_post": 13.5,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          4.633333,
+          5.533333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "unfractured_ductile_without_necking_check"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          390
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:45:14.926417+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 4.633333,
+          "end": 5.533333,
+          "type": "frame_jump",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0013",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1294,
+      "duration_sec": 43.133333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1280,
+      "fracture_frame_post": 1281,
+      "t_frac_pre": 42.666667,
+      "t_frac_post": 42.7,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 34.966667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:22:28.306348+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0014",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 160,
+      "duration_sec": 5.333333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 143,
+      "fracture_frame_post": 144,
+      "t_frac_pre": 4.766667,
+      "t_frac_post": 4.8,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          129
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:45:26.728738+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0015",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "其他(编织结构)",
+      "fps": 30.0,
+      "total_frames": 495,
+      "duration_sec": 16.5,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": 14.766667,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          8.5,
+          15.2
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:47:08.741621+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 8.5,
+          "end": 15.2,
+          "type": "upper_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0016",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 384,
+      "duration_sec": 12.8,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 369,
+      "fracture_frame_post": 370,
+      "t_frac_pre": 12.3,
+      "t_frac_post": 12.333333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 0.0,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          355
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:48:13.160131+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0017",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 6322,
+      "duration_sec": 210.733333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 6207,
+      "fracture_frame_post": 6208,
+      "t_frac_pre": 206.9,
+      "t_frac_post": 206.933333,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "夹持根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": true,
+      "t_necking_start": null,
+      "delamination_start_sec": 207.166667,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          600
+        ],
+        [
+          2796,
+          3396
+        ],
+        [
+          6224,
+          6322
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:23:07.968711+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0020",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 919,
+      "duration_sec": 30.633333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 770,
+      "fracture_frame_post": 771,
+      "t_frac_pre": 25.666667,
+      "t_frac_post": 25.7,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": true,
+      "t_necking_start": null,
+      "delamination_start_sec": 29.2,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          25.666667,
+          25.7
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          156,
+          756
+        ],
+        [
+          786,
+          919
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:50:02.867149+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 25.666667,
+          "end": 25.7,
+          "type": "frame_jump",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0021",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 180,
+      "duration_sec": 6.0,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": 5.0,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 4.666667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T05:32:15.504590+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0022",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1834,
+      "duration_sec": 61.133333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1713,
+      "fracture_frame_post": 1714,
+      "t_frac_pre": 57.1,
+      "t_frac_post": 57.133333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 44.666667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          1699
+        ],
+        [
+          1729,
+          1834
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:50:21.343577+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0023",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 322,
+      "duration_sec": 10.733333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 283,
+      "fracture_frame_post": 284,
+      "t_frac_pre": 9.433333,
+      "t_frac_post": 9.466667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 1.4,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:22:50.643194+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0024",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1115,
+      "duration_sec": 37.166666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": 32.233333,
+      "fracture_range_upper_sec": 32.866667,
+      "has_delamination": false,
+      "t_necking_start": 22.633333,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          9.733333,
+          27.533333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame",
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T05:36:34.236908+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 9.733333,
+          "end": 27.533333,
+          "type": "upper_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0026",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 409,
+      "duration_sec": 13.633333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 336,
+      "fracture_frame_post": 337,
+      "t_frac_pre": 11.2,
+      "t_frac_post": 11.233333,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          1.466667
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:49:26.883548+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          0.0,
+          1.466667
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 1.466667,
+          "type": "severe_occlusion",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0027",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 5744,
+      "duration_sec": 191.5,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5659,
+      "fracture_frame_post": 5660,
+      "t_frac_pre": 188.666667,
+      "t_frac_post": 188.7,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "夹持根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": true,
+      "t_necking_start": null,
+      "delamination_start_sec": 190.5,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          39.8,
+          41.2
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:48:27.867839+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          39.8,
+          41.2
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 39.8,
+          "end": 41.2,
+          "type": "severe_occlusion",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0028",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 5494,
+      "duration_sec": 183.133333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5391,
+      "fracture_frame_post": 5392,
+      "t_frac_pre": 179.7,
+      "t_frac_post": 179.733333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 157.733333,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          4.433333,
+          36.833333
+        ],
+        [
+          54.933333,
+          61.066667
+        ],
+        [
+          87.066667,
+          99.833333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T05:40:29.652776+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          4.866667,
+          36.833333
+        ],
+        [
+          54.933333,
+          57.033333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 4.433333,
+          "end": 4.866667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 4.866667,
+          "end": 36.833333,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 54.933333,
+          "end": 57.033333,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 57.033333,
+          "end": 61.066667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 87.066667,
+          "end": 99.833333,
+          "type": "upper_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0029",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 5310,
+      "duration_sec": 177.0,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5179,
+      "fracture_frame_post": 5180,
+      "t_frac_pre": 172.633333,
+      "t_frac_post": 172.666667,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          5195,
+          5310
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:37:34.670680+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0030",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 6263,
+      "duration_sec": 208.766666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 6075,
+      "fracture_frame_post": 6076,
+      "t_frac_pre": 202.5,
+      "t_frac_post": 202.533333,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          5461,
+          6061
+        ],
+        [
+          6092,
+          6263
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:38:12.052005+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0031",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 312,
+      "duration_sec": 10.4,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "夹持根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": 5.033333,
+      "fracture_range_upper_sec": 5.366667,
+      "has_delamination": false,
+      "t_necking_start": 4.966667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T05:43:18.918541+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "has_necking",
+      "necking_site": "夹持根部",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0033",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1222,
+      "duration_sec": 40.733333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1143,
+      "fracture_frame_post": 1144,
+      "t_frac_pre": 38.1,
+      "t_frac_post": 38.133333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 16.1,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          11.8,
+          12.766667
+        ],
+        [
+          20.966667,
+          21.633333
+        ],
+        [
+          26.966667,
+          28.1
+        ],
+        [
+          40.3,
+          40.733333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          1129
+        ],
+        [
+          1159,
+          1222
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:52:34.576327+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          11.8,
+          12.766667
+        ],
+        [
+          20.966667,
+          21.633333
+        ],
+        [
+          26.966667,
+          28.1
+        ],
+        [
+          40.3,
+          40.733333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 11.8,
+          "end": 12.766667,
+          "type": "frame_jump",
+          "severe": true
+        },
+        {
+          "start": 20.966667,
+          "end": 21.633333,
+          "type": "frame_jump",
+          "severe": true
+        },
+        {
+          "start": 26.966667,
+          "end": 28.1,
+          "type": "frame_jump",
+          "severe": true
+        },
+        {
+          "start": 40.3,
+          "end": 40.733333,
+          "type": "frame_jump",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0034",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 1975,
+      "duration_sec": 65.833333,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": null,
+      "is_composite": true,
+      "fracture_range_lower_sec": 47.466667,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          47.6,
+          48.4
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          450,
+          1975
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-21T01:51:05.638716+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": true,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 47.6,
+          "end": 48.4,
+          "type": "other",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频中未见断裂现象"
+    },
+    {
+      "source_id": "video_0035",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1512,
+      "duration_sec": 50.4,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1498,
+      "fracture_frame_post": 1499,
+      "t_frac_pre": 49.933333,
+      "t_frac_post": 49.966667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 4.2,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          7.6
+        ],
+        [
+          8.733333,
+          15.666667
+        ],
+        [
+          21.0,
+          25.566667
+        ],
+        [
+          46.033333,
+          46.933333
+        ],
+        [
+          47.733333,
+          48.5
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "site_conflict_in_reviews",
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T05:46:51.300783+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 7.6,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 8.733333,
+          "end": 15.666667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 21.0,
+          "end": 25.566667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 46.033333,
+          "end": 46.933333,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 47.733333,
+          "end": 48.5,
+          "type": "upper_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0036",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 1526,
+      "duration_sec": 50.866666,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": null,
+      "is_composite": true,
+      "fracture_range_lower_sec": 0.0,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          48.9,
+          50.866666
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T07:54:23.559550+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": true,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 48.9,
+          "end": 50.866666,
+          "type": "other",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频中无可见断裂"
+    },
+    {
+      "source_id": "video_0039",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1952,
+      "duration_sec": 65.066666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1915,
+      "fracture_frame_post": 1916,
+      "t_frac_pre": 63.833333,
+      "t_frac_post": 63.866667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 47.766667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          4.7,
+          9.133333
+        ],
+        [
+          24.5,
+          28.266667
+        ],
+        [
+          34.033333,
+          38.0
+        ],
+        [
+          42.566667,
+          47.266667
+        ],
+        [
+          56.433333,
+          60.8
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:25:00.130922+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          4.7,
+          9.133333
+        ],
+        [
+          24.5,
+          28.266667
+        ],
+        [
+          34.033333,
+          38.0
+        ],
+        [
+          42.566667,
+          47.266667
+        ],
+        [
+          56.433333,
+          60.8
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 4.7,
+          "end": 9.133333,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 24.5,
+          "end": 28.266667,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 34.033333,
+          "end": 38.0,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 42.566667,
+          "end": 47.266667,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 56.433333,
+          "end": 60.8,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0040",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 821,
+      "duration_sec": 27.366666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 759,
+      "fracture_frame_post": 760,
+      "t_frac_pre": 25.3,
+      "t_frac_post": 25.333333,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": true,
+      "t_necking_start": null,
+      "delamination_start_sec": 25.333333,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "mode_conflict_in_reviews"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:38:55.229946+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": true,
+      "historical_unclamped": "否",
+      "historical_explosive": "是",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": "出现一个跳转，跳转能看到明显的视角伸长。"
+    },
+    {
+      "source_id": "video_0042",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1231,
+      "duration_sec": 41.033333,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": 37.9,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 29.166667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          37.933333,
+          41.033333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          1050
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T14:21:40.388704+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          37.933333,
+          41.033333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 37.933333,
+          "end": 41.033333,
+          "type": "frame_jump",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频最后画面跳转，"
+    },
+    {
+      "source_id": "video_0043",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 5621,
+      "duration_sec": 187.366666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5472,
+      "fracture_frame_post": 5473,
+      "t_frac_pre": 182.4,
+      "t_frac_post": 182.433333,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": true,
+      "t_necking_start": null,
+      "delamination_start_sec": 182.433333,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:39:37.902631+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0044",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 5482,
+      "duration_sec": 182.733333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5299,
+      "fracture_frame_post": 5300,
+      "t_frac_pre": 176.633333,
+      "t_frac_post": 176.666667,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": true,
+      "t_necking_start": null,
+      "delamination_start_sec": 176.633333,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          30.266667,
+          30.333333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "mode_conflict_in_reviews"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:47:32.032975+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          30.266667,
+          30.333333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 30.266667,
+          "end": 30.333333,
+          "type": "severe_occlusion",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0045",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 5601,
+      "duration_sec": 186.7,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5530,
+      "fracture_frame_post": 5531,
+      "t_frac_pre": 184.333333,
+      "t_frac_post": 184.366667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": null,
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          8.1,
+          9.533333
+        ],
+        [
+          11.866667,
+          14.8
+        ],
+        [
+          14.9,
+          18.666667
+        ],
+        [
+          24.733333,
+          28.566667
+        ],
+        [
+          34.233333,
+          38.3
+        ],
+        [
+          43.0,
+          44.733333
+        ],
+        [
+          61.033333,
+          62.0
+        ],
+        [
+          93.2,
+          94.0
+        ],
+        [
+          94.033333,
+          95.233333
+        ],
+        [
+          114.433333,
+          140.166667
+        ],
+        [
+          140.866667,
+          186.666667
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "unfractured_ductile_without_necking_check"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:14:18.358605+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          43.0,
+          44.733333
+        ],
+        [
+          94.033333,
+          95.233333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 8.1,
+          "end": 9.533333,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 11.866667,
+          "end": 14.8,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 14.9,
+          "end": 18.666667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 24.733333,
+          "end": 28.566667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 34.233333,
+          "end": 38.3,
+          "type": "lower_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 43.0,
+          "end": 44.733333,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 61.033333,
+          "end": 62.0,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 93.2,
+          "end": 94.0,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 94.033333,
+          "end": 95.233333,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 114.433333,
+          "end": 140.166667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 140.866667,
+          "end": 186.666667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "上夹具不在视频中，导致位置不确定。"
+    },
+    {
+      "source_id": "video_0046",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 176,
+      "duration_sec": 5.8666659999999995,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 157,
+      "fracture_frame_post": 158,
+      "t_frac_pre": 5.233333,
+      "t_frac_post": 5.266667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 0.0,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          116
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T14:24:23.205362+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0047",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 2449,
+      "duration_sec": 81.633333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1973,
+      "fracture_frame_post": 1974,
+      "t_frac_pre": 65.766667,
+      "t_frac_post": 65.8,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          65.766667,
+          65.8
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:26:03.895466+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 65.766667,
+          "end": 65.8,
+          "type": "frame_jump",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0048",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 731,
+      "duration_sec": 24.366666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 652,
+      "fracture_frame_post": 653,
+      "t_frac_pre": 21.733333,
+      "t_frac_post": 21.766667,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "夹持根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          23.133333,
+          24.366666
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:15:55.610751+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          23.133333,
+          24.366666
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 23.133333,
+          "end": 24.366666,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0049",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 5261,
+      "duration_sec": 175.366666,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": null,
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          167.233333,
+          168.5
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:42:52.500345+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 167.233333,
+          "end": 168.5,
+          "type": "blur_low_res",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频无可见的断裂行为"
+    },
+    {
+      "source_id": "video_0050",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "其他(无机非)",
+      "fps": 30.0,
+      "total_frames": 1609,
+      "duration_sec": 53.633333,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": 30.9,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:31:12.539526+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0051",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 279,
+      "duration_sec": 9.3,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 225,
+      "fracture_frame_post": 226,
+      "t_frac_pre": 7.5,
+      "t_frac_post": 7.533333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 6.5,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          211
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T14:24:47.603922+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0052",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 301,
+      "duration_sec": 10.033333,
+      "source_state": "未断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": null,
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:43:07.916509+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0053",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 4569,
+      "duration_sec": 152.3,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 4445,
+      "fracture_frame_post": 4446,
+      "t_frac_pre": 148.166667,
+      "t_frac_post": 148.2,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": true,
+      "t_necking_start": null,
+      "delamination_start_sec": 148.166667,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          26.7,
+          28.466667
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:46:51.182414+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          26.7,
+          28.466667
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 26.7,
+          "end": 28.466667,
+          "type": "severe_occlusion",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0054",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 2370,
+      "duration_sec": 79.0,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": 74.433333,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          13.666667
+        ],
+        [
+          30.833333,
+          36.5
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:34:33.087755+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "unjudgeable",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          30.833333,
+          36.5
+        ]
+      ],
+      "requires_anomaly_span": true,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 13.666667,
+          "type": "lower_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 30.833333,
+          "end": 36.5,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频清晰度过低，导致断裂情况不清晰。"
+    },
+    {
+      "source_id": "video_0055",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 291,
+      "duration_sec": 9.7,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 265,
+      "fracture_frame_post": 266,
+      "t_frac_pre": 8.833333,
+      "t_frac_post": 8.866667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          2.066667
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:27:20.278960+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 2.066667,
+          "type": "blur_low_res",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0056",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 2208,
+      "duration_sec": 73.6,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": null,
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          51.8,
+          73.6
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T08:53:40.035425+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          51.8,
+          53.3
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 51.8,
+          "end": 53.3,
+          "type": "other",
+          "severe": true
+        },
+        {
+          "start": 53.266667,
+          "end": 73.6,
+          "type": "other",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "这边无可见的断裂现象"
+    },
+    {
+      "source_id": "video_0057",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1134,
+      "duration_sec": 37.8,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1037,
+      "fracture_frame_post": 1038,
+      "t_frac_pre": 34.566667,
+      "t_frac_post": 34.6,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 6.433333,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:27:51.075857+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0058",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 177,
+      "duration_sec": 5.8999999999999995,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": null,
+      "is_composite": false,
+      "fracture_range_lower_sec": 5.1,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 0.0,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          5.266667,
+          5.8999999999999995
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:35:25.519271+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          5.266667,
+          5.8999999999999995
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 5.266667,
+          "end": 5.8999999999999995,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频最后发生画面的偏移，导致断裂现象不可见。"
+    },
+    {
+      "source_id": "video_0059",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1070,
+      "duration_sec": 35.666666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 955,
+      "fracture_frame_post": 956,
+      "t_frac_pre": 31.833333,
+      "t_frac_post": 31.866667,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "夹持根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          971,
+          1070
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T14:54:43.300474+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0060",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 279,
+      "duration_sec": 9.3,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 187,
+      "fracture_frame_post": 188,
+      "t_frac_pre": 6.233333,
+      "t_frac_post": 6.266667,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          0.833333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:29:58.790809+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 0.833333,
+          "type": "camera_shift",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0061",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1395,
+      "duration_sec": 46.5,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1355,
+      "fracture_frame_post": 1356,
+      "t_frac_pre": 45.166667,
+      "t_frac_post": 45.2,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 7.666667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          6.766667
+        ],
+        [
+          9.566667,
+          15.666667
+        ],
+        [
+          43.5,
+          45.166667
+        ],
+        [
+          46.066667,
+          46.5
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "site_conflict_in_reviews",
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:38:13.954036+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          46.066667,
+          46.5
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 6.766667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 9.566667,
+          "end": 15.666667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 43.5,
+          "end": 45.166667,
+          "type": "blur_low_res",
+          "severe": false
+        },
+        {
+          "start": 46.066667,
+          "end": 46.5,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0064",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 2248,
+      "duration_sec": 74.933333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 2058,
+      "fracture_frame_post": 2059,
+      "t_frac_pre": 68.6,
+      "t_frac_post": 68.633333,
+      "authoritative_mode": "无法判断",
+      "authoritative_site": "夹持根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          68.966667,
+          74.933333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T12:42:31.371676+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          68.966667,
+          74.933333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 68.966667,
+          "end": 74.933333,
+          "type": "severe_occlusion",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频无可见的断裂现象。",
+      "source_label_override": {
+        "original": {
+          "source_state": "无法判断",
+          "authoritative_mode": null,
+          "authoritative_site": null,
+          "t_frac_pre": null,
+          "t_frac_post": null,
+          "fracture_frame_pre": null,
+          "fracture_frame_post": null
+        }
+      }
+    },
+    {
+      "source_id": "video_0065",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 79,
+      "duration_sec": 2.633333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 22,
+      "fracture_frame_post": 23,
+      "t_frac_pre": 0.733333,
+      "t_frac_post": 0.766667,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T14:56:59.351273+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0066",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1083,
+      "duration_sec": 36.1,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": 31.933333,
+      "fracture_range_upper_sec": 32.033333,
+      "has_delamination": false,
+      "t_necking_start": 15.233333,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          5.566667,
+          5.966667
+        ],
+        [
+          12.0,
+          12.533333
+        ],
+        [
+          17.066667,
+          17.5
+        ],
+        [
+          32.1,
+          32.9
+        ],
+        [
+          33.033333,
+          33.8
+        ],
+        [
+          35.5,
+          36.1
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame",
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:42:25.535795+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          5.566667,
+          5.966667
+        ],
+        [
+          12.0,
+          12.533333
+        ],
+        [
+          32.1,
+          32.9
+        ],
+        [
+          35.5,
+          36.1
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 5.566667,
+          "end": 5.966667,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 12.0,
+          "end": 12.533333,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 17.066667,
+          "end": 17.5,
+          "type": "camera_shift",
+          "severe": false
+        },
+        {
+          "start": 32.1,
+          "end": 32.9,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 33.033333,
+          "end": 33.8,
+          "type": "camera_shift",
+          "severe": false
+        },
+        {
+          "start": 35.5,
+          "end": 36.1,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0068",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 1070,
+      "duration_sec": 35.666666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 1009,
+      "fracture_frame_post": 1010,
+      "t_frac_pre": 33.633333,
+      "t_frac_post": 33.666667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 28.033333,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          4.433333,
+          4.833333
+        ],
+        [
+          24.6,
+          25.133333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T05:28:52.575389+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距外非根部",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          4.433333,
+          4.833333
+        ],
+        [
+          24.6,
+          25.133333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 4.433333,
+          "end": 4.833333,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 24.6,
+          "end": 25.133333,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0069",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 5763,
+      "duration_sec": 192.1,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": 191.633333,
+      "fracture_range_upper_sec": 191.666667,
+      "has_delamination": false,
+      "t_necking_start": 70.433333,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          6.033333,
+          11.633333
+        ],
+        [
+          20.033333,
+          30.833333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:54:47.448784+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 6.033333,
+          "end": 11.633333,
+          "type": "lower_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 20.033333,
+          "end": 30.833333,
+          "type": "lower_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频分辨率过低"
+    },
+    {
+      "source_id": "video_0070",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 4629,
+      "duration_sec": 154.3,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 4536,
+      "fracture_frame_post": 4537,
+      "t_frac_pre": 151.2,
+      "t_frac_post": 151.233333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:43:31.475332+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0071",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 157,
+      "duration_sec": 5.233333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 138,
+      "fracture_frame_post": 139,
+      "t_frac_pre": 4.6,
+      "t_frac_post": 4.633333,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:43:44.837024+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0072",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 3518,
+      "duration_sec": 117.266666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 3436,
+      "fracture_frame_post": 3437,
+      "t_frac_pre": 114.533333,
+      "t_frac_post": 114.566667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 112.366667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          117.266666
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:44:56.089885+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          116.0,
+          117.266666
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 117.266666,
+          "type": "camera_shift",
+          "severe": false
+        },
+        {
+          "start": 116.0,
+          "end": 117.266666,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0073",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 3316,
+      "duration_sec": 110.533333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 3195,
+      "fracture_frame_post": 3196,
+      "t_frac_pre": 106.5,
+      "t_frac_post": 106.533333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 98.433333,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          33.6
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:46:13.418390+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 33.6,
+          "type": "blur_low_res",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0074",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 368,
+      "duration_sec": 12.266666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 233,
+      "fracture_frame_post": 234,
+      "t_frac_pre": 7.766667,
+      "t_frac_post": 7.8,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          8.266667,
+          9.133333
+        ],
+        [
+          10.366667,
+          12.266666
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:55:57.854100+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          8.266667,
+          9.133333
+        ],
+        [
+          10.366667,
+          12.266666
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 8.266667,
+          "end": 9.133333,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 10.366667,
+          "end": 12.266666,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0075",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 116,
+      "duration_sec": 3.866666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 26,
+      "fracture_frame_post": 27,
+      "t_frac_pre": 0.866667,
+      "t_frac_post": 0.9,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          0.7
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "mode_conflict_in_reviews"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T05:30:23.986839+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 0.666667,
+          "type": "upper_grip_hidden",
+          "severe": false
+        },
+        {
+          "start": 0.666667,
+          "end": 0.7,
+          "type": "frame_jump",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频出现跳转"
+    },
+    {
+      "source_id": "video_0076",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 5529,
+      "duration_sec": 184.3,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5347,
+      "fracture_frame_post": 5348,
+      "t_frac_pre": 178.233333,
+      "t_frac_post": 178.266667,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "夹持根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "mode_conflict_in_reviews"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T12:43:45.037726+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": true,
+      "unclamped_start_sec": 178.533333,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0077",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 283,
+      "duration_sec": 9.433333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 168,
+      "fracture_frame_post": 169,
+      "t_frac_pre": 5.6,
+      "t_frac_post": 5.633333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          9.433333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:57:22.468346+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "unjudgeable",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 9.433333,
+          "type": "blur_low_res",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0080",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 2706,
+      "duration_sec": 90.2,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 2596,
+      "fracture_frame_post": 2597,
+      "t_frac_pre": 86.533333,
+      "t_frac_post": 86.566667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          62.5,
+          90.2
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "unfractured_ductile_without_necking_check"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T06:58:24.352680+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 62.5,
+          "end": 90.2,
+          "type": "lower_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0081",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 3095,
+      "duration_sec": 103.16666599999999,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 2991,
+      "fracture_frame_post": 2992,
+      "t_frac_pre": 99.7,
+      "t_frac_post": 99.733333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 81.7,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          0.0,
+          103.16666599999999
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:48:46.871971+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          21.033333,
+          22.4
+        ],
+        [
+          63.166667,
+          65.033333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 0.0,
+          "end": 103.16666599999999,
+          "type": "camera_shift",
+          "severe": false
+        },
+        {
+          "start": 21.033333,
+          "end": 22.4,
+          "type": "camera_shift",
+          "severe": true
+        },
+        {
+          "start": 63.166667,
+          "end": 65.033333,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0083",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 5009,
+      "duration_sec": 166.966666,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": "无法判断",
+      "authoritative_site": "无法判断",
+      "is_composite": true,
+      "fracture_range_lower_sec": 163.266667,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          162.2,
+          162.433333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          4889,
+          5009
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T12:48:26.638110+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          162.2,
+          162.433333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 162.2,
+          "end": 162.433333,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": "",
+      "source_label_override": {
+        "original": {
+          "source_state": "发生断裂",
+          "authoritative_mode": null,
+          "authoritative_site": null
+        }
+      }
+    },
+    {
+      "source_id": "video_0084",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 247,
+      "duration_sec": 8.233333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 212,
+      "fracture_frame_post": 213,
+      "t_frac_pre": 7.066667,
+      "t_frac_post": 7.1,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 0.0,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          4.433333,
+          6.033333
+        ],
+        [
+          6.066667,
+          6.366667
+        ],
+        [
+          8.0,
+          8.233333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:00:06.584826+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          6.066667,
+          6.366667
+        ],
+        [
+          8.0,
+          8.233333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 4.433333,
+          "end": 6.033333,
+          "type": "blur_low_res",
+          "severe": false
+        },
+        {
+          "start": 6.066667,
+          "end": 6.366667,
+          "type": "frame_jump",
+          "severe": true
+        },
+        {
+          "start": 8.0,
+          "end": 8.233333,
+          "type": "frame_jump",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0085",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 348,
+      "duration_sec": 11.6,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 296,
+      "fracture_frame_post": 297,
+      "t_frac_pre": 9.866667,
+      "t_frac_post": 9.9,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:49:00.630710+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0086",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 2345,
+      "duration_sec": 78.16666599999999,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 2321,
+      "fracture_frame_post": 2322,
+      "t_frac_pre": 77.366667,
+      "t_frac_post": 77.4,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 75.133333,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          30.4,
+          34.266667
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:50:32.342008+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          30.4,
+          34.266667
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 30.4,
+          "end": 34.266667,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0090",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 562,
+      "duration_sec": 18.733333,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 517,
+      "fracture_frame_post": 518,
+      "t_frac_pre": 17.233333,
+      "t_frac_post": 17.266667,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": 9.366667,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:52:17.697108+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0091",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 332,
+      "duration_sec": 11.066666000000001,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 283,
+      "fracture_frame_post": 284,
+      "t_frac_pre": 9.433333,
+      "t_frac_post": 9.466667,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          6.0,
+          6.833333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:53:22.213642+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          6.0,
+          6.833333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 6.0,
+          "end": 6.833333,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0092",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 506,
+      "duration_sec": 16.866666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": false,
+      "fracture_range_lower_sec": 14.966667,
+      "fracture_range_upper_sec": 15.066667,
+      "has_delamination": false,
+      "t_necking_start": 9.633333,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:04:12.385312+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "has_necking",
+      "necking_site": "标距外非根部",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0096",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 6756,
+      "duration_sec": 225.2,
+      "source_state": "无法判断",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": null,
+      "is_composite": true,
+      "fracture_range_lower_sec": 224.766667,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          219.933333,
+          220.233333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          450,
+          2850
+        ],
+        [
+          3150,
+          6756
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T12:51:59.385925+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          219.933333,
+          220.233333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 219.933333,
+          "end": 220.233333,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "无法判断",
+      "source_note": "视频无可靠的断裂现象"
+    },
+    {
+      "source_id": "video_0097",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "高分子",
+      "fps": 30.0,
+      "total_frames": 1064,
+      "duration_sec": 35.466666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 996,
+      "fracture_frame_post": 997,
+      "t_frac_pre": 33.2,
+      "t_frac_post": 33.233333,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          12.7,
+          17.3
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "site_conflict_in_reviews",
+        "unfractured_ductile_without_necking_check"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:05:28.869843+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 12.7,
+          "end": 17.3,
+          "type": "lower_grip_hidden",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0098",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "金属",
+      "fps": 30.0,
+      "total_frames": 5016,
+      "duration_sec": 167.2,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": false,
+      "fracture_range_lower_sec": 163.0,
+      "fracture_range_upper_sec": 163.033333,
+      "has_delamination": false,
+      "t_necking_start": 162.9,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          97.1,
+          106.333333
+        ],
+        [
+          165.466667,
+          167.2
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T07:08:41.651772+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "has_necking",
+      "necking_site": "标距内",
+      "delamination_reviewed": false,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          97.1,
+          106.333333
+        ],
+        [
+          165.466667,
+          167.2
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 97.1,
+          "end": 106.333333,
+          "type": "frame_jump",
+          "severe": true
+        },
+        {
+          "start": 165.466667,
+          "end": 167.2,
+          "type": "frame_jump",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频模糊度较大，导致无法判断精准的断裂时刻"
+    },
+    {
+      "source_id": "video_0099",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 3837,
+      "duration_sec": 127.966666,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": "韧性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": 119.366667,
+      "fracture_range_upper_sec": 124.966667,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "missing_exact_fracture_frame"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          600
+        ],
+        [
+          1478,
+          2078
+        ],
+        [
+          2956,
+          3556
+        ],
+        [
+          3656,
+          3837
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-29T08:19:36.594222+00:00",
+      "review_version": 2,
+      "boundary_reviewed": true,
+      "necking_status": "unjudgeable",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "是",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0100",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 3086,
+      "duration_sec": 102.9,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 2999,
+      "fracture_frame_post": 3000,
+      "t_frac_pre": 100.0,
+      "t_frac_post": 100.033333,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          34.8,
+          37.733333
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T12:57:29.068203+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          34.8,
+          37.733333
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 34.8,
+          "end": 37.733333,
+          "type": "severe_occlusion",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0101",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 30.0,
+      "total_frames": 4627,
+      "duration_sec": 154.3,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 4577,
+      "fracture_frame_post": 4578,
+      "t_frac_pre": 152.633333,
+      "t_frac_post": 152.666667,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T12:59:25.501638+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0102",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 25.0,
+      "total_frames": 5544,
+      "duration_sec": 221.76,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 5409,
+      "fracture_frame_post": 5410,
+      "t_frac_pre": 216.36,
+      "t_frac_post": 216.4,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "夹持根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          216.92,
+          221.76
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "site_conflict_in_reviews",
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          500
+        ],
+        [
+          2448,
+          2948
+        ],
+        [
+          4897,
+          5397
+        ],
+        [
+          5423,
+          5544
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:01:55.167090+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 216.92,
+          "end": 221.76,
+          "type": "other",
+          "severe": false
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0103",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 25.0,
+      "total_frames": 4536,
+      "duration_sec": 181.44,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 4408,
+      "fracture_frame_post": 4409,
+      "t_frac_pre": 176.32,
+      "t_frac_post": 176.36,
+      "authoritative_mode": "脆性断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:04:03.933825+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0104",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 25.0,
+      "total_frames": 3607,
+      "duration_sec": 144.28,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 3475,
+      "fracture_frame_post": 3476,
+      "t_frac_pre": 139.0,
+      "t_frac_post": 139.04,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "mode_conflict_in_reviews"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:04:33.700822+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0105",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 25.0,
+      "total_frames": 3825,
+      "duration_sec": 153.0,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 3688,
+      "fracture_frame_post": 3689,
+      "t_frac_pre": 147.52,
+      "t_frac_post": 147.56,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "mode_conflict_in_reviews"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:04:53.000724+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0106",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "val",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 25.0,
+      "total_frames": 3693,
+      "duration_sec": 147.72,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 3575,
+      "fracture_frame_post": 3576,
+      "t_frac_pre": 143.0,
+      "t_frac_post": 143.04,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "夹持根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": true,
+      "video_anomaly_spans": [
+        [
+          143.04,
+          147.72
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:07:19.882631+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          143.04,
+          147.72
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 143.04,
+          "end": 147.72,
+          "type": "blur_low_res",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0107",
+      "fold_assignment": {
+        "fold_0": "val",
+        "fold_1": "train",
+        "fold_2": "train"
+      },
+      "material_type": "复材",
+      "fps": 25.0,
+      "total_frames": 3848,
+      "duration_sec": 153.92,
+      "source_state": "未断裂",
+      "fracture_frame_pre": null,
+      "fracture_frame_post": null,
+      "t_frac_pre": null,
+      "t_frac_post": null,
+      "authoritative_mode": null,
+      "authoritative_site": null,
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          147.12,
+          148.24
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [],
+      "unreviewed_jump_spans": [
+        [
+          0,
+          1250
+        ],
+        [
+          1500,
+          3848
+        ]
+      ],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:08:34.351799+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          147.12,
+          148.24
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 147.12,
+          "end": 148.24,
+          "type": "camera_shift",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "是",
+      "source_note": "视频中无清晰的行为"
+    },
+    {
+      "source_id": "video_0108",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 25.0,
+      "total_frames": 5017,
+      "duration_sec": 200.67999999999998,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 4891,
+      "fracture_frame_post": 4892,
+      "t_frac_pre": 195.64,
+      "t_frac_post": 195.68,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距内",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "mode_conflict_in_reviews"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:12:04.033086+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0109",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 25.0,
+      "total_frames": 4861,
+      "duration_sec": 194.44,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 4728,
+      "fracture_frame_post": 4729,
+      "t_frac_pre": 189.12,
+      "t_frac_post": 189.16,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "夹持根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [
+        [
+          189.32,
+          194.44
+        ]
+      ],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "mode_conflict_in_reviews",
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:19:48.663388+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [
+        [
+          189.32,
+          194.44
+        ]
+      ],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [
+        {
+          "start": 189.32,
+          "end": 194.44,
+          "type": "blur_low_res",
+          "severe": true
+        }
+      ],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    },
+    {
+      "source_id": "video_0110",
+      "fold_assignment": {
+        "fold_0": "train",
+        "fold_1": "train",
+        "fold_2": "val"
+      },
+      "material_type": "复材",
+      "fps": 25.0,
+      "total_frames": 4535,
+      "duration_sec": 181.4,
+      "source_state": "发生断裂",
+      "fracture_frame_pre": 4416,
+      "fracture_frame_post": 4417,
+      "t_frac_pre": 176.64,
+      "t_frac_post": 176.68,
+      "authoritative_mode": "半脆半韧断裂",
+      "authoritative_site": "标距外非根部",
+      "is_composite": true,
+      "fracture_range_lower_sec": null,
+      "fracture_range_upper_sec": null,
+      "has_delamination": false,
+      "t_necking_start": null,
+      "delamination_start_sec": null,
+      "fracture_window_unjudgeable": false,
+      "video_anomaly_spans": [],
+      "video_anomaly_unknown_spans": [],
+      "source_video_anomaly_unknown": false,
+      "source_video_anomaly_unlocalized": false,
+      "audit_flags": [
+        "clip_source_disagreement",
+        "video_anomaly_source_clip_disagreement"
+      ],
+      "unreviewed_jump_spans": [],
+      "qa_status": "reviewed",
+      "qa_note": "",
+      "qa_updated_at": "2026-12-28T13:21:52.263295+00:00",
+      "review_version": 2,
+      "boundary_reviewed": false,
+      "necking_status": "no_visible_necking",
+      "necking_site": null,
+      "delamination_reviewed": true,
+      "anomaly_reviewed": true,
+      "state_unjudgeable_spans": [],
+      "requires_anomaly_span": false,
+      "historical_necking": "否",
+      "has_unclamped": false,
+      "unclamped_start_sec": null,
+      "has_explosive_fracture": false,
+      "historical_unclamped": "否",
+      "historical_explosive": "否",
+      "anomaly_records": [],
+      "historical_video_anomaly": "否",
+      "source_note": ""
+    }
+  ]
+}
