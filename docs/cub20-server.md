@@ -8,7 +8,7 @@
 
 - **SSH 入口**：`ssh liuyang@10.64.199.70`（主机名 `cub20`，需校园网/内网可达；无 Slurm 调度器）。
 - **硬件规格**：4× NVIDIA A40（46 GB/卡），Driver `550.107.02`（CUDA 驱动上限 `12.4`）。
-- **GPU 隔离红线**：GPU 2/3 长期被其他任务占用，**所有训练、推理、探针作业必须显式设置 `CUDA_VISIBLE_DEVICES=0`**（必要时最多用 `0,1`），作业前先运行 `nvidia-smi` 复核显存空闲。
+- **GPU 隔离红线**：GPU 2/3 长期被其他任务占用，**所有训练、推理、探针作业必须显式设置 `CUDA_VISIBLE_DEVICES=0`**（与 `config/eval_paths.json` 和 `docs/decisions/0009-streaming-4head-jev-route-b.md` 口径保持一致），作业前先运行 `nvidia-smi` 复核显存空闲。
 
 ---
 
@@ -57,9 +57,9 @@
 ## 4. 关键避坑与操作规则
 
 1. **软链输出守卫（`script/checks/output_guard.py`）——最容易踩坑**：
-   - `/home/liuyang/workspace` 是符号链接。仓库中所有调用 `assert_safe_output_path()` 的输出脚本（包括 `script.streaming_data.generate`、`init_timeline`、`extract_prefix`、`grid_review_4x4` 等）都会**强制拒绝向软链父目录下写入**（报错：`refusing output under symlink parent directory`）。
+   - `/home/liuyang/workspace` 是符号链接。仓库中所有调用 `assert_safe_output_path()` 的输出脚本（包括 `script.streaming_data.generate`、`extract_prefix`、`timeline_annotator` 等）都会**强制拒绝向软链父目录下写入**（报错：`refusing output under symlink parent directory`）。
    - **规则**：凡传给 `--output` / `--output-dir` 的路径，**必须传 GPFS 真实路径** `/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/...`（或系统盘真实非软链路径），不要传 `/home/liuyang/workspace/outputs/...`。
-   - 只读输入参数（如 `--roi-dir`、`--timeline`）可传软链路径，但建议统一使用真实路径以免混淆。
+   - 只读输入参数（如 `--roi-dir`、`--timeline`）可传软链路径，但建议统一使用真实路径以免混淆；运行 `init_timeline` 时也应另选新文件路径，避免覆盖已审时间轴。
 2. **GPFS 上运行 `pytest` 必须指定本地临时目录**：
    - GPFS 对 `os.fsync(dir_fd)` 返回 `EINVAL`，在 `cub20` 跑单测须加 `--basetemp=/tmp/pytest-liuyang`。
 3. **训练精度红线**：
@@ -75,7 +75,7 @@
 # 1. 拉齐代码至最新 main
 cd /home/liuyang/TensileAgent-Finetune && git pull --ff-only
 
-# 2. 生成流式数据包（注意 --output-dir 必须传 GPFS 真实路径，并把 media-tools/bin 加入 PATH）
+# 2. 生成流式数据包（--output-dir 必须传尚不存在的 GPFS 真实新目录，否则报 FileExistsError；并把 media-tools/bin 加入 PATH）
 cd /home/liuyang/TensileAgent-Finetune
 PATH=/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/media-tools/bin:$PATH \
   /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/vlm-sft/bin/python \
@@ -83,9 +83,11 @@ PATH=/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/media-too
   --timeline /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/phase1-timeline/dev-timeline-v2.json \
   --fold 0 --step 0.5 --recent-k 4 \
   --roi-dir /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/data/roi/videos \
-  --output-dir /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/phase1-dataset-fold0-r4
+  --output-dir /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/phase1-dataset-fold0-r4-new
 
-# 3. 在 cub20 跑单元测试（使用本地 /tmp 避开 GPFS fsync 限制）
-/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/vlm-sft/bin/python \
+# 3. 在 cub20 跑单元测试（同样需把 media-tools/bin 加入 PATH 供 test_extract_prefix 调用 ffmpeg/ffprobe，并用本地 /tmp 避开 GPFS fsync 限制）
+cd /home/liuyang/TensileAgent-Finetune
+PATH=/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/media-tools/bin:$PATH \
+  /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/miniconda3/envs/vlm-sft/bin/python \
   -m pytest -q --basetemp=/tmp/pytest-liuyang script/streaming_data/tests
 ```
