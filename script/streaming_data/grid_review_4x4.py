@@ -1,4 +1,4 @@
-"""Generate a zero-backend, single-file offline HTML 4x4 grid review viewer (`grid_review_4x4.html`).
+"""Review 4x4 grids offline or locally, and apply validated corrections to separate JSONL files.
 
 Run with:
   .venv/bin/python -m script.streaming_data.grid_review_4x4 \
@@ -8,6 +8,7 @@ Run with:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
@@ -15,12 +16,14 @@ import os
 from pathlib import Path
 import random
 from tempfile import TemporaryDirectory
+from threading import Lock
 from urllib.parse import quote
 
 from PIL import Image
 
 from script.checks.output_guard import assert_safe_output_path
 
+from .derive_labels import MODE_LABELS, SITE_LABELS, STATE_LABELS
 from .init_timeline import build_timeline
 from .qa_gate import classify_sample_bin
 from .review import AUX_MIGRATION_FIELDS, backfill_aux_fields
@@ -278,6 +281,9 @@ def load_review_items(
             raise ValueError(f"{key} has unsupported qa_bin {qa_bin!r}")
 
         collage_path = review_dir / qa_bin / f"{sid}_{last_frame_idx:06d}.png"
+        if (collage_path.parent != review_dir / qa_bin or collage_path.is_symlink()
+                or collage_path.parent.is_symlink()):
+            raise ValueError(f"unsafe collage path: {collage_path}")
         if not collage_path.is_file():
             raise FileNotFoundError(f"missing collage PNG for {key}: {collage_path}")
         collage_bytes = collage_path.read_bytes()
@@ -438,6 +444,296 @@ def load_review_items(
     }
 
 
+_LEDGER_FIELDS = ("dataset_fingerprint", "fold", "recent_k", "schedule_sha256")
+_ITEM_FIELDS = ("source_id", "last_frame_idx", "split", "group")
+
+
+def _validate_targets(item: dict, targets: dict) -> None:
+    fields = {"head_state", "head_mode", "head_site", "head_aux", "aux_mask", "is_pre_fracture_warning"}
+    if not isinstance(targets, dict) or set(targets) != fields:
+        raise ValueError(f"{item['key']}: invalid targets fields")
+    state, mode, site = targets["head_state"], targets["head_mode"], targets["head_site"]
+    if state not in STATE_LABELS:
+        raise ValueError("invalid head_state")
+    for value, labels in ((mode, MODE_LABELS), (site, SITE_LABELS)):
+        if value not in labels and not (type(value) is int and value == -100):
+            raise ValueError("invalid head_mode or head_site")
+    aux, mask = targets["head_aux"], targets["aux_mask"]
+    for bits in (aux, mask):
+        if not isinstance(bits, list) or len(bits) != 4 or any(type(b) is not int or b not in (0, 1) for b in bits):
+            raise ValueError("head_aux and aux_mask must each contain four binary integers")
+    if not item["is_composite"] and (aux[1] or mask[1]):
+        raise ValueError("non-composite delamination must be masked and zero")
+    warning = False
+    if state == "未断裂":
+        if aux[3] or not mask[3]:
+            raise ValueError("unfractured samples require a supervised negative explosive label")
+        warning = None if mode == -100 else mode == "韧性断裂"
+    if targets["is_pre_fracture_warning"] is not warning:
+        raise ValueError("inconsistent is_pre_fracture_warning")
+
+
+def _decision(item: dict, body: dict, now: str) -> dict:
+    if not isinstance(body, dict) or body.get("decision") not in ("pass", "error", "corrected"):
+        raise ValueError("invalid decision")
+    note = body.get("note", "")
+    if not isinstance(note, str):
+        raise ValueError("note must be a string")
+    targets = body.get("targets", item["targets"])
+    _validate_targets(item, targets)
+    if (targets != item["targets"]) != (body["decision"] == "corrected"):
+        raise ValueError("only corrected decisions must change targets")
+    return {
+        **{k: item[k] for k in _ITEM_FIELDS}, "decision": body["decision"],
+        "original_targets": item["targets"], "targets": targets, "note": note, "updated_at": now,
+    }
+
+
+def _ledger(payload: dict, decisions: dict, drafts: dict, now: str) -> dict:
+    counts = {"reviewed": 0, "pass": 0, "error": 0, "corrected": 0}
+    summary = {**counts, "total": payload["total_items"], "groups": {
+        name: {**counts, "total": total} for name, total in payload["group_counts"].items()
+    }}
+    for record in decisions.values():
+        for bucket in (summary, summary["groups"][record["group"]]):
+            bucket["reviewed"] += 1
+            bucket[record["decision"]] += 1
+    for bucket in (summary, *summary["groups"].values()):
+        bucket["unreviewed"] = bucket["total"] - bucket["reviewed"]
+    green = summary["groups"]["train_green_bin"]
+    plan = payload["green_sample_plan"]
+    verdict = evaluate_green_bin_verdict(
+        green["total"], green["reviewed"], green["error"] + green["corrected"],
+        sum(key in decisions for key in plan["primary_keys"]),
+        sum(key in decisions for key in plan["expand_keys"]),
+    ) if green["total"] else None
+    return {
+        "version": 2, **{k: payload[k] for k in _LEDGER_FIELDS}, "updated_at": now,
+        "summary": summary, "green_bin_verdict": verdict, "decisions": decisions, "draft_notes": drafts,
+    }
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _read_ledger(path: Path, payload: dict) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("version") != 2:
+        raise ValueError("expected version 2 review ledger")
+    for k in _LEDGER_FIELDS:
+        if k not in data or data[k] != payload[k]:
+            raise ValueError(f"{k} mismatch in {path}")
+    items = {it["key"]: it for it in payload["items"]}
+    decisions, drafts = data.get("decisions"), data.get("draft_notes", {})
+    if not isinstance(decisions, dict) or not isinstance(drafts, dict):
+        raise ValueError("invalid decisions or draft_notes")
+    for key, rec in decisions.items():
+        if key not in items or not isinstance(rec, dict) or not isinstance(rec.get("updated_at"), str):
+            raise ValueError(f"invalid review record {key}")
+        _validate_targets(items[key], rec.get("original_targets"))
+        if rec != _decision(items[key], rec, rec["updated_at"]):
+            raise ValueError(f"inconsistent review record {key}")
+    if any(k not in items or k in decisions or not isinstance(v, str) for k, v in drafts.items()):
+        raise ValueError("invalid draft_notes")
+    if not isinstance(data.get("updated_at"), str):
+        raise ValueError("missing ledger updated_at")
+    return _ledger(payload, decisions, drafts, data["updated_at"])
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _safe_destination(path: Path, review_dir: Path, timeline: Path) -> Path:
+    out = assert_safe_output_path(path)
+    inputs = [review_dir / name for name in ("train.jsonl", "val.jsonl", "schedule.json")]
+    if any(out.resolve() == p.resolve() or (out.exists() and p.exists() and out.samefile(p))
+           for p in [timeline, *inputs]):
+        raise ValueError(f"refusing to overwrite review input {out}")
+    return out
+
+
+def create_app(review_dir: Path, timeline_path: Path, decisions_path: Path | None = None):
+    """One local writer per batch. Publish new state only after the atomic replace."""
+    from fastapi import FastAPI, HTTPException
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+
+    path = _safe_destination(decisions_path or review_dir / "review_decisions.json", review_dir, timeline_path)
+    payload = load_review_items(review_dir, timeline_path)
+    items = {it["key"]: it for it in payload["items"]}
+    images = {}
+    for item in items.values():
+        _validate_targets(item, item["targets"])
+        filename = f"{item['source_id']}_{item['last_frame_idx']:06d}.png"
+        images[item["qa_bin"], filename] = review_dir / item["qa_bin"] / filename
+    state = _read_ledger(path, payload) if path.exists() else _ledger(payload, {}, {}, _now())
+    lock = Lock()
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def no_store(request, call_next):
+        origin = request.headers.get("origin")
+        fingerprint = request.headers.get("x-review-fingerprint")
+        if request.method != "GET" and origin and origin != str(request.base_url).rstrip("/"):
+            response = JSONResponse({"detail": "cross-origin write refused"}, status_code=403)
+        elif fingerprint and fingerprint != payload["dataset_fingerprint"]:
+            response = JSONResponse({"detail": "dataset_fingerprint mismatch"}, status_code=409)
+        else:
+            response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(ValueError)
+    async def invalid_request(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.exception_handler(OSError)
+    async def storage_failure(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=500)
+
+    @app.get("/")
+    @app.get("/grid_review_4x4.html")
+    def viewer():
+        snapshot = state
+        return HTMLResponse(render_grid_review_4x4_html(dict(
+            payload, server_mode=True, decisions=snapshot["decisions"], draft_notes=snapshot["draft_notes"],
+        )))
+
+    @app.get("/api/state")
+    def current_state():
+        return state
+
+    @app.get("/{group}/{filename}.png")
+    def collage(group: str, filename: str):
+        image = images.get((group, filename + ".png"))
+        if image is None or image.is_symlink() or image.parent.is_symlink() or not image.is_file():
+            raise HTTPException(404)
+        return FileResponse(image, media_type="image/png")
+
+    def save(decisions, drafts):
+        nonlocal state
+        updated = _ledger(payload, decisions, drafts, _now())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=path.parent) as staging:
+            temp = Path(staging) / "review_decisions.json"
+            _write_json(temp, updated)
+            temp.replace(path)
+        state = updated
+
+    def update(key, body):
+        if key not in items:
+            raise HTTPException(404, "unknown review key")
+        with lock:
+            decisions, drafts = state["decisions"].copy(), state["draft_notes"].copy()
+            if body is None:
+                decisions.pop(key, None)
+                drafts.pop(key, None)
+            elif set(body) == {"note"}:
+                note = body["note"]
+                if not isinstance(note, str):
+                    raise ValueError("invalid note")
+                if key in decisions:
+                    decisions[key] = dict(decisions[key], note=note, updated_at=_now())
+                elif note:
+                    drafts[key] = note
+                else:
+                    drafts.pop(key, None)
+            else:
+                previous_note = drafts.pop(key, decisions.get(key, {}).get("note", ""))
+                body.setdefault("note", previous_note)
+                decisions[key] = _decision(items[key], body, _now())
+            save(decisions, drafts)
+            return {"key": key, "record": decisions.get(key)}
+
+    @app.put("/api/decisions/{key}")
+    def put(key: str, body: dict):
+        return update(key, body)
+
+    @app.delete("/api/decisions/{key}")
+    def delete(key: str):
+        return update(key, None)
+
+    @app.post("/api/reset")
+    def reset():
+        with lock:
+            save({}, {})
+            return state
+
+    @app.post("/api/sync_legacy")
+    def sync(body: dict):
+        if body.get("dataset_fingerprint", body.get("fingerprint")) != payload["dataset_fingerprint"]:
+            raise ValueError("dataset_fingerprint mismatch")
+        incoming, notes = body.get("decisions"), body.get("notes", {})
+        if not isinstance(incoming, dict) or not isinstance(notes, dict):
+            raise ValueError("invalid legacy data")
+        with lock:
+            decisions, drafts = state["decisions"].copy(), state["draft_notes"].copy()
+            missing = (incoming.keys() | notes.keys()) - decisions.keys() - drafts.keys()
+            for key in missing:
+                if key not in items or not isinstance(notes.get(key, ""), str):
+                    raise ValueError(f"invalid legacy key or note {key}")
+                if key not in incoming:
+                    drafts[key] = notes[key]
+                    continue
+                record = incoming[key]
+                if isinstance(record, str):
+                    record = {"decision": record}
+                if isinstance(record, dict):
+                    record.setdefault("note", notes.get(key, ""))
+                decisions[key] = _decision(items[key], record, _now())
+            if missing:
+                save(decisions, drafts)
+            return {"synced": len(missing), "decisions": decisions, "draft_notes": drafts}
+
+    return app
+
+
+def apply_decisions(review_dir: Path, timeline_path: Path, decisions_path: Path, output_dir: Path) -> dict:
+    from script.jev_cls.train import load_rows
+
+    out = assert_safe_output_path(output_dir).resolve()
+    if out == review_dir.resolve() or (out.exists() and out.samefile(review_dir)):
+        raise ValueError("refusing to overwrite review directory")
+    names = ["train_reviewed.jsonl", "val_reviewed.jsonl", "review_report.json"]
+    for name in names:
+        target = _safe_destination(out / name, review_dir, timeline_path)
+        if target.is_dir():
+            raise IsADirectoryError(target)
+        if target == decisions_path.resolve() or (target.exists() and target.samefile(decisions_path)):
+            raise ValueError("output would overwrite decisions")
+    payload = load_review_items(review_dir, timeline_path)
+    ledger = _read_ledger(decisions_path, payload)
+    fold = int(str(payload["fold"]).removeprefix("fold_"))
+    report = {k: ledger[k] for k in (*_LEDGER_FIELDS, "summary", "green_bin_verdict")}
+    report["validated_rows"] = {}
+    items = {it["key"]: it for it in payload["items"]}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out.parent) as staging:
+        folder = Path(staging)
+        for split in ("train", "val"):
+            dest = folder / f"{split}_reviewed.jsonl"
+            with dest.open("w", encoding="utf-8") as stream:
+                for row in _load_jsonl(review_dir / f"{split}.jsonl"):
+                    key = f"{row['source_id']}:{row['frame_indices'][-1]}"
+                    if row["split"] != split or row["fold"] != f"fold_{fold}":
+                        raise ValueError(f"{key}: inconsistent split or fold")
+                    rec = ledger["decisions"].get(key)
+                    if rec and rec["decision"] == "corrected":
+                        row.update(targets=rec["targets"], review_override=True)
+                        if "is_pre_fracture_warning" in row:
+                            row["is_pre_fracture_warning"] = rec["targets"]["is_pre_fracture_warning"]
+                    _validate_targets(items[key], row["targets"])
+                    row["frames"] = [os.path.relpath(review_dir / frame, out) for frame in row["frames"]]
+                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
+            report["validated_rows"][split] = len(load_rows(dest, fold, split))
+        _write_json(folder / names[-1], report)
+        out.mkdir(exist_ok=True)
+        for name in names:
+            (folder / name).replace(out / name)
+    return report
+
+
 def _safe_inline_json(payload: dict) -> str:
     encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
     return (
@@ -447,6 +743,125 @@ def _safe_inline_json(payload: dict) -> str:
         .replace("\u2028", "\\u2028")
         .replace("\u2029", "\\u2029")
     )
+
+
+_SERVER_JS = """
+  // Keep writes ordered, including notes typed just before navigating or clearing.
+  let saving = false, timer;
+  function mergeServer(snapshot) {
+    state.decisions = {};
+    state.notes = {...snapshot.draft_notes};
+    state.corrections = {};
+    for (const [key, record] of Object.entries(snapshot.decisions)) {
+      state.decisions[key] = record.decision;
+      if (record.note) state.notes[key] = record.note;
+      if (record.decision === "corrected") state.corrections[key] = record.targets;
+    }
+  }
+
+  async function flush() {
+    if (saving || !state.pending.length) return;
+    saving = true;
+    const status = $("saveStatus");
+    status.className = "dim";
+    status.textContent = "正在保存…";
+    $("retry").hidden = true;
+    try {
+      while (state.pending.length) {
+        const {method, path, body} = state.pending[0];
+        const encoded = JSON.stringify(body);
+        const response = await fetch("/api/" + path, {
+          method, headers: {"Content-Type": "application/json", "X-Review-Fingerprint": PAYLOAD.dataset_fingerprint},
+          body: encoded, keepalive: !encoded || encoded.length < 15000,
+        });
+        if (!response.ok) throw Error("HTTP " + response.status);
+        const result = await response.json();
+        state.pending.shift();
+        if (path === "sync_legacy") {
+          if (!state.pending.length) { mergeServer(result); render(); }
+          $("syncStatus").textContent = "已自动同步 " + result.synced + " 条本地历史进度";
+          setTimeout(() => { $("syncStatus").textContent = ""; }, 5000);
+        }
+        saveState();
+      }
+      status.textContent = "已落盘";
+      status.className = "ok";
+    } catch (err) {
+      status.className = "error";
+      status.textContent = "未落盘 · " + err.message;
+      $("retry").hidden = false;
+    } finally {
+      saving = false;
+    }
+  }
+
+  function enqueue(method, path, body, debounce = false) {
+    clearTimeout(timer);
+    const queue = state.pending;
+    const last = queue[queue.length - 1];
+    if (debounce && last?.path === path && last.debounce && (!saving || queue.length > 1)) queue.pop();
+    queue.push({method, path, body, debounce});
+    saveState();
+    if (debounce) {
+      $("saveStatus").textContent = "备注待保存";
+      timer = setTimeout(flush, 300);
+    } else flush();
+  }
+
+  function startServer() {
+    const incoming = {}, notes = {};
+    if (!state.server) {
+      for (const key of new Set([...Object.keys(state.decisions), ...Object.keys(state.notes)])) {
+        if (PAYLOAD.decisions[key] || key in PAYLOAD.draft_notes) continue;
+        if (state.decisions[key]) incoming[key] = {
+          decision: state.decisions[key], note: state.notes[key] || "",
+          targets: state.corrections[key] || itemByKey.get(key).targets,
+        };
+        else notes[key] = state.notes[key];
+      }
+    }
+    state.server = true;
+    mergeServer(PAYLOAD);
+    if (Object.keys(incoming).length || Object.keys(notes).length) {
+      state.pending.push({method:"POST", path:"sync_legacy", body:{
+        dataset_fingerprint: PAYLOAD.dataset_fingerprint, decisions:incoming, notes,
+      }});
+    }
+    // On reload reapply only unacknowledged operations over the server snapshot.
+    for (const {method, path, body} of state.pending) {
+      if (path === "reset") mergeServer({decisions:{}});
+      else if (path === "sync_legacy") {
+        for (const [key, record] of Object.entries(body.decisions)) {
+          if (state.decisions[key] || key in state.notes) continue;
+          state.decisions[key] = record.decision;
+          if (record.decision === "corrected") state.corrections[key] = record.targets;
+          state.notes[key] = record.note;
+        }
+        for (const [key, text] of Object.entries(body.notes)) {
+          if (!state.decisions[key] && !(key in state.notes)) state.notes[key] = text;
+        }
+      } else {
+        const key = decodeURIComponent(path.split("/")[1]);
+        if (method === "DELETE") {
+          delete state.notes[key]; delete state.decisions[key]; delete state.corrections[key];
+        } else {
+          state.notes[key] = body.note;
+          if (body.decision) {
+            state.decisions[key] = body.decision;
+            if (body.decision === "corrected") state.corrections[key] = body.targets;
+            else delete state.corrections[key];
+          }
+        }
+      }
+    }
+    $("retry").addEventListener("click", flush);
+    window.addEventListener("pagehide", flush);
+    $("saveStatus").textContent = "本机自动保存";
+    saveState();
+    flush();
+  }
+  startServer();
+"""
 
 
 _HTML_TEMPLATE = """<!doctype html>
@@ -482,9 +897,11 @@ nav { height:100%; margin:0 auto 0 8px; gap:0 }
 nav button { height:100%; border:0; border-radius:0; background:none; color:#c3c7c9 }
 nav button[aria-pressed=true] { color:white; background:#323635; box-shadow:inset 0 -2px var(--green) }
 nav span { color:var(--dim); margin-left:6px; font-size:12px }
-main { display:grid; grid-template-columns:minmax(0,1fr) clamp(360px,30vw,420px); min-height:0 }
+main { display:grid; grid-template-columns:minmax(0,1fr) clamp(395px,32vw,465px); min-height:0 }
 section,aside { display:flex; flex-direction:column; min-height:0; min-width:0 }
-.bar { height:46px; flex:none; gap:8px }
+#btnPrev,#btnNext { font-weight:600; font-size:16px; padding:9px 18px; min-width:110px }
+#resetConfirm { position:fixed; z-index:2; right:0; top:46px }
+.bar { height:58px; flex:none; gap:8px }
 #sampleInfo { overflow:hidden; text-overflow:ellipsis; margin-right:auto; color:#d9dddf }
 #navPosition { margin-right:6px }
 #viewer { flex:1; min-height:0; background:#0c0d0d; display:grid; place-items:center; position:relative }
@@ -497,15 +914,17 @@ aside { background:var(--panel); border-left:1px solid var(--edge) }
 #greenBanner { padding:9px 18px; font-size:14px; border-bottom:1px solid var(--edge) }
 .scroll { flex:1; min-height:0; overflow:auto; padding:0 20px; scrollbar-width:thin }
 .heading { justify-content:space-between; height:46px }
-#answerPanel { font-size:15px }
-.state,.pair,#auxList { border-top:1px solid var(--edge); padding:18px 0 }
-.state,.pair,.aux { color:#c1c6c8 }
-.state strong { font-size:18px; margin-left:8px }
+#answerPanel { font-size:15px; color:#c1c6c8 }
+#answerPanel > div { border-top:1px solid var(--edge); padding:7px 0 }
 strong { font-size:17px; font-weight:600; color:var(--ink) }
-#warning { padding:1px 6px; border-left:2px solid var(--amber); background:#41382b; font-size:14px }
-.pair,#auxList { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 24px }
-.pair strong { display:block; margin-top:6px }
-.aux { display:flex; align-items:center; justify-content:space-between }
+#warning { padding:1px 6px; margin-left:10px; border-left:2px solid var(--amber); background:#41382b }
+.choices { display:flex; gap:5px; flex-wrap:wrap; margin-top:4px }
+.choices button { flex:1; font-size:16px; padding:4px 7px; background:transparent; color:#b9bfc2 }
+.choices button[aria-pressed=true] { background:#31493f; border-color:#81bb9d; color:#cdffe2; font-weight:600; opacity:1 }
+.aux { display:flex; align-items:center; justify-content:space-between; font-size:16px }
+.aux button { min-width:58px }
+#saveStatus,#syncStatus { font-size:13px }
+#btnRestore { color:var(--amber) }
 .dim,.quiet,summary { color:var(--dim) }
 .dim { font-weight:400 }
 .ok { color:var(--green) }
@@ -526,7 +945,7 @@ kbd { margin-left:7px; font:14px ui-monospace,Menlo,monospace }
 #btnError { background:#703632; color:#ffdfdc; border-color:#b55e57 }
 .actions button:hover:enabled { filter:brightness(1.13) }
 @media (max-height:700px) {
-  .state,.pair,#auxList { padding:11px 0 }
+  .choices button { padding-block:2px }
   footer { padding-block:6px 10px }
 }
 @media (max-width:1100px) {
@@ -542,7 +961,7 @@ kbd { margin-left:7px; font:14px ui-monospace,Menlo,monospace }
   <nav id="groupTabs" aria-label="审查分组"></nav>
   <select id="filterSelect" aria-label="审查状态">
     <option value="all">全部</option><option value="unreviewed">未审</option>
-    <option value="pass">通过</option><option value="error">标错</option>
+    <option value="pass">通过</option><option value="error">标错</option><option value="corrected">已修改</option>
   </select>
   <button id="btnExport">导出报告</button>
   <button id="btnReset" class="quiet" title="清除本批全部审查进度">重置</button>
@@ -572,20 +991,20 @@ kbd { margin-left:7px; font:14px ui-monospace,Menlo,monospace }
   <aside>
     <p id="greenBanner" role="status" hidden></p>
     <div class="scroll" id="inspector">
-      <div class="heading row"><h2>预期标签</h2><span id="decisionBadge" role="status"></span></div>
+      <div class="heading row"><h2>预期标签</h2><button id="btnRestore" class="quiet" hidden>还原原标签</button><span id="decisionBadge" role="status"></span></div>
       <div id="answerPanel" hidden>
-        <div class="state row">断裂状态<strong id="headState"></strong><b id="warning" class="warn" hidden>断前预警</b></div>
-        <div class="pair">
-          <div>断裂模式<strong id="headMode"></strong></div>
-          <div>断裂位置<strong id="headSite"></strong></div>
-        </div>
+        <div>断裂状态<b id="warning" class="warn" hidden>断前预警</b><div id="headState" class="choices"></div></div>
+        <div>断裂模式<div id="headMode" class="choices"></div></div>
+        <div>断裂位置<div id="headSite" class="choices"></div></div>
         <div id="auxList"></div>
       </div>
-      <p id="scopeHint">审查重点：核对当前前缀实帧是否具备对应状态应有的视觉证据、有无严重遮挡，以及状态、预警、界面分离、视频异常是否一致；断裂模式沿用权威源表，不凭缩略图重判伸长量。</p>
+      <p id="scopeHint">核对可见断点、遮挡与预警。断裂模式沿用权威源表，不凭缩略图重判伸长量。<br>Alt + ↑ / ↓ 随时翻页，非输入时也可用 W / S。</p>
     </div>
     <footer>
+      <p id="editStatus" class="warn" hidden></p>
+      <p id="syncStatus" class="ok" role="status"></p>
       <p id="storageWarn" class="warn" role="alert" hidden>本地存储不可用，刷新将丢失进度，请导出报告。</p>
-      <div class="row"><label for="noteInput">备注</label><button id="btnClearDecision" class="quiet" title="清除本条审查结果和备注">清除</button></div>
+      <div class="row"><label for="noteInput">备注</label><span id="saveStatus" role="status"></span><button id="retry" hidden>重试</button><button id="btnClearDecision" class="quiet" title="清除本条审查结果和备注">清除</button></div>
       <textarea id="noteInput" rows="2" placeholder="填写问题描述，按 Esc 退出输入"></textarea>
       <div class="row actions">
         <button id="btnPass" disabled>通过 <kbd>1</kbd></button>
@@ -700,6 +1119,7 @@ function evaluateGreenBinVerdict(
       activeGroup: firstNonEmpty,
       activeKey: firstItem ? firstItem.key : null,
       decisions: {},
+      corrections: {}, edits: {}, pending: [], preferAnim: true,
       notes: {},
       revealed: {},
       updatedAt: null,
@@ -718,7 +1138,7 @@ function evaluateGreenBinVerdict(
       const cleanDecisions = {};
       if (parsed.decisions && typeof parsed.decisions === "object") {
         for (const [k, v] of Object.entries(parsed.decisions)) {
-          if (itemByKey.has(k) && (v === "pass" || v === "error")) {
+          if (itemByKey.has(k) && (v === "pass" || v === "error" || (v === "corrected" && parsed.corrections?.[k]))) {
             cleanDecisions[k] = v;
           }
         }
@@ -749,6 +1169,10 @@ function evaluateGreenBinVerdict(
         activeGroup,
         activeKey,
         decisions: cleanDecisions,
+        corrections: parsed.corrections || {}, edits: parsed.edits || {},
+        preferAnim: parsed.preferAnim !== false,
+        server: parsed.server === true && PAYLOAD.server_mode === true,
+        pending: PAYLOAD.server_mode && Array.isArray(parsed.pending) ? parsed.pending : [],
         notes: cleanNotes,
         revealed: cleanRevealed,
         updatedAt: parsed.updatedAt || null,
@@ -798,43 +1222,45 @@ function evaluateGreenBinVerdict(
     const groups = {};
     let totalReviewed = 0;
     let totalPass = 0;
-    let totalError = 0;
+    let totalError = 0, totalCorrected = 0;
     for (const g of PAYLOAD.group_order) {
       const list = groupItems.get(g) || [];
       let pass = 0;
-      let error = 0;
+      let error = 0, corrected = 0;
       for (const it of list) {
         const d = state.decisions[it.key];
         if (d === "pass") pass += 1;
         else if (d === "error") error += 1;
+        else if (d === "corrected") corrected += 1;
       }
-      const reviewed = pass + error;
+      const reviewed = pass + error + corrected;
       groups[g] = {
         total: list.length,
         reviewed,
         pass,
-        error,
+        error, corrected,
         unreviewed: list.length - reviewed,
       };
       totalReviewed += reviewed;
       totalPass += pass;
       totalError += error;
+      totalCorrected += corrected;
     }
     const greenStats = groups.train_green_bin || { total: 0, reviewed: 0, pass: 0, error: 0 };
     const plan = PAYLOAD.green_sample_plan || {};
     const primaryKeys = Array.isArray(plan.primary_keys) ? plan.primary_keys : [];
     const expandKeys = Array.isArray(plan.expand_keys) ? plan.expand_keys : [];
     const primaryReviewedN = greenStats.total > 0
-      ? primaryKeys.filter((k) => state.decisions[k] === "pass" || state.decisions[k] === "error").length
+      ? primaryKeys.filter((k) => state.decisions[k]).length
       : null;
     const expandedReviewedN = greenStats.total > 0
-      ? expandKeys.filter((k) => state.decisions[k] === "pass" || state.decisions[k] === "error").length
+      ? expandKeys.filter((k) => state.decisions[k]).length
       : null;
     const greenVerdict = greenStats.total > 0
       ? evaluateGreenBinVerdict(
           greenStats.total,
           greenStats.reviewed,
-          greenStats.error,
+          greenStats.error + greenStats.corrected,
           primaryReviewedN,
           expandedReviewedN,
         )
@@ -843,7 +1269,7 @@ function evaluateGreenBinVerdict(
       total: PAYLOAD.total_items,
       reviewed: totalReviewed,
       pass: totalPass,
-      error: totalError,
+      error: totalError, corrected: totalCorrected,
       unreviewed: PAYLOAD.total_items - totalReviewed,
       groups,
       greenVerdict,
@@ -900,36 +1326,74 @@ function evaluateGreenBinVerdict(
       + " · " + v.error_count + " 错 · " + status;
   }
 
+  function displayedTargets(item) {
+    return state.edits[item.key] || state.corrections[item.key] || item.targets;
+  }
+
+  function changed(item) {
+    const t = displayedTargets(item);
+    return Object.keys(item.targets).some(k => JSON.stringify(t[k]) !== JSON.stringify(item.targets[k]));
+  }
+
+  function edit(item, change) {
+    const t = JSON.parse(JSON.stringify(displayedTargets(item)));
+    change(t);
+    if (!item.is_composite) { t.head_aux[1] = 0; t.aux_mask[1] = 0; }
+    const intact = t.head_state === "未断裂";
+    if (intact) { t.head_aux[3] = 0; t.aux_mask[3] = 1; }
+    t.is_pre_fracture_warning = intact && t.head_mode === -100 ? null : intact && t.head_mode === "韧性断裂";
+    state.edits[item.key] = t;
+    if (!changed(item) && !state.corrections[item.key]) delete state.edits[item.key];
+    renderAndSave();
+  }
+
+  function choices(parent, values, selected, action, locked = false) {
+    parent.textContent = "";
+    for (const value of values) {
+      const btn = parent.appendChild(document.createElement("button"));
+      btn.textContent = value === -100 ? "忽略损失" : value;
+      btn.setAttribute("aria-pressed", value === selected);
+      btn.disabled = locked;
+      btn.addEventListener("click", () => { if (!locked) action(value); });
+    }
+  }
+
   function renderLabels(item) {
-    const t = item.targets;
-    $("headState").textContent = t.head_state ?? "缺失";
+    const t = displayedTargets(item);
     $("warning").hidden = t.is_pre_fracture_warning !== true;
-    for (const [id, value] of [["headMode", t.head_mode], ["headSite", t.head_site]]) {
-      $(id).className = value === -100 ? "dim" : "";
-      $(id).textContent = value === -100 ? "忽略损失" : value ?? "缺失";
+    for (const [id, field, values] of [
+      ["headState", "head_state", ["未断裂", "发生断裂", "无法判断"]],
+      ["headMode", "head_mode", ["韧性断裂", "半脆半韧断裂", "脆性断裂", "无法判断", -100]],
+      ["headSite", "head_site", ["标距内", "标距外非根部", "夹持根部", "无法判断", -100]],
+    ]) {
+      choices($(id), values, t[field], value => edit(item, draft => { draft[field] = value; }));
     }
     $("auxList").textContent = "";
     AUX_NAMES.forEach((name, i) => {
-      const row = document.createElement("div");
+      const row = $("auxList").appendChild(document.createElement("div"));
       row.className = "aux";
       row.textContent = name;
-      const label = row.appendChild(document.createElement("strong"));
-      const mask = t.aux_mask?.[i], value = t.head_aux?.[i];
-      label.textContent = mask === 0 ? "屏蔽" : mask !== 1 ? "缺失" : value === 1 ? "是" : value === 0 ? "否" : "缺失";
-      label.className = mask === 0 ? "dim" : label.textContent === "否" ? "" : "warn";
-      $("auxList").appendChild(row);
+      const buttons = row.appendChild(document.createElement("div"));
+      buttons.className = "choices";
+      const selected = !t.aux_mask[i] ? "屏蔽" : t.head_aux[i] ? "是" : "否";
+      const locked = (i === 1 && !item.is_composite) || (i === 3 && t.head_state === "未断裂");
+      choices(buttons, ["是", "否", "屏蔽"], selected, value => edit(item, draft => {
+        draft.head_aux[i] = Number(value === "是");
+        draft.aux_mask[i] = Number(value !== "屏蔽");
+      }), locked);
     });
   }
 
   let displayedItem;
   let image = null;
+  let preferAnim = state.preferAnim !== false;
   let animMode = false;
   let animPaused = false;
   let animIdx = 0;
   let animTimer = null;
 
   function stopAnimTimer() {
-    if (animTimer != null && typeof clearInterval === "function") clearInterval(animTimer);
+    if (animTimer != null && typeof clearTimeout === "function") clearTimeout(animTimer);
     animTimer = null;
   }
 
@@ -956,19 +1420,33 @@ function evaluateGreenBinVerdict(
   }
 
   function setAnimMode(enabled) {
-    animMode = Boolean(enabled && displayedItem && image && !pass.disabled);
+    animMode = Boolean(enabled && displayedItem && image && !$("btnAnim").disabled);
     stopAnimTimer();
     $("animCanvas").hidden = !animMode;
     $("animBar").hidden = !animMode;
-    if (image && !pass.disabled) image.hidden = animMode;
+    if (image && !$("btnAnim").disabled) image.hidden = animMode;
     $("btnAnim").textContent = animMode ? "拼图 P" : "动图 P";
     $("btnAnimPause").textContent = animPaused ? "播放" : "暂停";
     if (animMode) {
       drawAnimFrame(animIdx);
-      if (!animPaused && typeof setInterval === "function") {
-        animTimer = setInterval(() => drawAnimFrame(animIdx + 1), 260);
+      if (!animPaused && typeof setTimeout === "function") {
+        const tick = () => {
+          const left = Math.min(16, displayedItem.frame_count) - animIdx;
+          animTimer = setTimeout(() => {
+            drawAnimFrame(animIdx + 1);
+            tick();
+          }, left === 1 ? 650 : left <= 4 ? 360 : 180);
+        };
+        tick();
       }
     }
+  }
+
+  function toggleAnim() {
+    if ($("btnAnim").disabled) return;
+    state.preferAnim = preferAnim = !animMode;
+    setAnimMode(preferAnim);
+    saveState();
   }
 
   function showItem(item) {
@@ -996,7 +1474,6 @@ function evaluateGreenBinVerdict(
       $("sampleInfo").textContent = $("sampleInfo").title = "";
       return;
     }
-    renderLabels(item);
     const info = item.source_id + "　末帧 #" + item.last_frame_idx + "　" + item.t_end.toFixed(3) + " s　" + (item.material_type ?? "");
     $("sampleInfo").textContent = $("sampleInfo").title = info;
     fallback.textContent = "正在加载拼图…";
@@ -1009,8 +1486,9 @@ function evaluateGreenBinVerdict(
       if (image !== img) return;
       fallback.hidden = true;
       img.hidden = animMode;
-      pass.disabled = false;
+      pass.disabled = changed(item);
       $("btnAnim").disabled = false;
+      setAnimMode(preferAnim);
     };
     img.onerror = () => {
       if (image !== img) return;
@@ -1038,11 +1516,19 @@ function evaluateGreenBinVerdict(
     $("navPosition").textContent = (idx + 1) + " / " + list.length;
     const decision = item && state.decisions[item.key];
     const badge = $("decisionBadge");
-    badge.textContent = !item ? "无样本" : decision === "pass" ? "已通过" : decision === "error" ? "已标错" : "未审";
-    badge.className = decision === "pass" ? "ok" : decision === "error" ? "error" : "dim";
+    if (item) renderLabels(item);
+    const modified = item && changed(item);
+    pass.disabled = !item || $("btnAnim").disabled || modified;
+    $("btnRestore").hidden = !modified;
+    $("editStatus").hidden = !item || !state.edits[item.key];
+    $("editStatus").textContent = modified ? "标签待保存，请按 2 确认" : "已还原，请重新确认通过或标错";
+    $("btnError").textContent = modified ? "保存修改并下一条 2" : "标错 2";
+    badge.textContent = !item ? "无样本" : modified ? "已修改（标错）" : state.edits[item.key] ? "待确认"
+      : decision === "pass" ? "已通过" : decision === "error" ? "已标错" : "未审";
+    badge.className = modified || decision === "error" ? "error" : decision === "pass" ? "ok" : "dim";
     note.value = item ? state.notes[item.key] || "" : "";
     note.disabled = $("btnError").disabled = !item;
-    $("btnClearDecision").disabled = !decision && !note.value;
+    $("btnClearDecision").disabled = !decision && !note.value && !modified;
     $("storageWarn").hidden = !storageDegraded;
   }
 
@@ -1060,14 +1546,23 @@ function evaluateGreenBinVerdict(
     renderAndSave();
   }
 
-  function markPass() {
-    if (pass.disabled) return;
-    // Capture the order before the decision removes this item from the filter.
+  function recordDecision(item, decision) {
+    const key = item.key;
+    const targets = decision === "corrected" ? displayedTargets(item) : item.targets;
+    state.decisions[key] = decision;
+    if (decision === "corrected") state.corrections[key] = targets;
+    else delete state.corrections[key];
+    delete state.edits[key];
+    if (PAYLOAD.server_mode) enqueue("PUT", "decisions/" + encodeURIComponent(key),
+      {decision, targets, note: state.notes[key] || ""});
+  }
+
+  function advance(decision) {
     const list = filteredItemsForGroup(state.activeGroup);
     const idx = list.indexOf(currentItem(list));
     if (idx < 0) return;
     pinnedKey = null;
-    state.decisions[list[idx].key] = "pass";
+    recordDecision(list[idx], decision);
     const remaining = list.slice(idx + 1).concat(list.slice(0, idx));
     const next = remaining.find(it => !state.decisions[it.key]) || list[idx + 1];
     if (next) state.activeKey = next.key;
@@ -1075,11 +1570,16 @@ function evaluateGreenBinVerdict(
     renderAndSave();
   }
 
+  function markPass() {
+    if (!pass.disabled) advance("pass");
+  }
+
   function markError() {
     const item = currentItem();
     if (!item) return;
+    if (changed(item)) return advance("corrected");
     pinnedKey = item.key;
-    state.decisions[item.key] = "error";
+    recordDecision(item, "error");
     renderAndSave();
     note.focus();
   }
@@ -1088,8 +1588,8 @@ function evaluateGreenBinVerdict(
     const item = currentItem();
     if (!item) return;
     pinnedKey = null;
-    delete state.decisions[item.key];
-    delete state.notes[item.key];
+    for (const map of [state.decisions, state.corrections, state.edits, state.notes]) delete map[item.key];
+    if (PAYLOAD.server_mode) enqueue("DELETE", "decisions/" + encodeURIComponent(item.key));
     renderAndSave();
   }
 
@@ -1116,6 +1616,8 @@ function evaluateGreenBinVerdict(
       if (dec || note) {
         decisions[item.key] = {
           decision: dec,
+          original_targets: item.targets,
+          targets: state.corrections[item.key] || item.targets,
           note,
           revealed: state.revealed[item.key] === true,
           source_id: item.source_id,
@@ -1123,7 +1625,7 @@ function evaluateGreenBinVerdict(
           group: item.group,
         };
       }
-      if (dec === "error") {
+      if (dec === "error" || dec === "corrected") {
         errors.push({
           key: item.key,
           source_id: item.source_id,
@@ -1133,7 +1635,8 @@ function evaluateGreenBinVerdict(
           group: item.group,
           qa_bin: item.qa_bin,
           stage: item.stage,
-          targets: item.targets,
+          original_targets: item.targets,
+          targets: state.corrections[item.key] || item.targets,
           note,
         });
       }
@@ -1154,7 +1657,7 @@ function evaluateGreenBinVerdict(
         total: summary.total,
         reviewed: summary.reviewed,
         pass: summary.pass,
-        error: summary.error,
+        error: summary.error, corrected: summary.corrected,
         unreviewed: summary.unreviewed,
         groups: summary.groups,
       },
@@ -1175,7 +1678,14 @@ function evaluateGreenBinVerdict(
 
   $("btnPrev").addEventListener("click", () => stepRelative(-1));
   $("btnNext").addEventListener("click", () => stepRelative(1));
-  $("btnAnim").addEventListener("click", () => setAnimMode(!animMode));
+  $("btnAnim").addEventListener("click", toggleAnim);
+  $("btnRestore").addEventListener("click", () => {
+    const item = currentItem();
+    if (!item) return;
+    if (state.corrections[item.key]) state.edits[item.key] = item.targets;
+    else delete state.edits[item.key];
+    renderAndSave();
+  });
   $("btnAnimPause").addEventListener("click", () => {
     animPaused = !animPaused;
     setAnimMode(animMode);
@@ -1202,8 +1712,9 @@ function evaluateGreenBinVerdict(
     if (!item) return;
     if (note.value) state.notes[item.key] = note.value;
     else delete state.notes[item.key];
-    saveState();
-    $("btnClearDecision").disabled = !state.decisions[item.key] && !note.value;
+    if (PAYLOAD.server_mode) enqueue("PUT", "decisions/" + encodeURIComponent(item.key), {note:note.value}, true);
+    else saveState();
+    $("btnClearDecision").disabled = !state.decisions[item.key] && !note.value && !changed(item);
   });
   $("btnReset").addEventListener("click", () => { $("resetConfirm").hidden = false; });
   $("btnResetNo").addEventListener("click", () => { $("resetConfirm").hidden = true; });
@@ -1211,31 +1722,37 @@ function evaluateGreenBinVerdict(
     $("resetConfirm").hidden = true;
     pinnedKey = null;
     try { window.localStorage.removeItem(storageKey); } catch { storageDegraded = true; }
-    state = defaultState();
+    state = {...defaultState(), preferAnim, server: !!PAYLOAD.server_mode, pending:state.pending};
+    if (PAYLOAD.server_mode) enqueue("POST", "reset");
     filterMode = $("filterSelect").value = "all";
     renderAndSave();
   });
 
   document.addEventListener("keydown", ev => {
     const active = document.activeElement;
-    if (ev.isComposing || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (active?.tagName === "INPUT" && active.type === "range") {
-      if (ev.key === "Escape") { active.blur(); return; }
-      if (ev.key === "p" || ev.key === "P") { ev.preventDefault(); if (!$("btnAnim").disabled) setAnimMode(!animMode); return; }
+    if (ev.repeat || ev.ctrlKey || ev.metaKey) return;
+    if (ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) {
+      ev.preventDefault();
+      stepRelative(ev.key === "ArrowUp" ? -1 : 1);
       return;
     }
-    if (["TEXTAREA", "INPUT", "SELECT"].includes(active?.tagName) || active?.isContentEditable) {
+    if (ev.altKey || ev.isComposing) return;
+    if (active?.tagName === "INPUT" && active.type === "range") {
+      if (ev.key === "Escape") { active.blur(); return; }
+    } else if (["TEXTAREA", "INPUT", "SELECT"].includes(active?.tagName) || active?.isContentEditable) {
       if (ev.key === "Escape") active.blur();
       return;
     }
-    if (!["1", "2", "p", "P", "ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+    const key = ev.key.toLowerCase();
+    if (!["1", "2", "p", "w", "s"].includes(key)) return;
     ev.preventDefault();
-    if (ev.key === "1") markPass();
-    else if (ev.key === "2") markError();
-    else if (ev.key === "p" || ev.key === "P") { if (!$("btnAnim").disabled) setAnimMode(!animMode); }
-    else stepRelative(ev.key === "ArrowLeft" ? -1 : 1);
+    if (key === "1") markPass();
+    else if (key === "2") markError();
+    else if (key === "p") toggleAnim();
+    else stepRelative(key === "w" ? -1 : 1);
   });
 
+__SERVER_JS__
   render();
 })();
 </script>
@@ -1245,8 +1762,9 @@ function evaluateGreenBinVerdict(
 
 
 def render_grid_review_4x4_html(payload: dict) -> str:
-    """Render a zero-backend, zero-external-dep single-file 4x4 grid review HTML document."""
-    return _HTML_TEMPLATE.replace("__PAYLOAD_JSON__", _safe_inline_json(payload))
+    """Include the HTTP client only for the locally served viewer."""
+    template = _HTML_TEMPLATE.replace("__SERVER_JS__", _SERVER_JS if payload.get("server_mode") else "")
+    return template.replace("__PAYLOAD_JSON__", _safe_inline_json(payload))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1254,10 +1772,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--review-dir", type=Path, required=True, help="Directory with JSONL files and 4x4 collages")
     parser.add_argument("--timeline", type=Path, required=True, help="Reviewed source timeline JSON")
     parser.add_argument("--output", type=Path, default=None, help="Output HTML path (default: <review-dir>/grid_review_4x4.html)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--serve", action="store_true", help="Serve the viewer with automatic local persistence")
+    mode.add_argument("--apply-decisions", type=Path, help="Apply a v2 review ledger")
+    parser.add_argument("--apply-output-dir", type=Path)
+    parser.add_argument("--decisions-path", type=Path, help="Server ledger path (default: review_decisions.json)")
+    parser.add_argument("--host", choices=("127.0.0.1", "localhost"), default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8768)
     args = parser.parse_args(argv)
+    if bool(args.apply_decisions) != bool(args.apply_output_dir):
+        parser.error("--apply-decisions and --apply-output-dir must be supplied together")
+    if args.decisions_path and not args.serve:
+        parser.error("--decisions-path requires --serve")
+    if args.output and (args.serve or args.apply_decisions):
+        parser.error("--output is for offline HTML only")
+    if args.serve:
+        import uvicorn
+
+        app = create_app(args.review_dir, args.timeline, args.decisions_path)
+        uvicorn.run(app, host=args.host, port=args.port)
+        return 0
+    if args.apply_decisions:
+        report = apply_decisions(args.review_dir, args.timeline, args.apply_decisions, args.apply_output_dir)
+        print(json.dumps(report, ensure_ascii=False))
+        return 0
 
     raw_output = args.output if args.output is not None else (args.review_dir / "grid_review_4x4.html")
-    safe_output = assert_safe_output_path(raw_output)
+    safe_output = _safe_destination(raw_output, args.review_dir, args.timeline)
 
     payload = load_review_items(args.review_dir, args.timeline, output_path=safe_output)
     html = render_grid_review_4x4_html(payload)
