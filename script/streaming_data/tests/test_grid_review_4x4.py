@@ -1559,8 +1559,8 @@ def test_apply_corrected_targets_verified_with_train_loader(batch, tmp_path, sch
     file = tmp_path / "独立 记录.json"
     client = _client(batch, file)
     originals = {split: (d / f"{split}.jsonl").read_bytes() for split in ("train", "val")}
-    for key, mode, warning in (("video_0001:20", -100, None), ("video_0002:20", "韧性断裂", True)):
-        targets = dict(_make_sample()["targets"], head_mode=mode, is_pre_fracture_warning=warning)
+    for key, mode, site, warning in (("video_0001:20", -100, -100, None), ("video_0002:20", "韧性断裂", "标距内", True)):
+        targets = dict(_make_sample()["targets"], head_mode=mode, head_site=site, is_pre_fracture_warning=warning)
         assert client.put("/api/decisions/" + key, json={"decision": "corrected", "targets": targets}).is_success
     assert client.put("/api/decisions/video_0001:21", json={"decision": "error"}).is_success
     before = file.read_bytes()
@@ -1652,7 +1652,7 @@ get('btnRestore').click();
 assert.equal(get('warning').hidden,true);
 assert.equal(get('btnPass').disabled,false);
 get('headMode').children[4].click();
-get('headSite').children[1].click();
+assert.equal(get('headSite').children[4].getAttribute('aria-pressed'),'true');
 aux(0).children[2].click();
 typeNote('新目标'); sendKey('2'); assertFrame(21);
 const r=exportNow(), rec=r.decisions['video_0001:20'];
@@ -1660,7 +1660,7 @@ assert.equal(r.summary.corrected,1);
 assert.equal(rec.decision,'corrected');
 assert.equal(rec.note,'新目标');
 assert.equal(rec.targets.is_pre_fracture_warning,null);
-assert.equal(rec.targets.head_site,'标距外非根部');
+assert.equal(rec.targets.head_site,-100);
 assert.deepEqual(rec.targets.aux_mask,[0,0,1,1]);
 assert.deepEqual(rec.original_targets.aux_mask,[1,0,1,1]);
 sendKey('w'); get('btnRestore').click(); sendKey('1');
@@ -1746,3 +1746,105 @@ def test_service_rejects_stale_page_and_cross_origin_reset(batch):
     assert client.put(url, json={"decision": "error", "targets": dict(
         _make_sample()["targets"], head_site="标距内")}).status_code == 422
     assert client.get("/api/state").json()["summary"]["reviewed"] == 0
+
+
+def test_state_switch_resets_incompatible_heads_and_backend_rejects_contradictions(tmp_path):
+    from fastapi.testclient import TestClient
+    from script.streaming_data.grid_review_4x4 import apply_decisions, create_app
+
+    val_entry = _make_entry("video_0001", fold_0_role="val", audit_flags=[])
+    tr_entry = _make_entry("video_0002", fold_0_role="train", audit_flags=[])
+    val_row = _make_sample("video_0001", split="val", t_end=5.0, last_frame_idx=30, qa_bin="val_all_review")
+    val_row["targets"] = {
+        "head_state": "发生断裂",
+        "head_mode": "脆性断裂",
+        "head_site": "标距内",
+        "head_aux": [0, 0, 0, 0],
+        "aux_mask": [1, 0, 1, 1],
+        "is_pre_fracture_warning": False,
+    }
+    tr_row = _make_sample("video_0002", split="train", t_end=2.0, last_frame_idx=30, qa_bin="train_green_bin")
+    tr_row["targets"] = dict(val_row["targets"])
+    d, t = _write_fixture_bundle(tmp_path, entries=[val_entry, tr_entry], train_rows=[tr_row], val_rows=[val_row])
+    client = TestClient(create_app(d, t, d / "review_decisions.json"))
+
+    # 1. Backend rejects contradictory unfractured brittle/site and unknown state with fractured mode/site or unmasked explosive.
+    assert client.put("/api/decisions/video_0001:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "未断裂", "head_mode": "脆性断裂", "head_site": "标距内",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 1], "is_pre_fracture_warning": False,
+        },
+    }).status_code == 422
+    assert client.put("/api/decisions/video_0001:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "无法判断", "head_mode": "脆性断裂", "head_site": "标距内",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 1], "is_pre_fracture_warning": False,
+        },
+    }).status_code == 422
+    assert client.put("/api/decisions/video_0001:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "无法判断", "head_mode": "无法判断", "head_site": "无法判断",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 1], "is_pre_fracture_warning": False,
+        },
+    }).status_code == 422
+
+    # 2. Frontend state switches auto-sanitize mode/site/explosive so clicking state -> key 2 produces valid targets.
+    html = client.get("/").text
+    _run_viewer_js_harness(tmp_path / "js_switch", html, """
+const clickChoice = (id, label) => {
+  const btn = elements.get(id).children.find(b => b.textContent === label);
+  assert.ok(btn && !btn.disabled, 'missing enabled choice ' + id + ':' + label);
+  btn.click();
+};
+// Switch 发生断裂/脆性/标距内 -> 未断裂: auto-resets mode/site to 无法判断, disables 脆性/半脆半韧.
+clickChoice('headState', '未断裂');
+assert.equal(elements.get('headMode').children.find(b => b.textContent === '脆性断裂').disabled, true);
+assert.equal(elements.get('headMode').children.find(b => b.textContent === '无法判断').getAttribute('aria-pressed'), 'true');
+assert.equal(elements.get('headSite').children.find(b => b.textContent === '无法判断').getAttribute('aria-pressed'), 'true');
+sendKey('2');
+assert.equal(calls.length, 1);
+assert.deepEqual(calls[0][2].targets, {
+  head_state: '未断裂', head_mode: '无法判断', head_site: '无法判断',
+  head_aux: [0, 0, 0, 0], aux_mask: [1, 0, 1, 1], is_pre_fracture_warning: false,
+});
+
+// Switch to 无法判断: auto-resets mode/site to 无法判断 and masks explosive (0, 0).
+setImmediate(() => {
+  clickChoice('headState', '无法判断');
+  sendKey('2');
+  setImmediate(() => {
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1][2].targets, {
+      head_state: '无法判断', head_mode: '无法判断', head_site: '无法判断',
+      head_aux: [0, 0, 0, 0], aux_mask: [1, 0, 1, 0], is_pre_fracture_warning: false,
+    });
+  });
+});
+""")
+
+    # 3. Valid sanitized corrections persist and apply cleanly into reviewed JSONL.
+    r1 = client.put("/api/decisions/video_0001:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "未断裂", "head_mode": "无法判断", "head_site": "无法判断",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 1], "is_pre_fracture_warning": False,
+        },
+    })
+    assert r1.status_code == 200, r1.text
+    r2 = client.put("/api/decisions/video_0002:30", json={
+        "decision": "corrected",
+        "targets": {
+            "head_state": "无法判断", "head_mode": "无法判断", "head_site": "无法判断",
+            "head_aux": [0, 0, 0, 0], "aux_mask": [1, 0, 1, 0], "is_pre_fracture_warning": False,
+        },
+    })
+    assert r2.status_code == 200, r2.text
+    out = tmp_path / "reviewed_out"
+    apply_decisions(d, t, d / "review_decisions.json", out)
+    va_rows = [json.loads(line) for line in (out / "val_reviewed.jsonl").read_text(encoding="utf-8").splitlines()]
+    tr_rows = [json.loads(line) for line in (out / "train_reviewed.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert va_rows[0]["targets"]["head_state"] == "未断裂" and va_rows[0]["targets"]["head_mode"] == "无法判断"
+    assert tr_rows[0]["targets"]["head_state"] == "无法判断" and tr_rows[0]["targets"]["aux_mask"][3] == 0

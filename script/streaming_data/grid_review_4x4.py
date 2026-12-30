@@ -468,7 +468,19 @@ def _validate_targets(item: dict, targets: dict) -> None:
     if state == "未断裂":
         if aux[3] or not mask[3]:
             raise ValueError("unfractured samples require a supervised negative explosive label")
-        warning = None if mode == -100 else mode == "韧性断裂"
+        if mode == "无法判断" and site == "无法判断":
+            warning = False
+        elif mode == "韧性断裂" and site in SITE_LABELS:
+            warning = True
+        elif mode == -100 and site == -100:
+            warning = None
+        else:
+            raise ValueError("unfractured mode/site must be (无法判断, 无法判断), (韧性断裂, site), or (-100, -100)")
+    elif state == "无法判断":
+        if mode != "无法判断" or site != "无法判断":
+            raise ValueError("unknown state requires unknown head_mode and head_site")
+        if aux[3] or mask[3]:
+            raise ValueError("unknown state requires masked zero explosive label")
     if targets["is_pre_fracture_warning"] is not warning:
         raise ValueError("inconsistent is_pre_fracture_warning")
 
@@ -1339,9 +1351,27 @@ function evaluateGreenBinVerdict(
     const t = JSON.parse(JSON.stringify(displayedTargets(item)));
     change(t);
     if (!item.is_composite) { t.head_aux[1] = 0; t.aux_mask[1] = 0; }
-    const intact = t.head_state === "未断裂";
-    if (intact) { t.head_aux[3] = 0; t.aux_mask[3] = 1; }
-    t.is_pre_fracture_warning = intact && t.head_mode === -100 ? null : intact && t.head_mode === "韧性断裂";
+    if (t.head_state === "未断裂") {
+      t.head_aux[3] = 0;
+      t.aux_mask[3] = 1;
+      if (t.head_mode === -100) {
+        t.head_site = -100;
+      } else if (t.head_mode === "韧性断裂") {
+        if (t.head_site === -100) t.head_site = "无法判断";
+      } else {
+        t.head_mode = "无法判断";
+        t.head_site = "无法判断";
+      }
+      t.is_pre_fracture_warning = t.head_mode === -100 ? null : t.head_mode === "韧性断裂";
+    } else if (t.head_state === "无法判断") {
+      t.head_mode = "无法判断";
+      t.head_site = "无法判断";
+      t.head_aux[3] = 0;
+      t.aux_mask[3] = 0;
+      t.is_pre_fracture_warning = false;
+    } else {
+      t.is_pre_fracture_warning = false;
+    }
     state.edits[item.key] = t;
     if (!changed(item) && !state.corrections[item.key]) delete state.edits[item.key];
     renderAndSave();
@@ -1349,25 +1379,38 @@ function evaluateGreenBinVerdict(
 
   function choices(parent, values, selected, action, locked = false) {
     parent.textContent = "";
+    const isDisabled = typeof locked === "function" ? locked : () => Boolean(locked);
     for (const value of values) {
       const btn = parent.appendChild(document.createElement("button"));
       btn.textContent = value === -100 ? "忽略损失" : value;
       btn.setAttribute("aria-pressed", value === selected);
-      btn.disabled = locked;
-      btn.addEventListener("click", () => { if (!locked) action(value); });
+      const dis = isDisabled(value);
+      btn.disabled = dis;
+      btn.addEventListener("click", () => { if (!dis) action(value); });
     }
   }
 
   function renderLabels(item) {
     const t = displayedTargets(item);
     $("warning").hidden = t.is_pre_fracture_warning !== true;
-    for (const [id, field, values] of [
-      ["headState", "head_state", ["未断裂", "发生断裂", "无法判断"]],
-      ["headMode", "head_mode", ["韧性断裂", "半脆半韧断裂", "脆性断裂", "无法判断", -100]],
-      ["headSite", "head_site", ["标距内", "标距外非根部", "夹持根部", "无法判断", -100]],
-    ]) {
-      choices($(id), values, t[field], value => edit(item, draft => { draft[field] = value; }));
-    }
+    const isIntact = t.head_state === "未断裂";
+    const isUnknown = t.head_state === "无法判断";
+    choices($("headState"), ["未断裂", "发生断裂", "无法判断"], t.head_state,
+      value => edit(item, draft => { draft.head_state = value; }));
+    choices($("headMode"), ["韧性断裂", "半脆半韧断裂", "脆性断裂", "无法判断", -100], t.head_mode,
+      value => edit(item, draft => { draft.head_mode = value; }),
+      value => isUnknown ? value !== "无法判断" : (isIntact && (value === "半脆半韧断裂" || value === "脆性断裂")));
+    choices($("headSite"), ["标距内", "标距外非根部", "夹持根部", "无法判断", -100], t.head_site,
+      value => edit(item, draft => { draft.head_site = value; }),
+      value => {
+        if (isUnknown) return value !== "无法判断";
+        if (isIntact) {
+          if (t.head_mode === -100) return value !== -100;
+          if (t.head_mode === "韧性断裂") return value === -100;
+          return value !== "无法判断";
+        }
+        return false;
+      });
     $("auxList").textContent = "";
     AUX_NAMES.forEach((name, i) => {
       const row = $("auxList").appendChild(document.createElement("div"));
@@ -1376,7 +1419,7 @@ function evaluateGreenBinVerdict(
       const buttons = row.appendChild(document.createElement("div"));
       buttons.className = "choices";
       const selected = !t.aux_mask[i] ? "屏蔽" : t.head_aux[i] ? "是" : "否";
-      const locked = (i === 1 && !item.is_composite) || (i === 3 && t.head_state === "未断裂");
+      const locked = (i === 1 && !item.is_composite) || (i === 3 && (isIntact || isUnknown));
       choices(buttons, ["是", "否", "屏蔽"], selected, value => edit(item, draft => {
         draft.head_aux[i] = Number(value === "是");
         draft.aux_mask[i] = Number(value !== "屏蔽");
