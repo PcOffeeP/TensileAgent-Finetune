@@ -37,7 +37,8 @@
       "score_output_dir": "/home/liuyang/workspace/code/TensileAgent-Finetune/evaluations/eval-dev-v1/score"
     },
     "cub20": {
-      "note": "当前主力训练机 cub20 (liuyang@10.64.199.70，4× NVIDIA A40 46 GB；GPU 2/3 被占用，运行作业必须显式设置 CUDA_VISIBLE_DEVICES=0)",
+      "note": "当前主力训练机 cub20 (liuyang@10.64.199.70，4× NVIDIA A40 46 GB；GPU 2/3 被占用，运行作业必须显式设置 CUDA_VISIBLE_DEVICES=0；/home/liuyang/workspace 为指向 /gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace 的软链，调用带 output_guard 的脚本时输出路径须传真实路径；完整说明见 docs/cub20-server.md)",
+      "doc": "docs/cub20-server.md",
       "source_videos": "/home/liuyang/workspace/data/videos",
       "roi_videos": "/home/liuyang/workspace/data/roi/videos",
       "sub_video_dir": "/home/liuyang/workspace/data/sub_video",
