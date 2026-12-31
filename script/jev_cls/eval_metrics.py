@@ -304,8 +304,25 @@ def _index_timeline(timeline):
     return {entry["source_id"]: entry for entry in sources}
 
 
-def _has_recent_visible(times, spans):
-    return any(not any(a <= t < b for a, b in spans) for t in times[-4:])
+def _resolve_is_composite(sid, entry, row):
+    if entry is not None:
+        if isinstance(entry.get("is_composite"), bool):
+            return entry["is_composite"]
+        mat = entry.get("material_type")
+        if mat in MATERIALS:
+            return mat == "复材"
+        raise ValueError(f"{sid}: timeline entry missing valid material_type/is_composite")
+    val = row.get("is_composite")
+    if isinstance(val, bool):
+        return val
+    mat = row.get("material_type")
+    if mat in MATERIALS:
+        return mat == "复材"
+    return None
+
+
+def _is_time_visible(observed, spans):
+    return not any(a <= observed < b for a, b in spans)
 
 
 def replay_metrics(rows, frozen, *, timeline=None):
@@ -331,6 +348,7 @@ def replay_metrics(rows, frozen, *, timeline=None):
     c_eligible = c_detected = c_missed = c_neg_ticks = c_fp_ticks = c_fp_ep = c_gated = 0
     c_neg_seconds = 0.0
     c_delays = []
+    delam_missing_material = False
     for sid, seq in sources.items():
         seq.sort(key=lambda r: r["t_end"])
         ref = seq[0]["reference"]
@@ -338,9 +356,14 @@ def replay_metrics(rows, frozen, *, timeline=None):
         delay = lead = None
         previously_false = warning_false = detected = opportunity = False
         prev_anom_fp = prev_nc_fp = prev_c_fp = False
-        entry = tl.get(sid) if tl is not None else None
-        is_comp = (entry.get("is_composite", entry.get("material_type") == "复材")
-                   if entry is not None else seq[0].get("is_composite"))
+        entry = None
+        if tl is not None:
+            if sid not in tl:
+                raise ValueError(f"{sid}: missing source in timeline")
+            entry = tl[sid]
+        is_comp = _resolve_is_composite(sid, entry, seq[0])
+        if is_comp is None:
+            delam_missing_material = True
         hidden_spans = entry.get("state_unjudgeable_spans", ()) if entry is not None else ()
         delam_onset = entry.get("delamination_start_sec") if entry is not None else None
         c_pos_opp = False
@@ -353,14 +376,11 @@ def replay_metrics(rows, frozen, *, timeline=None):
                 raise ValueError("duplicate or missing replay tick")
             stage = row["prediction"]["stage"]
             aux_pred = row["prediction"].get("aux", {})
-            t_dict = row.get("targets", {})
-            aux_mask = t_dict.get("aux_mask")
-            aux_bits = t_dict.get("head_aux", t_dict.get("aux"))
-            # Video anomaly continuous replay stats
-            a_valid = bool(aux_mask[0]) if aux_mask is not None else (ref.get("anomaly_now") is not None)
+            # Video anomaly continuous replay stats using shared reference (cadence/recent_k invariant)
+            ref_anom = ref.get("anomaly_now")
             a_val = aux_pred.get("视频异常", {}).get("value")
-            if a_valid and a_val in ("是", "否"):
-                a_actual = (aux_bits[0] == 1) if aux_bits is not None else (ref.get("anomaly_now") == 1)
+            if ref_anom in (0, 1) and a_val in ("是", "否"):
+                a_actual = ref_anom == 1
                 a_pos = a_val == "是"
                 anom_n += 1
                 anom_tp += int(a_actual and a_pos)
@@ -371,11 +391,17 @@ def replay_metrics(rows, frozen, *, timeline=None):
                 prev_anom_fp = is_a_fp
             else:
                 prev_anom_fp = False
-            # Delamination continuous replay stats (ungated no-prior view)
+            # Delamination continuous replay stats using shared reference (cadence/recent_k invariant)
             d_val = aux_pred.get("界面分离", {}).get("value")
+            ref_delam = ref.get("delamination")
             if is_comp is False:
-                d_valid = (_has_recent_visible(row["frame_timestamps"], hidden_spans)
-                           if entry is not None else bool(aux_mask and aux_mask[1]))
+                if ref_delam in (0, 1):
+                    d_valid = True
+                elif entry is not None:
+                    obs = ref.get("observed", end)
+                    d_valid = _is_time_visible(obs, hidden_spans)
+                else:
+                    d_valid = False
                 if d_valid:
                     if d_val not in ("是", "否"):
                         nc_gated += 1
@@ -393,13 +419,12 @@ def replay_metrics(rows, frozen, *, timeline=None):
                 else:
                     prev_nc_fp = False
             elif is_comp is True:
-                d_valid = bool(aux_mask[1]) if aux_mask is not None else (ref.get("delamination") is not None)
-                if d_valid:
+                if ref_delam in (0, 1):
                     if d_val not in ("是", "否"):
                         c_gated += 1
                         prev_c_fp = False
                     else:
-                        d_actual = (aux_bits[1] == 1) if aux_bits is not None else (ref.get("delamination") == 1)
+                        d_actual = ref_delam == 1
                         d_pos = d_val == "是"
                         if not d_actual:
                             c_neg_ticks += 1
@@ -461,20 +486,12 @@ def replay_metrics(rows, frozen, *, timeline=None):
                     stats["delays"].append(delay)
             if lead is not None:
                 stats["leads"].append(lead)
-    return dict(
-        sources=len(sources), false_alarm_episodes=alarms, scored_pre_seconds=seconds,
-        false_alarms_per_minute=60 * alarms / seconds if seconds else None,
-        false_warning_episodes=warning_alarms, scored_no_warning_seconds=warning_seconds,
-        false_warnings_per_minute=60 * warning_alarms / warning_seconds if warning_seconds else None,
-        post_detection_reversals=reversals,
-        video_anomaly=dict(
-            n=anom_n, tp=anom_tp, fp=anom_fp, fn=anom_fn,
-            precision=_rate(anom_tp, anom_tp + anom_fp)["rate"],
-            recall=_rate(anom_tp, anom_tp + anom_fn)["rate"],
-            f1=_rate(2 * anom_tp, 2 * anom_tp + anom_fp + anom_fn)["rate"] if anom_tp + anom_fn else None,
-            fp_episodes=anom_fp_ep,
-        ),
-        delamination=dict(
+    if delam_missing_material:
+        delam_report = dict(available=False, reason="missing_material_metadata",
+                            non_composite=None, composite=None)
+    else:
+        delam_report = dict(
+            available=True,
             non_composite=dict(
                 ticks=nc_ticks, seconds=nc_seconds, fp_ticks=nc_fp_ticks, fp_episodes=nc_fp_ep,
                 false_alarms_per_minute=60 * nc_fp_ep / nc_seconds if nc_seconds else None,
@@ -489,7 +506,21 @@ def replay_metrics(rows, frozen, *, timeline=None):
                 false_alarms_per_minute=60 * c_fp_ep / c_neg_seconds if c_neg_seconds else None,
                 gated_ticks=c_gated,
             ),
+        )
+    return dict(
+        sources=len(sources), false_alarm_episodes=alarms, scored_pre_seconds=seconds,
+        false_alarms_per_minute=60 * alarms / seconds if seconds else None,
+        false_warning_episodes=warning_alarms, scored_no_warning_seconds=warning_seconds,
+        false_warnings_per_minute=60 * warning_alarms / warning_seconds if warning_seconds else None,
+        post_detection_reversals=reversals,
+        video_anomaly=dict(
+            n=anom_n, tp=anom_tp, fp=anom_fp, fn=anom_fn,
+            precision=_rate(anom_tp, anom_tp + anom_fp)["rate"],
+            recall=_rate(anom_tp, anom_tp + anom_fn)["rate"],
+            f1=_rate(2 * anom_tp, 2 * anom_tp + anom_fp + anom_fn)["rate"] if anom_tp + anom_fn else None,
+            fp_episodes=anom_fp_ep,
         ),
+        delamination=delam_report,
         **groups,
     )
 
