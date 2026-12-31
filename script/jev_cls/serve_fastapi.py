@@ -69,6 +69,7 @@ def load_predictor(path):
         logits = model(**batch)
         return {h: probabilities(h, v[0].float().cpu().numpy(), model.temperatures[h]).tolist()
                 for h, v in logits.items()}
+    predict.aux_thresholds = model.aux_thresholds
     return predict
 
 
@@ -117,7 +118,8 @@ def create_app(predictor=None, model_identity=None, stub_mode=None):
             raw = _call_predictor(predictor, frames, times, request.t_end)
             probs = {h: list(map(float, v)) for h, v in raw.items()}
         composite = None if request.material_type is None else request.material_type == "复材"
-        return dict(decode_and_gate_predictions(probs, composite), probabilities=probs,
+        thresholds = getattr(predictor, "aux_thresholds", {})
+        return dict(decode_and_gate_predictions(probs, composite, thresholds=thresholds), probabilities=probs,
                     latency_ms=(perf_counter() - start) * 1000, model_identity=identity, stub_mode=is_stub)
 
     return api

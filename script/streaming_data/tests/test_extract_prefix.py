@@ -163,7 +163,7 @@ def test_probe_sample_extract_and_handoff_to_train_and_serve(tmp_path: Path) -> 
         "--fold", "0",
         "--split", "train",
         "--output-jsonl", str(out_jsonl),
-        "--predict-payload-json", str(out_payload),
+        "--predict-payload-json", str(out_payload), "--no-material-prior",
     ])
     assert rc == 0
 
@@ -178,7 +178,8 @@ def test_probe_sample_extract_and_handoff_to_train_and_serve(tmp_path: Path) -> 
     assert len(loaded) == 1
     assert len(loaded[0]["frames"]) == 16 and loaded[0]["targets"]["state"] == 1
     assert loaded[0]["targets"]["aux"] == [0, 0, 0, 0]
-    assert loaded[0]["targets"]["aux_mask"] == [1, 0, 1, 1]
+    assert loaded[0]["targets"]["aux_mask"] == [1, 1, 1, 1]
+    assert loaded[0]["material_type"] == "金属"
     assert loaded[0]["t_observed"] == 1.7
 
     # Standalone Mode B without --source-id succeeds for a clean manifest ROI video.
@@ -195,6 +196,7 @@ def test_probe_sample_extract_and_handoff_to_train_and_serve(tmp_path: Path) -> 
 
     # Output predict payload passes POST /v1/jev/predict with stub mode enabled.
     payload = json.loads(out_payload.read_text(encoding="utf-8"))
+    assert "material_type" not in payload
     client = TestClient(create_app(stub_mode=True))
     resp = client.post("/v1/jev/predict", json=payload)
     assert resp.status_code == 200

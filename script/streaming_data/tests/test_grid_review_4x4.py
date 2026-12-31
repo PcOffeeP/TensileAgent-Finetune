@@ -1504,7 +1504,7 @@ def test_service_concurrent_writes_and_failed_replace(batch, monkeypatch):
 @pytest.mark.parametrize("patch", [
     {"head_state": "已断裂"}, {"head_site": -100.0}, {"head_mode": "未知"},
     {"head_mode": "韧性断裂"}, {"head_mode": -100}, {"is_pre_fracture_warning": 0},
-    {"head_aux": [0, 1, 0, 0]}, {"aux_mask": [1, 1, 1, 1]},
+    {"head_aux": [0, 1, 0, 0]}, {"aux_mask": [1, 2, 1, 1]},
     {"head_aux": [0, 0, 0, 1]}, {"aux_mask": [1, 0, 1, 0]},
     {"head_aux": [True, 0, 0, 0]}, {"aux_mask": [1, 0]}, {"state": 0},
 ])
@@ -1611,7 +1611,10 @@ def test_apply_fails_closed_before_publishing(batch, tmp_path, corrupt):
 
 
 def test_js_animation_hotkeys_editing_and_restoration(batch, tmp_path):
-    html = render_grid_review_4x4_html(load_review_items(*batch))
+    payload = load_review_items(*batch)
+    for item in payload["items"]:
+        item["targets"]["aux_mask"][1] = 1
+    html = render_grid_review_4x4_html(payload)
     assert "ArrowLeft" not in html and "ArrowRight" not in html
     _run_viewer_js_harness(tmp_path, html, """
 const get = id => elements.get(id);
@@ -1661,8 +1664,8 @@ assert.equal(rec.decision,'corrected');
 assert.equal(rec.note,'新目标');
 assert.equal(rec.targets.is_pre_fracture_warning,null);
 assert.equal(rec.targets.head_site,-100);
-assert.deepEqual(rec.targets.aux_mask,[0,0,1,1]);
-assert.deepEqual(rec.original_targets.aux_mask,[1,0,1,1]);
+assert.deepEqual(rec.targets.aux_mask,[0,1,1,1]);
+assert.deepEqual(rec.original_targets.aux_mask,[1,1,1,1]);
 sendKey('w'); get('btnRestore').click(); sendKey('1');
 assert.equal(exportNow().decisions['video_0001:20'].decision,'pass');
 """)
@@ -1848,3 +1851,12 @@ setImmediate(() => {
     tr_rows = [json.loads(line) for line in (out / "train_reviewed.jsonl").read_text(encoding="utf-8").splitlines()]
     assert va_rows[0]["targets"]["head_state"] == "未断裂" and va_rows[0]["targets"]["head_mode"] == "无法判断"
     assert tr_rows[0]["targets"]["head_state"] == "无法判断" and tr_rows[0]["targets"]["aux_mask"][3] == 0
+
+
+def test_noncomposite_review_accepts_visible_negative(batch):
+    client = _client(batch)
+    target = _make_sample()["targets"]
+    target["aux_mask"][1] = 1
+    response = client.put("/api/decisions/video_0001:20", json={"decision": "corrected", "targets": target})
+    assert response.status_code == 200
+    assert client.get("/api/state").json()["decisions"]["video_0001:20"]["targets"] == target

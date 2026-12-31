@@ -464,7 +464,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--append", action="store_true", help="Append to --output-jsonl instead of overwriting")
     # Mode B: /v1/jev/predict request payload
     parser.add_argument("--predict-payload-json", type=Path, default=None)
-    parser.add_argument("--material-type", type=str, default=None)
+    prior = parser.add_mutually_exclusive_group()
+    prior.add_argument("--material-type", type=str, default=None)
+    prior.add_argument("--no-material-prior", action="store_true", help="Omit material from prediction payload")
     args = parser.parse_args(argv)
 
     mode_a = args.output_jsonl is not None
@@ -557,7 +559,7 @@ def main(argv: list[str] | None = None) -> int:
     if mode_b:
         assert out_payload is not None
         material = args.material_type
-        if material is None and entry is not None:
+        if not args.no_material_prior and material is None and entry is not None:
             material = entry.get("material_type")
         payload = build_predict_payload(frame_paths, frame_timestamps, args.t_end, material_type=material)
         out_payload.parent.mkdir(parents=True, exist_ok=True)

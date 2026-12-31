@@ -462,8 +462,8 @@ def _validate_targets(item: dict, targets: dict) -> None:
     for bits in (aux, mask):
         if not isinstance(bits, list) or len(bits) != 4 or any(type(b) is not int or b not in (0, 1) for b in bits):
             raise ValueError("head_aux and aux_mask must each contain four binary integers")
-    if not item["is_composite"] and (aux[1] or mask[1]):
-        raise ValueError("non-composite delamination must be masked and zero")
+    if not item["is_composite"] and aux[1] == 1:
+        raise ValueError("non-composite delamination must be zero")
     warning = False
     if state == "未断裂":
         if aux[3] or not mask[3]:
@@ -1350,7 +1350,7 @@ function evaluateGreenBinVerdict(
   function edit(item, change) {
     const t = JSON.parse(JSON.stringify(displayedTargets(item)));
     change(t);
-    if (!item.is_composite) { t.head_aux[1] = 0; t.aux_mask[1] = 0; }
+    if (!item.is_composite) t.head_aux[1] = 0;
     if (t.head_state === "未断裂") {
       t.head_aux[3] = 0;
       t.aux_mask[3] = 1;

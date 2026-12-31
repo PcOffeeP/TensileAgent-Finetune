@@ -23,6 +23,10 @@ def _state(entry, observed, visible):
     return UNKNOWN
 
 
+def recent_visible_times(times, hidden):
+    return [t for t in times[-4:] if not any(a <= t < b for a, b in hidden)]
+
+
 def derive_streaming_target(entry, t_end, frame_timestamps):
     """Derive from an observed prefix. Anomaly fires at >=50% hits or any last-four hit."""
     entry = fields_of(entry)
@@ -34,7 +38,7 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
     observed = times[-1]
     spans = entry.get("video_anomaly_spans", ())
     hidden = entry.get("state_unjudgeable_spans", ())
-    recent_visible = [t for t in times[-4:] if not any(a <= t < b for a, b in hidden)]
+    recent_visible = recent_visible_times(times, hidden)
     hits = [any(start <= t < stop for start, stop in spans) for t in times]
     anomaly = any(hits[-4:]) or 2 * sum(hits) >= len(times)
     unknown_spans = entry.get("video_anomaly_unknown_spans", ())
@@ -60,7 +64,9 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
     onset = entry.get("delamination_start_sec")
     has_delam = entry.get("has_delamination")
     if not composite:
-        delam_label, delam_mask = 0, 0
+        if has_delam is True or onset is not None:
+            raise ValueError("non-composite source cannot have delamination or an onset")
+        delam_label, delam_mask = 0, int(bool(recent_visible))
     elif onset is not None:
         delam_label, delam_mask = int(observed >= onset), 1
     elif has_delam is False:
@@ -115,7 +121,7 @@ def apply_inference_gate(pred, is_composite):
     if state not in STATE_LABELS or mode not in MODE_LABELS or site not in SITE_LABELS:
         raise ValueError("predictions must use the four-head label vocabulary")
     out = dict(pred)
-    if not is_composite:
+    if is_composite is False:
         out["delamination"] = "不适用"
     if state == "发生断裂":
         out["stage"] = "fracture_event"

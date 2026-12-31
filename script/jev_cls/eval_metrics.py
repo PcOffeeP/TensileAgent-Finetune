@@ -206,6 +206,19 @@ def _aux_binary_metrics(rows, index, label, *, composite_only=False):
     }
 
 
+def _non_composite_delamination(rows):
+    valid = [r for r in rows if r["is_composite"] is False and r["targets"]["aux_mask"][1]]
+    for r in valid:
+        if r["targets"]["aux"][1] != 0 or r["prediction"]["aux"]["界面分离"]["value"] not in ("是", "否"):
+            raise ValueError(f'{r["source_id"]}: expected non-composite negative and ungated delamination prediction')
+    errors = [r for r in valid if r["prediction"]["aux"]["界面分离"]["value"] == "是"]
+    total_sources = len({r["source_id"] for r in valid})
+    fp_sources = len({r["source_id"] for r in errors})
+    return dict(n=len(valid), fp=len(errors), fpr=_rate(len(errors), len(valid))["rate"],
+                fp_sources=fp_sources, total_sources=total_sources,
+                source_fpr=_rate(fp_sources, total_sources)["rate"])
+
+
 def state_metrics(pairs):
     """Rows are true classes, columns are predictions, both in schema order."""
     labels = HEAD_SPECS["state"]["labels"]
@@ -254,6 +267,8 @@ def aggregate_metrics(rows):
                              "mean_lead_seconds": float(np.mean(list(first_lead.values()))) if first_lead else None,
                              "warned_ductile_sources": len(first_lead), "eligible_ductile_sources": len(ductile)},
             "delamination": _aux_binary_metrics(rows, 1, "界面分离", composite_only=True),
+            "delamination_all": _aux_binary_metrics(rows, 1, "界面分离", composite_only=False),
+            "delamination_non_composite": _non_composite_delamination(rows),
             "unclamped": _aux_binary_metrics(rows, 2, "未夹紧"),
             "explosive_fracture": _aux_binary_metrics(rows, 3, "爆炸性断裂")}
 

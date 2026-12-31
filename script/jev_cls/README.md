@@ -29,3 +29,20 @@ CUDA_VISIBLE_DEVICES=0 ~/workspace/miniconda3/envs/vlm-sft/bin/python -m pytest 
 CUDA_VISIBLE_DEVICES=0 ~/workspace/miniconda3/envs/vlm-sft/bin/python -m script.jev_cls.probe_cub20 \
   --model-path /home/liuyang/workspace/models/Qwen3-VL-8B-Instruct
 ```
+
+## 3. 界面分离训练与验证
+
+非复材只能标为负例。旧样本的屏蔽位仍可加载，需用[增量迁移脚本](../streaming_data/README.md)恢复可见负例。以下参数记录在 `train_meta.json` 的 `hyperparams` 中。
+
+| 参数 | 默认值 | 作用 |
+| --- | --- | --- |
+| `--non-composite-delam-weight` | 1.0 | 非复材负例权重 w，要求 0 < w ≤ 1 |
+| `--delam-pos-weight` | 1.0 | 正例 BCE 权重 p，要求为有限正数 |
+| `--delam-scale-to-baseline` | 关闭 | 按当前折训练集有效行数，给界面分离通道统一乘以 `复材行数 / (复材负例数 + 非复材负例数 × w + 正例数 × p)` |
+
+权重只乘在损失分子上。每个辅助维度仍以该批有效行数为分母，屏蔽位梯度为零。没有有效行时该通道无损失。启用缩放且只有非复材有效时，复材基线为零。
+
+验证与服务均使用 `jev_heads.pt` 的 `aux_thresholds`，旧检查点缺失时各项为 0.5。验证不传材料先验，服务仅对明确非复材的请求返回「不适用」。离线评测若发现有效非复材预测已被门控，须重新无先验解码。
+
+- `delamination` 只看有效复材，`delamination_all` 覆盖全部有效行。对应原始分数 AUROC 为 `界面分离` 和 `界面分离_all`，单类或空集返回 null。
+- `delamination_non_composite` 按有效非复材行计算 `fpr = fp / n`，按来源去重计算 `source_fpr = fp_sources / total_sources`。同源任一有效行误报即计一个误报源，分母为零时返回 null。

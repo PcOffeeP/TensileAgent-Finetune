@@ -47,7 +47,7 @@ def test_unjudgeable_fracture_window_and_unrelated_anomaly():
     target = derive_streaming_target(entry, 11, [0, 11])
     assert [target[k] for k in ("head_state", "head_mode", "head_site")] == ["无法判断"] * 3
     assert target["head_aux"] == [1, 0, 0, 0]
-    assert target["aux_mask"] == [1, 0, 1, 0]
+    assert target["aux_mask"] == [1, 1, 1, 0]
     entry["video_anomaly_spans"] = [(0, 5)]
     entry["state_unjudgeable_spans"] = []
     assert derive_streaming_target(entry, 12, [12])["head_state"] == "发生断裂"
@@ -92,7 +92,7 @@ def test_anomaly_depends_on_actual_sampled_frames():
     (True, None, None, 3, 0, 0),       # unknown -> masked
     (True, True, 2, 1.99, 0, 1),       # onset confirmed, before onset
     (True, True, 2, 2, 1, 1),          # onset confirmed, at/after onset
-    (False, False, 2, 3, 0, 0),        # non-composite -> masked
+    (False, False, None, 3, 0, 1),     # visible non-composite negative
 ])
 def test_aux_mask_and_onset(composite, has_delam, onset, end, bit, mask):
     entry = dict(ENTRY, is_composite=composite, has_delamination=has_delam, delamination_start_sec=onset)
@@ -154,6 +154,7 @@ def test_inference_gate_and_label_order():
     assert SITE_LABELS == ("标距内", "标距外非根部", "夹持根部", "无法判断")
     assert AUX_LABELS == ("视频异常", "界面分离", "未夹紧", "爆炸性断裂")
     pred = dict(state="未断裂", mode="无法判断", site="标距内", delamination=1)
+    assert apply_inference_gate(pred, None)["delamination"] == 1
     out = apply_inference_gate(pred, False)
     assert out["stage"] == "pre_fracture_warning"
     assert out["delamination"] == "不适用"
@@ -186,3 +187,12 @@ def test_future_anomaly_cannot_erase_an_observed_intact_frame():
     entry = dict(ENTRY, video_anomaly_spans=[(11, 12)], state_unjudgeable_spans=[(11, 12)])
     assert derive_streaming_target(entry, 10, [0, 10])["head_state"] == "未断裂"
     assert derive_streaming_target(entry, 11, [0, 11])["head_state"] == "无法判断"
+
+
+@pytest.mark.parametrize("conflict", [{"has_delamination": True}, {"delamination_start_sec": 0.0}])
+def test_non_composite_conflict_and_visibility(conflict):
+    entry = dict(ENTRY, state_unjudgeable_spans=[[1, 5]])
+    assert derive_streaming_target(entry, 4, [0, 1, 2, 3, 4])["aux_mask"][1] == 0
+    assert derive_streaming_target(entry, 5, [1, 2, 3, 4, 5])["aux_mask"][1] == 1
+    with pytest.raises(ValueError, match="non-composite"):
+        derive_streaming_target(dict(entry, **conflict), 4, [1, 2, 3, 4])

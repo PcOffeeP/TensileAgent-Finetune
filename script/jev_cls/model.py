@@ -23,6 +23,7 @@ class Qwen3VLMultiHeadJev(nn.Module):
         for head, spec in HEAD_SPECS.items():
             setattr(self, f"head_{head}", nn.Linear(hidden_size, len(spec["labels"])))
         self.temperatures = {h: 1.0 for h in HEAD_SPECS}
+        self.aux_thresholds = {label: 0.5 for label in HEAD_SPECS["aux"]["labels"]}
         self.config = {"hidden_size": hidden_size, "dropout": dropout}
 
     def forward(self, input_ids, attention_mask=None, **vision):
@@ -93,7 +94,8 @@ class Qwen3VLMultiHeadJev(nn.Module):
         return model
 
     @staticmethod
-    def compute_loss(logits, targets, aux_mask=None, class_weights=None, label_smoothing=0.0):
+    def compute_loss(logits, targets, aux_mask=None, class_weights=None, label_smoothing=0.0,
+                     aux_pos_weight=None, aux_sample_weight=None):
         loss = logits["state"].new_zeros((), dtype=torch.float32)
         for h in ("state", "mode", "site"):
             scores, y = logits[h].float(), targets[h]
@@ -106,8 +108,19 @@ class Qwen3VLMultiHeadJev(nn.Module):
             denom = valid.sum() if weight is None else weight[y[valid]].sum()
             loss = loss + values / denom.clamp_min(torch.finfo(scores.dtype).eps)
         mask = targets["aux_mask"] if aux_mask is None else aux_mask
-        aux = F.binary_cross_entropy_with_logits(logits["aux"].float(), targets["aux"].float(), reduction="none")
-        return loss + 0.5 * ((aux * mask).sum(0) / mask.sum(0).clamp_min(1)).sum()
+        scores = logits["aux"].float()
+        if aux_pos_weight is not None:
+            aux_pos_weight = torch.as_tensor(aux_pos_weight, device=scores.device, dtype=scores.dtype)
+            if aux_pos_weight.shape != scores.shape[1:]:
+                raise ValueError("aux_pos_weight must have shape (4,)")
+        aux = F.binary_cross_entropy_with_logits(scores, targets["aux"].float(), reduction="none",
+                                                pos_weight=aux_pos_weight) * mask
+        if aux_sample_weight is not None:
+            weights = torch.as_tensor(aux_sample_weight, device=scores.device, dtype=scores.dtype)
+            if weights.shape not in (scores.shape, scores.shape[1:]):
+                raise ValueError("aux_sample_weight must have shape (4,) or (B, 4)")
+            aux = aux * weights
+        return loss + 0.5 * (aux.sum(0) / mask.sum(0).clamp_min(1)).sum()
 
     def _jev_parameters(self):
         return {n: p for n, p in self.named_parameters() if not n.startswith("backbone.")
@@ -133,7 +146,8 @@ class Qwen3VLMultiHeadJev(nn.Module):
                 with (stage / "adapter/adapter_model.safetensors").open("rb") as f:
                     digest = hashlib.file_digest(f, "sha256").hexdigest()
             torch.save(dict(parameters=self._jev_parameters(), config=self.config,
-                            temperatures=self.temperatures, schema_sha256=schema_sha256(),
+                            temperatures=self.temperatures, aux_thresholds=self.aux_thresholds,
+                            schema_sha256=schema_sha256(),
                             adapter_sha256=digest), stage / "jev_heads.pt")
             if adapter is not None:
                 (path / "adapter").mkdir(exist_ok=True)
@@ -163,3 +177,4 @@ class Qwen3VLMultiHeadJev(nn.Module):
             for n, p in params.items():
                 p.copy_(saved["parameters"][n])
         self.temperatures = saved["temperatures"]
+        self.aux_thresholds = saved.get("aux_thresholds", dict.fromkeys(HEAD_SPECS["aux"]["labels"], 0.5))

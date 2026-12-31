@@ -54,8 +54,26 @@ timeline=audits/phase1-timeline/dev-timeline-v2.json
 ## 3. 审查和保存
 
 - 默认循环播放拼图内的实帧，末四帧放慢。按 `P` 切换拼图并记住偏好。用 `Alt + ↑ / ↓` 随时翻页，备注框内左右键只移动光标。退出输入后可用 `W / S` 翻页。
-- 直点右侧状态、模式、位置及四项异常。非复材屏蔽界面分离，未断裂锁定爆炸性断裂为否。未断裂且模式为韧性时显示预警，未断裂且模式忽略时预警为空，其余为否。
+- 直点右侧状态、模式、位置及四项异常。非复材的界面分离项锁定为派生的「否」或「屏蔽」，未断裂锁定爆炸性断裂为否。未断裂且模式为韧性时显示预警，未断裂且模式忽略时预警为空，其余为否。
 - 未改标签时按 `1` 通过并前进，按 `2` 标错并填写备注。改后按 `2` 确认纠错并前进，或还原原标签后重新判断。仅编辑标签尚未提交。已纠错样本在绿筐抽检中仍计为发现错误。
 - 静态页靠浏览器本地存储续审，可导出 `audit-report.json`。服务只允许 `--host 127.0.0.1` 或 `localhost`，默认 `--port 8768`。首次打开会补齐同源、同指纹的本地历史记录，服务已有记录优先。浏览器隔离不同协议、主机和端口，服务页无法读取 `file://` 或其他端口的存储。
 - 服务自动保存到审查目录的 `review_decisions.json`，可用 `--decisions-path` 指定其他路径。未审备注单独保存在 `draft_notes`，不计入已审。遇到“未落盘”先重试。清除仅影响当前条，确认重置会清空本批台账。每份台账只启动一个服务。
 - 合入需要原时间轴、拼图、两份 JSONL 和原有的 `schedule.json`（如有）。仅 `corrected` 替换目标并标记 `review_override`，其余保留原标签。输出 `train_reviewed.jsonl`、`val_reviewed.jsonl` 和 `review_report.json`。帧路径改为相对输出目录，仍依赖原帧。指纹、标签或任一划分的 `train.load_rows` 校验失败时停止，禁止输出到受控 `data/` 或覆盖原目录。
+
+## 4. 审核后样本从 v1 迁移到 v1.5
+
+对训练集和验证集分别运行以下命令。请使用生成该批样本的时间轴，把新文件放在原 JSONL 同一目录，以便沿用相对帧路径。
+
+```bash
+reviewed=audits/phase1-reviewed-fold0-r4
+for split in train val; do
+  .venv/bin/python -m script.streaming_data.migrate_delam_neg \
+    --in-jsonl "$reviewed/${split}_reviewed.jsonl" \
+    --out-jsonl "$reviewed/${split}_reviewed_v1.5.jsonl" \
+    --timeline audits/phase1-timeline/dev-timeline-v2.json
+done
+```
+
+仅当非复材的 `head_aux[1]` 和 `aux_mask[1]` 均为 0，且末四帧至少一张落在所有 `state_unjudgeable_spans` 半开区间之外时，才把该掩码改为 1。人工改标、其他标签和帧路径保持原值。非复材正例报错。汇总给出总行数、翻转数、仍全遮挡数、复材行数和输入输出 SHA-256。已启用的负例只计入总数。
+
+使用 `extract_prefix --predict-payload-json` 做无先验回放时加 `--no-material-prior`，即使提供时间轴也省略请求中的 `material_type`。它与 `--material-type` 互斥，不影响训练行材料字段。
