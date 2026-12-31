@@ -6,8 +6,15 @@ from .derive_labels import derive_streaming_target
 from .timeline import bounds
 
 
-def event_anchors(entry, pts):
+def event_anchors(entry, pts, *, intact_stride_sec=None, max_extra_intact=0):
     """Select actual observations in priority order, retaining every skip reason."""
+    if (intact_stride_sec is None) != (max_extra_intact == 0):
+        raise ValueError("intact_stride_sec and max_extra_intact must both be set or both omitted")
+    if intact_stride_sec is not None:
+        if isinstance(intact_stride_sec, bool) or not isfinite(intact_stride_sec) or intact_stride_sec <= 0:
+            raise ValueError(f"intact_stride_sec must be finite and > 0, got {intact_stride_sec!r}")
+        if isinstance(max_extra_intact, bool) or not isinstance(max_extra_intact, int) or max_extra_intact <= 0:
+            raise ValueError(f"max_extra_intact must be a positive int, got {max_extra_intact!r}")
     low, high = bounds(entry)
     neck = entry.get("t_necking_start")
     end = pts[-1]
@@ -76,6 +83,45 @@ def event_anchors(entry, pts):
             spread("warning", neck + 0.3, intact, 3)
         limit = (neck if neck is not None else intact) - 0.5
         spread("intact", first, limit, 3)
+        if intact_stride_sec is not None and limit > first:
+            bad_spans = (*entry.get("state_unjudgeable_spans", ()), *entry.get("video_anomaly_spans", ()))
+            valid = []
+            seen_cand = set()
+            k = 1
+            while True:
+                t_req = first + k * intact_stride_sec
+                if t_req >= limit:
+                    break
+                k += 1
+                i = bisect_right(pts, min(t_req, limit)) - 1
+                if i < 1 or not first <= pts[i] <= limit:
+                    skipped.append(dict(reason="outside_window", stage="intact_extra", requested=t_req))
+                    continue
+                if i in selected or i in seen_cand:
+                    skipped.append(dict(reason="same_frame", stage="intact_extra", requested=t_req))
+                    continue
+                t_act = pts[i]
+                if any(abs(t_act - pts[j]) < 0.25 - 1e-9 for j in selected):
+                    skipped.append(dict(reason="spacing", stage="intact_extra", requested=t_req))
+                    continue
+                if any(a <= t_act <= b for a, b in bad_spans):
+                    skipped.append(dict(reason="bad_span", stage="intact_extra", requested=t_req))
+                    continue
+                if derive_streaming_target(entry, t_act, [t_act])["head_state"] != "未断裂":
+                    skipped.append(dict(reason="non_intact_target", stage="intact_extra", requested=t_req))
+                    continue
+                seen_cand.add(i)
+                valid.append(t_act)
+            if len(valid) > max_extra_intact:
+                if max_extra_intact == 1:
+                    chosen = [valid[0]]
+                else:
+                    chosen = [valid[round(j * (len(valid) - 1) / (max_extra_intact - 1))]
+                              for j in range(max_extra_intact)]
+            else:
+                chosen = valid
+            for t_act in chosen:
+                add("intact_extra", t_act, left=first, right=limit)
         if first > limit and first <= intact:
             add("short_intact", first, right=intact)
     if entry["source_state"] == "无法判断":
