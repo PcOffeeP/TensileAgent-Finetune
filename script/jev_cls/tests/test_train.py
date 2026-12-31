@@ -421,13 +421,14 @@ def test_weighted_epoch_uses_only_valid_training_counts(tmp_path, monkeypatch, f
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
     fake_run.torch.tensor.side_effect = lambda value, device: value
     out = tmp_path / "out"
-    run_cli(monkeypatch, out, "--epochs", "1", "--delam-pos-weight", "3",
-            "--non-composite-delam-weight", "0.25", "--delam-scale-to-baseline")
+    run_cli(monkeypatch, out, "--epochs", "1", "--video-anomaly-pos-weight", "2.5",
+            "--delam-pos-weight", "3", "--non-composite-delam-weight", "0.25", "--delam-scale-to-baseline")
     params = json.loads((out / "train_meta.json").read_text())["hyperparams"]
     assert params["delam_scale_to_baseline"] is True and params["delam_pos_weight"] == 3
+    assert params["video_anomaly_pos_weight"] == 2.5
     assert params["non_composite_delam_weight"] == 0.25
     calls = fake_run.model.compute_loss.call_args_list
     scale = 2 / (1 + 3 + 0.25)
     assert sorted(c.kwargs["aux_sample_weight"] for c in calls) == (
         [[1, scale * 0.25, 1, 1]] * 2 + [[1, scale, 1, 1]] * 3)
-    assert all(c.kwargs["aux_pos_weight"] == [1, 3, 1, 1] for c in calls)
+    assert all(c.kwargs["aux_pos_weight"] == [2.5, 3, 1, 1] for c in calls)

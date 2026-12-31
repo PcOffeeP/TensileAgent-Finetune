@@ -318,3 +318,66 @@ def test_delamination_all_and_non_composite_sources():
     rows[1]["prediction"] = decode_and_gate_predictions(prediction(), False)
     with pytest.raises(ValueError, match="ungated"):
         aggregate_metrics(rows)
+
+
+def test_replay_metrics_tracks_delamination_and_video_anomaly():
+    from script.jev_cls.eval_metrics import replay_metrics
+
+    timeline = {
+        "sources": [
+            {"source_id": "M1", "material_type": "金属", "is_composite": False,
+             "state_unjudgeable_spans": [[1.0, 2.0]]},
+            {"source_id": "C1", "material_type": "复材", "is_composite": True,
+             "delamination_start_sec": 1.0, "state_unjudgeable_spans": []},
+        ]
+    }
+
+    def build_pair(recent_k, frames_for_hidden_tick, comp_mask_for_null_ref):
+        frozen, scored = [], []
+
+        def add(sid, t_end, ref_anom, ref_delam, d_mask, aux_pred, frames=None):
+            base = dict(
+                source_id=sid, fold=0, recent_k=recent_k, stage="replay", step=0.5, t_end=t_end,
+                frame_timestamps=frames or [0.0, max(0.1, t_end - 0.1), t_end],
+                reference=dict(state="未断裂", evaluable=True, exact=True, first_separated=None,
+                               warning=False, observed=t_end, anomaly_now=ref_anom, delamination=ref_delam),
+                targets=dict(head_aux=[ref_anom, ref_delam or 0, 0, 0], aux_mask=[1, d_mask, 1, 1]),
+            )
+            frozen.append(base)
+            scored.append(dict(base, prediction=decode_and_gate_predictions(prediction(aux=aux_pred), None)))
+
+        # Metal: 0.5 visible FP, 1.0 hidden (obs in [1.0, 2.0)), 1.5 hidden (obs in [1.0, 2.0))
+        add("M1", 0.5, 0, None, 0, (0.8, 0.9, 0.1, 0.1))
+        add("M1", 1.0, 0, None, 0, (0.1, 0.9, 0.1, 0.1), frames=frames_for_hidden_tick)
+        add("M1", 1.5, 1, None, 0, (0.9, 0.9, 0.1, 0.1), frames=frames_for_hidden_tick)
+        # Composite: 0.5 pre-onset FP, 1.0 onset missed, 1.5 onset detected, 2.0 shared ref=None (ignored regardless of mask)
+        add("C1", 0.5, 0, 0, 1, (0.1, 0.8, 0.1, 0.1))
+        add("C1", 1.0, 0, 1, 1, (0.1, 0.2, 0.1, 0.1))
+        add("C1", 1.5, 0, 1, 1, (0.1, 0.9, 0.1, 0.1))
+        add("C1", 2.0, 0, None, comp_mask_for_null_ref, (0.1, 0.9, 0.1, 0.1))
+        return scored, frozen
+
+    # Cross-recent_k invariance: different frame_timestamps and targets.aux_mask must yield identical event metrics.
+    out_k4 = replay_metrics(*build_pair(4, [0.2, 0.8, 1.0], 1), timeline=timeline)
+    out_k8 = replay_metrics(*build_pair(8, [1.1, 1.3, 1.5], 0), timeline=timeline)
+    assert out_k4 == out_k8
+    assert out_k4["delamination"]["available"] is True
+    nc = out_k4["delamination"]["non_composite"]
+    assert nc["ticks"] == 1 and nc["fp_ticks"] == 1 and nc["fp_episodes"] == 1
+    assert nc["fp_sources"] == 1 and nc["total_sources"] == 1 and nc["source_fpr"] == 1.0 and nc["gated_ticks"] == 0
+    comp = out_k4["delamination"]["composite"]
+    assert comp["eligible_sources"] == 1 and comp["detected_sources"] == 1 and comp["missed_sources"] == 0
+    assert comp["delays"] == pytest.approx([0.5]) and comp["neg_ticks"] == 1 and comp["fp_ticks"] == 1
+    anom = out_k4["video_anomaly"]
+    assert anom["n"] == 7 and anom["tp"] == 1 and anom["fp"] == 1 and anom["fn"] == 0 and anom["fp_episodes"] == 1
+
+    # Without timeline and without row-level material metadata, delamination is explicitly unavailable (never fake 0).
+    scored, frozen = build_pair(4, [0.2, 0.8, 1.0], 1)
+    out_no_tl = replay_metrics(scored, frozen)
+    assert out_no_tl["delamination"] == dict(available=False, reason="missing_material_metadata",
+                                             non_composite=None, composite=None)
+    # Timeline missing a source or missing material fields must fail closed.
+    with pytest.raises(ValueError, match="missing source"):
+        replay_metrics(scored, frozen, timeline={"sources": [timeline["sources"][0]]})
+    with pytest.raises(ValueError, match="missing valid material_type"):
+        replay_metrics(scored, frozen, timeline={"sources": [{"source_id": "M1"}, timeline["sources"][1]]})
