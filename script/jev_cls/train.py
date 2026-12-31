@@ -197,7 +197,8 @@ def train_epoch(model, processor, train, device, opt, args, epoch, start, log):
 
     model.train()
     scale = _delam_scale(train, args)
-    pos_weight = torch.tensor([1, args.delam_pos_weight, 1, 1], device=device)
+    pos_weight = torch.tensor([getattr(args, "video_anomaly_pos_weight", 1.0), args.delam_pos_weight, 1, 1],
+                              device=device)
     sample_weights = {comp: torch.tensor([1, scale * weight, 1, 1], device=device)
                       for comp, weight in ((True, 1.0), (False, args.non_composite_delam_weight))}
     updates_per_epoch = math.ceil(len(train) / args.grad_accum_steps)
@@ -267,12 +268,15 @@ def main():
     parser.add_argument("--grad-accum-steps", type=int, default=1)
     parser.add_argument("--max-grad-norm", type=float, default=1.0)
     parser.add_argument("--weight-decay", type=float, default=0.01)
+    parser.add_argument("--video-anomaly-pos-weight", type=float, default=1.0)
     parser.add_argument("--non-composite-delam-weight", type=float, default=1.0)
     parser.add_argument("--delam-pos-weight", type=float, default=1.0)
     parser.add_argument("--delam-scale-to-baseline", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--log-every", type=int, default=20)
     args = parser.parse_args()
+    if not 0 < args.video_anomaly_pos_weight < math.inf:
+        parser.error("--video-anomaly-pos-weight must be positive and finite")
     if not 0 < args.non_composite_delam_weight <= 1:
         parser.error("--non-composite-delam-weight must be in (0, 1]")
     if not 0 < args.delam_pos_weight < math.inf:

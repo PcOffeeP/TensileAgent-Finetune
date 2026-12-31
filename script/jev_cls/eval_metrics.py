@@ -294,8 +294,23 @@ def verified_replay(scored, frozen):
     return joined
 
 
-def replay_metrics(rows, frozen):
+def _index_timeline(timeline):
+    if timeline is None:
+        return None
+    if isinstance(timeline, dict):
+        sources = timeline["sources"] if "sources" in timeline else list(timeline.values())
+    else:
+        sources = timeline
+    return {entry["source_id"]: entry for entry in sources}
+
+
+def _has_recent_visible(times, spans):
+    return any(not any(a <= t < b for a, b in spans) for t in times[-4:])
+
+
+def replay_metrics(rows, frozen, *, timeline=None):
     """Fixed-cadence decisions, grouped by source. Never score input-specific quality as an event."""
+    tl = _index_timeline(timeline)
     sources = defaultdict(list)
     runs = set()
     for row in verified_replay(rows, frozen):
@@ -309,12 +324,27 @@ def replay_metrics(rows, frozen):
     alarms = warning_alarms = reversals = 0
     groups = {name: dict(eligible=0, missed=0, no_observation=0, delays=[], leads=[])
               for name in ("exact", "range")}
-    for seq in sources.values():
+    anom_n = anom_tp = anom_fp = anom_fn = anom_fp_ep = 0
+    nc_ticks = nc_fp_ticks = nc_fp_ep = nc_gated = 0
+    nc_seconds = 0.0
+    nc_total_srcs, nc_fp_srcs = set(), set()
+    c_eligible = c_detected = c_missed = c_neg_ticks = c_fp_ticks = c_fp_ep = c_gated = 0
+    c_neg_seconds = 0.0
+    c_delays = []
+    for sid, seq in sources.items():
         seq.sort(key=lambda r: r["t_end"])
         ref = seq[0]["reference"]
         high = ref["first_separated"]
         delay = lead = None
         previously_false = warning_false = detected = opportunity = False
+        prev_anom_fp = prev_nc_fp = prev_c_fp = False
+        entry = tl.get(sid) if tl is not None else None
+        is_comp = (entry.get("is_composite", entry.get("material_type") == "复材")
+                   if entry is not None else seq[0].get("is_composite"))
+        hidden_spans = entry.get("state_unjudgeable_spans", ()) if entry is not None else ()
+        delam_onset = entry.get("delamination_start_sec") if entry is not None else None
+        c_pos_opp = False
+        c_first_pos_t = c_first_det_t = None
         for i, row in enumerate(seq):
             ref = row["reference"]
             end, step = row["t_end"], row["step"]
@@ -322,6 +352,71 @@ def replay_metrics(rows, frozen):
                     i and abs(end - seq[i - 1]["t_end"] - step) > 1e-8):
                 raise ValueError("duplicate or missing replay tick")
             stage = row["prediction"]["stage"]
+            aux_pred = row["prediction"].get("aux", {})
+            t_dict = row.get("targets", {})
+            aux_mask = t_dict.get("aux_mask")
+            aux_bits = t_dict.get("head_aux", t_dict.get("aux"))
+            # Video anomaly continuous replay stats
+            a_valid = bool(aux_mask[0]) if aux_mask is not None else (ref.get("anomaly_now") is not None)
+            a_val = aux_pred.get("视频异常", {}).get("value")
+            if a_valid and a_val in ("是", "否"):
+                a_actual = (aux_bits[0] == 1) if aux_bits is not None else (ref.get("anomaly_now") == 1)
+                a_pos = a_val == "是"
+                anom_n += 1
+                anom_tp += int(a_actual and a_pos)
+                anom_fp += int(not a_actual and a_pos)
+                anom_fn += int(a_actual and not a_pos)
+                is_a_fp = (not a_actual) and a_pos
+                anom_fp_ep += int(is_a_fp and not prev_anom_fp)
+                prev_anom_fp = is_a_fp
+            else:
+                prev_anom_fp = False
+            # Delamination continuous replay stats (ungated no-prior view)
+            d_val = aux_pred.get("界面分离", {}).get("value")
+            if is_comp is False:
+                d_valid = (_has_recent_visible(row["frame_timestamps"], hidden_spans)
+                           if entry is not None else bool(aux_mask and aux_mask[1]))
+                if d_valid:
+                    if d_val not in ("是", "否"):
+                        nc_gated += 1
+                        prev_nc_fp = False
+                    else:
+                        nc_ticks += 1
+                        nc_seconds += step
+                        nc_total_srcs.add(sid)
+                        d_pos = d_val == "是"
+                        if d_pos:
+                            nc_fp_ticks += 1
+                            nc_fp_srcs.add(sid)
+                            nc_fp_ep += int(not prev_nc_fp)
+                        prev_nc_fp = d_pos
+                else:
+                    prev_nc_fp = False
+            elif is_comp is True:
+                d_valid = bool(aux_mask[1]) if aux_mask is not None else (ref.get("delamination") is not None)
+                if d_valid:
+                    if d_val not in ("是", "否"):
+                        c_gated += 1
+                        prev_c_fp = False
+                    else:
+                        d_actual = (aux_bits[1] == 1) if aux_bits is not None else (ref.get("delamination") == 1)
+                        d_pos = d_val == "是"
+                        if not d_actual:
+                            c_neg_ticks += 1
+                            c_neg_seconds += step
+                            if d_pos:
+                                c_fp_ticks += 1
+                                c_fp_ep += int(not prev_c_fp)
+                            prev_c_fp = d_pos
+                        else:
+                            prev_c_fp = False
+                            c_pos_opp = True
+                            if c_first_pos_t is None:
+                                c_first_pos_t = end
+                            if d_pos and c_first_det_t is None:
+                                c_first_det_t = end
+                else:
+                    prev_c_fp = False
             if not ref["evaluable"]:
                 previously_false = warning_false = False
                 continue
@@ -346,6 +441,14 @@ def replay_metrics(rows, frozen):
             if detected and stage != "fracture_event":
                 reversals += 1
             detected = stage == "fracture_event"
+        if is_comp is True and c_pos_opp:
+            c_eligible += 1
+            if c_first_det_t is not None:
+                c_detected += 1
+                base_t = delam_onset if delam_onset is not None else c_first_pos_t
+                c_delays.append(c_first_det_t - base_t)
+            else:
+                c_missed += 1
         if high is not None:
             stats = groups["exact" if ref["exact"] else "range"]
             if not opportunity:
@@ -358,23 +461,51 @@ def replay_metrics(rows, frozen):
                     stats["delays"].append(delay)
             if lead is not None:
                 stats["leads"].append(lead)
-    return dict(sources=len(sources), false_alarm_episodes=alarms, scored_pre_seconds=seconds,
-                false_alarms_per_minute=60 * alarms / seconds if seconds else None,
-                false_warning_episodes=warning_alarms, scored_no_warning_seconds=warning_seconds,
-                false_warnings_per_minute=60 * warning_alarms / warning_seconds if warning_seconds else None,
-                post_detection_reversals=reversals, **groups)
+    return dict(
+        sources=len(sources), false_alarm_episodes=alarms, scored_pre_seconds=seconds,
+        false_alarms_per_minute=60 * alarms / seconds if seconds else None,
+        false_warning_episodes=warning_alarms, scored_no_warning_seconds=warning_seconds,
+        false_warnings_per_minute=60 * warning_alarms / warning_seconds if warning_seconds else None,
+        post_detection_reversals=reversals,
+        video_anomaly=dict(
+            n=anom_n, tp=anom_tp, fp=anom_fp, fn=anom_fn,
+            precision=_rate(anom_tp, anom_tp + anom_fp)["rate"],
+            recall=_rate(anom_tp, anom_tp + anom_fn)["rate"],
+            f1=_rate(2 * anom_tp, 2 * anom_tp + anom_fp + anom_fn)["rate"] if anom_tp + anom_fn else None,
+            fp_episodes=anom_fp_ep,
+        ),
+        delamination=dict(
+            non_composite=dict(
+                ticks=nc_ticks, seconds=nc_seconds, fp_ticks=nc_fp_ticks, fp_episodes=nc_fp_ep,
+                false_alarms_per_minute=60 * nc_fp_ep / nc_seconds if nc_seconds else None,
+                fp_sources=len(nc_fp_srcs), total_sources=len(nc_total_srcs),
+                source_fpr=_rate(len(nc_fp_srcs), len(nc_total_srcs))["rate"],
+                gated_ticks=nc_gated,
+            ),
+            composite=dict(
+                eligible_sources=c_eligible, detected_sources=c_detected, missed_sources=c_missed,
+                delays=c_delays, neg_ticks=c_neg_ticks, neg_seconds=c_neg_seconds,
+                fp_ticks=c_fp_ticks, fp_episodes=c_fp_ep,
+                false_alarms_per_minute=60 * c_fp_ep / c_neg_seconds if c_neg_seconds else None,
+                gated_ticks=c_gated,
+            ),
+        ),
+        **groups,
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scored_jsonl", type=Path)
     parser.add_argument("--replay", type=Path, help="frozen replay.jsonl to check against scored rows")
+    parser.add_argument("--timeline", type=Path, help="optional source timeline JSON for replay material grouping")
     args = parser.parse_args()
+    tl = json.loads(args.timeline.read_text(encoding="utf-8-sig")) if args.timeline else None
     with args.scored_jsonl.open(encoding="utf-8-sig") as file:
         rows = (json.loads(s) for s in file if s.strip())
         if args.replay:
             with args.replay.open(encoding="utf-8-sig") as frozen:
-                result = replay_metrics(rows, (json.loads(s) for s in frozen if s.strip()))
+                result = replay_metrics(rows, (json.loads(s) for s in frozen if s.strip()), timeline=tl)
         else:
             result = aggregate_metrics(rows)
         print(json.dumps(result, ensure_ascii=False))

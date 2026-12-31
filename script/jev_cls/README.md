@@ -36,6 +36,7 @@ CUDA_VISIBLE_DEVICES=0 ~/workspace/miniconda3/envs/vlm-sft/bin/python -m script.
 
 | 参数 | 默认值 | 作用 |
 | --- | --- | --- |
+| `--video-anomaly-pos-weight` | 1.0 | 视频异常正例 BCE 权重，要求为有限正数 |
 | `--non-composite-delam-weight` | 1.0 | 非复材负例权重 w，要求 0 < w ≤ 1 |
 | `--delam-pos-weight` | 1.0 | 正例 BCE 权重 p，要求为有限正数 |
 | `--delam-scale-to-baseline` | 关闭 | 按当前折训练集有效行数，给界面分离通道统一乘以 `复材行数 / (复材负例数 + 非复材负例数 × w + 正例数 × p)` |

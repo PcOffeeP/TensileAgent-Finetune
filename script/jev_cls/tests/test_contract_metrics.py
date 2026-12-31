@@ -318,3 +318,50 @@ def test_delamination_all_and_non_composite_sources():
     rows[1]["prediction"] = decode_and_gate_predictions(prediction(), False)
     with pytest.raises(ValueError, match="ungated"):
         aggregate_metrics(rows)
+
+
+def test_replay_metrics_tracks_delamination_and_video_anomaly():
+    from script.jev_cls.eval_metrics import replay_metrics
+
+    timeline = {
+        "sources": [
+            {"source_id": "M1", "material_type": "金属", "is_composite": False,
+             "state_unjudgeable_spans": [[1.0, 2.0]]},
+            {"source_id": "C1", "material_type": "复材", "is_composite": True,
+             "delamination_start_sec": 1.0, "state_unjudgeable_spans": []},
+        ]
+    }
+    frozen, scored = [], []
+
+    def add(sid, t_end, ref_anom, ref_delam, d_mask, aux_pred):
+        base = dict(
+            source_id=sid, fold=0, recent_k=4, stage="replay", step=0.5, t_end=t_end,
+            frame_timestamps=[0.0, max(0.1, t_end - 0.1), t_end],
+            reference=dict(state="未断裂", evaluable=True, exact=True, first_separated=None,
+                           warning=False, anomaly_now=ref_anom, delamination=ref_delam),
+            targets=dict(head_aux=[ref_anom, ref_delam or 0, 0, 0], aux_mask=[1, d_mask, 1, 1]),
+        )
+        frozen.append(base)
+        scored.append(dict(base, prediction=decode_and_gate_predictions(prediction(aux=aux_pred), None)))
+
+    # Metal: 0.5 visible FP, 1.5 hidden (skipped despite high score), 2.0 visible OK
+    add("M1", 0.5, 0, None, 0, (0.8, 0.9, 0.1, 0.1))
+    add("M1", 1.0, 0, None, 0, (0.1, 0.9, 0.1, 0.1))  # 0.0 and 0.9 visible -> still visible FP episode continuation
+    add("M1", 1.5, 1, None, 0, (0.9, 0.9, 0.1, 0.1))  # 0.0 visible, 1.4 & 1.5 hidden -> still visible!
+    # Make 1.5 fully hidden by overriding frame_timestamps inside [1.0, 2.0)
+    frozen[-1]["frame_timestamps"] = [1.1, 1.3, 1.5]
+    scored[-1]["frame_timestamps"] = [1.1, 1.3, 1.5]
+    # Composite: 0.5 pre-onset FP, 1.0 onset missed, 1.5 onset detected (delay 0.5s)
+    add("C1", 0.5, 0, 0, 1, (0.1, 0.8, 0.1, 0.1))
+    add("C1", 1.0, 0, 1, 1, (0.1, 0.2, 0.1, 0.1))
+    add("C1", 1.5, 0, 1, 1, (0.1, 0.9, 0.1, 0.1))
+
+    out = replay_metrics(scored, frozen, timeline=timeline)
+    nc = out["delamination"]["non_composite"]
+    assert nc["ticks"] == 2 and nc["fp_ticks"] == 2 and nc["fp_episodes"] == 1
+    assert nc["fp_sources"] == 1 and nc["total_sources"] == 1 and nc["source_fpr"] == 1.0 and nc["gated_ticks"] == 0
+    comp = out["delamination"]["composite"]
+    assert comp["eligible_sources"] == 1 and comp["detected_sources"] == 1 and comp["missed_sources"] == 0
+    assert comp["delays"] == pytest.approx([0.5]) and comp["fp_ticks"] == 1 and comp["fp_episodes"] == 1
+    anom = out["video_anomaly"]
+    assert anom["n"] == 6 and anom["tp"] == 1 and anom["fp"] == 1 and anom["fn"] == 0 and anom["fp_episodes"] == 1
