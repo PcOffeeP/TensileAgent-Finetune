@@ -27,8 +27,12 @@ def test_streaming_target_and_split_guard(tmp_path):
     with pytest.raises(ValueError):
         load("video_0001", "val", source_video_id="video_0010")
     row["targets"]["aux_mask"] = [1, 1, 1, 1]
-    with pytest.raises(ValueError, match="supervision"):
-        load("video_0001", "val")
+    assert load("video_0001", "val")[0]["targets"]["aux_mask"][1] == 1
+    row["targets"]["head_aux"][1] = 1
+    for mask in (0, 1):
+        row["targets"]["aux_mask"][1] = mask
+        with pytest.raises(ValueError, match="supervision"):
+            load("video_0001", "val")
     # Wrong aux vector length (legacy 2-dim) must be rejected.
     row["targets"]["aux_mask"] = [1, 0]
     row["targets"]["head_aux"] = [0, 0]
@@ -142,7 +146,10 @@ def test_output_guard_before_loading_or_writing(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("flag,value", [("--grad-accum-steps", "0"), ("--log-every", "0"),
                                         ("--max-grad-norm", "0"), ("--max-grad-norm", "nan"),
-                                        ("--weight-decay", "-0.1"), ("--weight-decay", "inf")])
+                                        ("--weight-decay", "-0.1"), ("--weight-decay", "inf"),
+                                        ("--non-composite-delam-weight", "0"), ("--non-composite-delam-weight", "1.1"),
+                                        ("--delam-pos-weight", "0"), ("--delam-pos-weight", "nan"),
+                                        ("--delam-pos-weight", "inf")])
 def test_invalid_training_options(tmp_path, monkeypatch, flag, value):
     with pytest.raises(SystemExit) as exc:
         run_cli(monkeypatch, tmp_path / "out", flag, value)
@@ -160,6 +167,7 @@ def fake_run(tmp_path, monkeypatch):
 
     model, body, head, opt = Mock(), Mock(), Mock(), Mock()
     model.temperatures = {}
+    model.aux_thresholds = {}
     model.to.return_value = model
     model.named_parameters.return_value = [("backbone.lora", body), ("head", head)]
     events = []
@@ -249,7 +257,7 @@ def test_best_epoch_artifacts_and_accumulation(tmp_path, monkeypatch, fake_run, 
     report = json.loads((out / "validation.json").read_text())
     assert report["best_epoch"] == best and report["in_sample_calibration"] is True
     assert report["qualified_best_epoch"] is None and report["site_diagnostics"]["n"] == 0
-    assert report["aux_auroc"] == {"视频异常": None, "界面分离": None}
+    assert report["aux_auroc"] == {"视频异常": None, "界面分离": None, "界面分离_all": None}
     assert report["selection_score"] == report["uncalibrated_state_macro_f1"] == report["metrics"]["state"]["macro_f1"] == 1
     assert [e["selection_score"] for e in report["epoch_metrics"]] == [1 - s for s in states]
     assert report["calibration"]["aux"]["temperature"] == [1.0] * 4
@@ -275,6 +283,8 @@ def test_best_epoch_artifacts_and_accumulation(tmp_path, monkeypatch, fake_run, 
     assert entries[-1]["eta_s"] == 0
     meta = json.loads((out / "train_meta.json").read_text())
     assert meta["best_epoch"] == best and meta["best_selection_score"] == 1
+    assert meta["hyperparams"]["non_composite_delam_weight"] == meta["hyperparams"]["delam_pos_weight"] == 1
+    assert meta["hyperparams"]["delam_scale_to_baseline"] is False
     assert meta["qualified_best_epoch"] is None and meta["hyperparams"]["lr_schedule"] == "constant"
     assert meta["peak_alloc_mib"] == 1 and meta["peak_reserved_mib"] == 2
     assert meta["hyperparams"]["seed"] == 71 and meta["dtype"] == "bfloat16" and meta["fold"] == 0
@@ -347,7 +357,7 @@ def test_site_gate_selects_matching_artifacts(tmp_path, monkeypatch, fake_run, q
 def test_validate_empty_diagnostics(fake_run):
     report, predictions = train.validate(fake_run.model, None, [], "cpu")
     assert predictions == [] and report["site_diagnostics"]["logit_std"] == []
-    assert report["site_gate_passed"] is False and report["aux_auroc"] == {"视频异常": None, "界面分离": None}
+    assert report["site_gate_passed"] is False and report["aux_auroc"] == {"视频异常": None, "界面分离": None, "界面分离_all": None}
 
 
 def test_validate_aux_auroc_uses_masked_raw_logits(tmp_path, fake_run):
@@ -360,7 +370,7 @@ def test_validate_aux_auroc_uses_masked_raw_logits(tmp_path, fake_run):
     fake_run.val_logits = lambda epoch, row: dict(aux=np.array([*row["scores"], 0, 0]))
     fake_run.model.train()
     report, _ = train.validate(fake_run.model, None, rows, "cpu")
-    assert report["aux_auroc"] == {"视频异常": 1.0, "界面分离": 0.0}
+    assert report["aux_auroc"] == {"视频异常": 1.0, "界面分离": 0.0, "界面分离_all": 0.5}
 
 
 @pytest.mark.parametrize("norm", [float("nan"), float("inf")])
@@ -386,3 +396,38 @@ def test_masked_selection_fallback_and_full_warmup(tmp_path, monkeypatch, fake_r
     assert fake_run.events.count(("forward", False)) == 6
     assert fake_run.decay == 0.01
     fake_run.torch.manual_seed.assert_called_once_with(42)
+
+
+def test_validate_no_prior_and_checkpoint_threshold(tmp_path, fake_run):
+    row = load_rows(tmp_path / "val.jsonl", 0, "val")[0]
+    row["targets"]["aux_mask"][1] = 1
+    fake_run.val_logits = lambda epoch, r: dict(aux=np.array([0, r["score"], 0, 0]))
+    fake_run.model.aux_thresholds = {"界面分离": 0.8}
+    fake_run.model.train()
+    report, preds = train.validate(fake_run.model, None, [dict(row, score=x) for x in (4, 1)], "cpu")
+    assert [p["prediction"]["aux"]["界面分离"]["value"] for p in preds] == ["是", "否"]
+    metrics = report["metrics"]
+    assert metrics["delamination"]["n"] == 0
+    assert metrics["delamination_all"]["fp"] == metrics["delamination_non_composite"]["fp"] == 1
+
+
+def test_weighted_epoch_uses_only_valid_training_counts(tmp_path, monkeypatch, fake_run):
+    path = tmp_path / "train.jsonl"
+    template = json.loads(path.read_text().splitlines()[0])
+    rows = []
+    for mat, bit, mask in [("复材", 0, 1), ("复材", 1, 1), ("金属", 0, 1), ("金属", 0, 0), ("复材", 1, 0)]:
+        targets = dict(template["targets"], aux=[0, bit, 0, 0], aux_mask=[1, mask, 1, 1])
+        rows.append(dict(template, material_type=mat, targets=targets))
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    fake_run.torch.tensor.side_effect = lambda value, device: value
+    out = tmp_path / "out"
+    run_cli(monkeypatch, out, "--epochs", "1", "--delam-pos-weight", "3",
+            "--non-composite-delam-weight", "0.25", "--delam-scale-to-baseline")
+    params = json.loads((out / "train_meta.json").read_text())["hyperparams"]
+    assert params["delam_scale_to_baseline"] is True and params["delam_pos_weight"] == 3
+    assert params["non_composite_delam_weight"] == 0.25
+    calls = fake_run.model.compute_loss.call_args_list
+    scale = 2 / (1 + 3 + 0.25)
+    assert sorted(c.kwargs["aux_sample_weight"] for c in calls) == (
+        [[1, scale * 0.25, 1, 1]] * 2 + [[1, scale, 1, 1]] * 3)
+    assert all(c.kwargs["aux_pos_weight"] == [1, 3, 1, 1] for c in calls)

@@ -85,7 +85,8 @@ def load_rows(path, fold, split):
             n_aux = len(HEAD_SPECS["aux"]["labels"])
             if (mat not in MATERIALS or row.get("is_composite", composite) is not composite
                     or len(mask) != n_aux or len(targets["aux"]) != n_aux
-                    or not all(v in (0, 1) for v in [*mask, *targets["aux"]]) or (not composite and mask[1])):
+                    or not all(v in (0, 1) for v in [*mask, *targets["aux"]])
+                    or (not composite and targets["aux"][1] == 1)):
                 raise ValueError(f"{path}:{i}: invalid material or auxiliary supervision")
             if not row.get("frames"):
                 raise ValueError(f"{path}:{i}: frames must be a non-empty list")
@@ -158,12 +159,13 @@ def validate(model, processor, rows, device):
         probs = {h: probabilities(h, v[h], model.temperatures[h]).tolist() for h in HEAD_SPECS}
         predictions.append(dict({k: r.get(k) for k in fields}, review_override=r.get("review_override", False),
                                 logits={h: a.tolist() for h, a in v.items()}, probs=probs,
-                                prediction=decode_and_gate_predictions(probs, r["is_composite"])))
+                                prediction=decode_and_gate_predictions(probs, None,
+                                                                       thresholds=model.aux_thresholds)))
     site_diag = site_collapse_diagnostics(predictions)
     site_diag["logit_std"] = np.std([v["site"] for v in logits], axis=0).tolist() if logits else []
     aux_auroc = {}
-    for i, label in enumerate(HEAD_SPECS["aux"]["labels"][:2]):
-        valid = [r for r in predictions if r["targets"]["aux_mask"][i] and (i == 0 or r["is_composite"])]
+    for i, label, comp_only in ((0, "视频异常", False), (1, "界面分离", True), (1, "界面分离_all", False)):
+        valid = [r for r in predictions if r["targets"]["aux_mask"][i] and (not comp_only or r["is_composite"])]
         aux_auroc[label] = binary_auroc([r["targets"]["aux"][i] for r in valid],
                                         [r["logits"]["aux"][i] for r in valid])
     report = dict(calibration=calibration, in_sample_calibration=True, metrics=aggregate_metrics(predictions),
@@ -179,10 +181,25 @@ def _scheduled_lr(base_lr, step, start_step, total_steps, schedule, min_ratio=0.
     return float(base_lr * (min_ratio + (1.0 - min_ratio) * 0.5 * (1.0 + math.cos(math.pi * progress))))
 
 
+def _delam_scale(train, args):
+    if not args.delam_scale_to_baseline:
+        return 1.0
+    valid = [r for r in train if r["targets"]["aux_mask"][1]]
+    n_comp = sum(r["is_composite"] for r in valid)
+    n_pos = sum(r["targets"]["aux"][1] for r in valid)
+    weighted = (n_comp - n_pos + (len(valid) - n_comp) * args.non_composite_delam_weight
+                + n_pos * args.delam_pos_weight)
+    return n_comp / weighted if valid else 1.0
+
+
 def train_epoch(model, processor, train, device, opt, args, epoch, start, log):
     import torch
 
     model.train()
+    scale = _delam_scale(train, args)
+    pos_weight = torch.tensor([1, args.delam_pos_weight, 1, 1], device=device)
+    sample_weights = {comp: torch.tensor([1, scale * weight, 1, 1], device=device)
+                      for comp, weight in ((True, 1.0), (False, args.non_composite_delam_weight))}
     updates_per_epoch = math.ceil(len(train) / args.grad_accum_steps)
     total_updates = args.epochs * updates_per_epoch
     warmup_updates = math.floor(args.head_warmup_ratio * total_updates)
@@ -198,7 +215,8 @@ def train_epoch(model, processor, train, device, opt, args, epoch, start, log):
         for row in group:
             logits = forward_row(model, processor, row, device)
             targets = {h: torch.tensor([v], device=device) for h, v in row["targets"].items()}
-            loss = model.compute_loss(logits, targets) / len(group)
+            loss = model.compute_loss(logits, targets, aux_pos_weight=pos_weight,
+                                      aux_sample_weight=sample_weights[row["is_composite"]]) / len(group)
             loss.backward()
             group_loss += loss.detach()
         norm = float(torch.nn.utils.clip_grad_norm_(params, args.max_grad_norm))
@@ -249,9 +267,16 @@ def main():
     parser.add_argument("--grad-accum-steps", type=int, default=1)
     parser.add_argument("--max-grad-norm", type=float, default=1.0)
     parser.add_argument("--weight-decay", type=float, default=0.01)
+    parser.add_argument("--non-composite-delam-weight", type=float, default=1.0)
+    parser.add_argument("--delam-pos-weight", type=float, default=1.0)
+    parser.add_argument("--delam-scale-to-baseline", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--log-every", type=int, default=20)
     args = parser.parse_args()
+    if not 0 < args.non_composite_delam_weight <= 1:
+        parser.error("--non-composite-delam-weight must be in (0, 1]")
+    if not 0 < args.delam_pos_weight < math.inf:
+        parser.error("--delam-pos-weight must be positive and finite")
     if args.grad_accum_steps < 1 or args.log_every < 1:
         parser.error("--grad-accum-steps and --log-every must be >= 1")
     if not 0 < args.max_grad_norm < math.inf or not 0 <= args.weight_decay < math.inf:

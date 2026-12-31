@@ -64,8 +64,8 @@ def row(sid, truth, pred, mat="复材", delam=1, unclamped=0, explosive=0, aux_m
     p = prediction(*pred, aux=aux_pred) if aux_pred is not None else prediction(*pred)
     return dict(source_id=sid, material_type=mat, is_composite=mat == "复材",
                 targets=dict(state=truth[0], mode=truth[1], site=truth[2],
-                             aux=[0, delam, unclamped, explosive], aux_mask=list(aux_mask)),
-                prediction=decode_and_gate_predictions(p, mat == "复材"), **meta)
+                             aux=[0, delam if mat == "复材" else 0, unclamped, explosive], aux_mask=list(aux_mask)),
+                prediction=decode_and_gate_predictions(p, None), **meta)
 
 
 def test_binary_auroc():
@@ -207,12 +207,14 @@ def test_http_contract_and_png_requests(monkeypatch):
         assert out["stub_mode"] is False
     assert seen_t_end[-1] == 15.5
 
+    predictor.aux_thresholds = {"界面分离": 0.7}
     # Short prefix (2 real frames) must be accepted with matching strictly increasing timestamps.
     short_res = client.post(
         "/v1/jev/predict",
         json=dict(frames=frames[:2], frame_timestamps=[0.0, 0.6], t_end=0.6),
     )
     assert short_res.status_code == 200
+    assert short_res.json()["aux"]["界面分离"]["value"] == "否"
 
     # Invalid payloads: empty, missing timestamps, 1 frame, 17 frames, length mismatch,
     # non-increasing timestamps, frame timestamp > t_end, invalid base64/PNG.
@@ -301,3 +303,18 @@ def test_state_confusion_and_zero_positive_video_anomaly():
     assert predicted_only["macro_f1"] == 1/3
     rows[0]["targets"]["aux"][0] = 1
     assert aggregate_metrics(rows)["video_anomaly"]["f1"] == 1
+
+
+def test_delamination_all_and_non_composite_sources():
+    rows = [row("comp", (0, 3, 3), (0,))]
+    for sid, mask, score in [("a", 1, .9), ("a", 1, .6), ("b", 1, .1), ("c", 0, .8)]:
+        rows.append(row(sid, (0, 3, 3), (0,), "金属", aux_mask=(1, mask, 1, 1), aux_pred=(0, score, 0, 0)))
+    m = aggregate_metrics(rows)
+    assert m["delamination"]["n"] == 1 and m["delamination"]["fp"] == 0
+    assert m["delamination_all"]["n"] == 4 and m["delamination_all"]["fp"] == 2
+    assert m["delamination_non_composite"] == dict(n=3, fp=2, fpr=2/3, fp_sources=1, total_sources=2, source_fpr=.5)
+    empty = aggregate_metrics(rows[:1])["delamination_non_composite"]
+    assert empty["fpr"] is None and empty["source_fpr"] is None
+    rows[1]["prediction"] = decode_and_gate_predictions(prediction(), False)
+    with pytest.raises(ValueError, match="ungated"):
+        aggregate_metrics(rows)
