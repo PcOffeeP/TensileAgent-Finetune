@@ -316,3 +316,64 @@ def test_all_87_dev_sources_accept_default_web_post_and_reject_out_of_range_edit
         bad = {**{k: refreshed.get(k) for k in working_keys}, "video_anomaly_spans": [[0.0, entry["duration_sec"] + 0.05]]}
         assert app.post(f"/api/preview_samples/{sid}?t_end=1.0", json=bad).status_code == 422
         assert app.put(f"/api/sources/{sid}", json=bad).status_code == 422
+
+
+def test_extra_intact_anchors_stride_cap_and_train_only_generate(tmp_path):
+    from pathlib import Path
+
+    # 1. Parameter validation on event_anchors
+    pts_long = [round(i * 0.1, 4) for i in range(1601)]  # 0..160s
+    entry_long = dict(
+        source_id="video_test_long", source_state="发生断裂", material_type="金属", is_composite=False,
+        duration_sec=160.0, t_frac_pre=150.0, t_frac_post=150.1,
+        t_necking_start=140.0, video_anomaly_spans=[[40.0, 60.0]], state_unjudgeable_spans=[],
+    )
+    for bad_kw in (
+        dict(intact_stride_sec=8.0),
+        dict(max_extra_intact=20),
+        dict(intact_stride_sec=0.0, max_extra_intact=5),
+        dict(intact_stride_sec=-1.0, max_extra_intact=5),
+        dict(intact_stride_sec=float("nan"), max_extra_intact=5),
+        dict(intact_stride_sec=8.0, max_extra_intact=True),
+    ):
+        with pytest.raises(ValueError):
+            event_anchors(entry_long, pts_long, **bad_kw)
+
+    # 2. Long video gets extra clean intact anchors, respects cap and avoids anomaly & necking windows
+    base_plan, _ = event_anchors(entry_long, pts_long)
+    ext_plan, _ = event_anchors(entry_long, pts_long, intact_stride_sec=8.0, max_extra_intact=20)
+    extra = [p for p in ext_plan if p["stage"] == "intact_extra"]
+    assert 0 < len(extra) <= 20
+    assert all(0.6 <= p["t_end"] <= 139.5 for p in extra)
+    assert all(not (40.0 <= p["t_end"] <= 60.0) for p in extra)
+    assert {p["end_frame"] for p in base_plan} <= {p["end_frame"] for p in ext_plan}
+
+    # 3. Short video (< stride) gets 0 extra intact anchors
+    pts_short = [round(i * 0.1, 4) for i in range(61)]  # 0..6s
+    entry_short = dict(entry_long, source_id="video_test_short", duration_sec=6.0,
+                       t_frac_pre=5.0, t_frac_post=5.1, t_necking_start=None, video_anomaly_spans=[])
+    short_plan, _ = event_anchors(entry_short, pts_short, intact_stride_sec=8.0, max_extra_intact=20)
+    assert [p for p in short_plan if p["stage"] == "intact_extra"] == []
+
+    # 4. generate.main applies extra intact ONLY to train split, leaving val & replay.jsonl identical
+    tl_path = Path(__file__).resolve().parents[3] / "data/streaming-timeline/dev-timeline-v2.json"
+    out_base = tmp_path / "base"
+    out_ext = tmp_path / "ext"
+    # video_0003 is fold_0 train (long intact), video_0001 is fold_0 val (long intact)
+    main(["--timeline", str(tl_path), "--fold", "0", "--source-id", "video_0003", "--source-id", "video_0001",
+          "--output-dir", str(out_base)])
+    main(["--timeline", str(tl_path), "--fold", "0", "--source-id", "video_0003", "--source-id", "video_0001",
+          "--train-intact-stride", "8", "--train-intact-cap", "20", "--output-dir", str(out_ext)])
+    assert (out_base / "replay.jsonl").read_bytes() == (out_ext / "replay.jsonl").read_bytes()
+    s_base = {s["source_id"]: s for s in json.loads((out_base / "schedule.json").read_text())["sources"]}
+    s_ext = json.loads((out_ext / "schedule.json").read_text())
+    assert s_ext["train_intact_stride"] == 8.0 and s_ext["train_intact_cap"] == 20
+    s_ext_map = {s["source_id"]: s for s in s_ext["sources"]}
+    assert s_ext_map["video_0001"]["events"] == s_base["video_0001"]["events"]
+    assert len(s_ext_map["video_0003"]["events"]) > len(s_base["video_0003"]["events"])
+
+    # 5. CLI rejects mismatched stride/cap
+    with pytest.raises(SystemExit) as exc:
+        main(["--timeline", str(tl_path), "--fold", "0", "--source-id", "video_0003",
+              "--train-intact-stride", "8", "--output-dir", str(tmp_path / "bad")])
+    assert exc.value.code == 2

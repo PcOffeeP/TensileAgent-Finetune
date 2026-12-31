@@ -71,3 +71,6 @@
 | [`val_predictions.jsonl`](val_predictions.jsonl) | 438 KB | `7ab64de3e8058b28e503af19c86c2da78d01c29ba6037382afe6ff236b6ac8a4` | 是 |
 | [`trainer_log.jsonl`](trainer_log.jsonl) | 43 KB | `22acad73743898bc92abdc8ecd8f39de8f628106a8c85f08fd4f9c35dbf3b39d` | 是 |
 | [`hpo-tuning-report.md`](hpo-tuning-report.md) | — | 完整两阶段 HPO 调参过程与 v1→v2 演进报告 | 是 |
+| [`replay_metrics.json`](replay_metrics.json) | 961 B | `5d9abf7dfbe6bfbb8f0583d05290b93c837e66dc6dcfcbeeff2c50d02912dfff` | 是 |
+| [`online-replay-analysis.md`](online-replay-analysis.md) | — | 4,730 拍连续在线回放评测、离线防抖/阈值模拟与三折分布诊断报告 | 是 |
+| `jev-fold0-r4-real-v2-replay/scored.jsonl` | 9.5 MB | `3a0aee0f69ee8609d43fa868a0ae1a9387a58e28f1fd83623e71867d4ed5381e` | 否（留集群） |

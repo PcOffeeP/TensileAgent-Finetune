@@ -97,7 +97,15 @@ def main(argv=None):
     parser.add_argument("--recent-k", type=int, default=4, choices=(0, 2, 4, 6, 8))
     parser.add_argument("--step", type=float, default=0.5, help="validation replay cadence in seconds")
     parser.add_argument("--roi-dir", type=Path, help="also export PNGs, blind sheets and training rows")
+    parser.add_argument("--train-intact-stride", type=float, default=None,
+                        help="optional stride (seconds) to sample extra clean intact anchors for train split only")
+    parser.add_argument("--train-intact-cap", type=int, default=0,
+                        help="max extra intact anchors per train source (requires --train-intact-stride)")
     args = parser.parse_args(argv)
+    if (args.train_intact_stride is None) != (args.train_intact_cap == 0):
+        parser.error("--train-intact-stride and --train-intact-cap must both be set or both omitted")
+    if args.train_intact_stride is not None and (args.train_intact_stride <= 0 or args.train_intact_cap <= 0):
+        parser.error("--train-intact-stride and --train-intact-cap must be positive")
     dest = assert_safe_output_path(args.output_dir)
     if dest.exists():
         raise FileExistsError(dest)
@@ -110,7 +118,9 @@ def main(argv=None):
         with (folder / "replay.jsonl").open("w", encoding="utf-8") as replay:
             for entry, role, media, original in entries:
                 pts = media["roi_media"]["timestamps"]
-                plan, skips = event_anchors(entry, pts)
+                extra_kw = (dict(intact_stride_sec=args.train_intact_stride, max_extra_intact=args.train_intact_cap)
+                            if role == "train" and args.train_intact_stride is not None else {})
+                plan, skips = event_anchors(entry, pts, **extra_kw)
                 for point in plan:
                     point["reference"] = reference_event(entry, pts, point["end_frame"])
                 schedule.append(dict(source_id=entry["source_id"], split=role,
@@ -122,6 +132,8 @@ def main(argv=None):
                 if args.roi_dir:
                     materialize(entry, role, media, plan, args, folder, original)
         frozen = dict(version=2, fold=args.fold, pilot=bool(args.source_id), step=args.step, sources=schedule)
+        if args.train_intact_stride is not None:
+            frozen.update(train_intact_stride=args.train_intact_stride, train_intact_cap=args.train_intact_cap)
         (folder / "schedule.json").write_text(_line(frozen), encoding="utf-8")
         folder.rename(dest)
 
