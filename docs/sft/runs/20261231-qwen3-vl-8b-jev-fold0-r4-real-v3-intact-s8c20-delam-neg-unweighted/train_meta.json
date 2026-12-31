@@ -1,0 +1,38 @@
+{
+  "git_commit": "3ba2ad21f89fe6ad976acc58e0adf017078cfd15",
+  "model_path": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/models/Qwen3-VL-8B-Instruct",
+  "dtype": "bfloat16",
+  "fold": 0,
+  "hyperparams": {
+    "lora_lr": 0.0001,
+    "head_lr": 0.0005,
+    "lr_schedule": "cosine",
+    "head_warmup_ratio": 0.0,
+    "epochs": 6,
+    "unfreeze_merger": false,
+    "grad_accum_steps": 2,
+    "max_grad_norm": 1.0,
+    "weight_decay": 0.01,
+    "non_composite_delam_weight": 1.0,
+    "delam_pos_weight": 1.0,
+    "delam_scale_to_baseline": false,
+    "seed": 42,
+    "log_every": 10
+  },
+  "train_jsonl": {
+    "path": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/phase2-dataset-fold0-r4-intact-s8c20-reviewed-delam-neg/train_reviewed.jsonl",
+    "n": 943,
+    "sha256": "a400f52192d45b5e91995c6b5437de12750387ba376d2c133ebda65111330738"
+  },
+  "val_jsonl": {
+    "path": "/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/phase2-dataset-fold0-r4-intact-s8c20-reviewed-delam-neg/val_reviewed.jsonl",
+    "n": 243,
+    "sha256": "67195dac95159fdbe49ebb1727e92918b4e7176a605df69e077fb8e12a3fb2d2"
+  },
+  "best_epoch": 6,
+  "qualified_best_epoch": 6,
+  "best_selection_score": 0.5743300724675336,
+  "elapsed_s": 6941.360529322177,
+  "peak_alloc_mib": 21203.76953125,
+  "peak_reserved_mib": 23824.0
+}

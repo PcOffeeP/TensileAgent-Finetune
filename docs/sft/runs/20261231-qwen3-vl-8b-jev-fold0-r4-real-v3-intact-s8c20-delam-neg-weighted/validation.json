@@ -1,0 +1,2730 @@
+{
+  "calibration": {
+    "state": {
+      "temperature": 2.999468681960427,
+      "n": 243,
+      "before": {
+        "nll": 1.1004301901545812,
+        "ece": 0.19502594761765066
+      },
+      "after": {
+        "nll": 0.6755596162031599,
+        "ece": 0.0463613783355324
+      }
+    },
+    "mode": {
+      "temperature": 3.4841418771425423,
+      "n": 239,
+      "before": {
+        "nll": 1.7153565186739392,
+        "ece": 0.25271539897042594
+      },
+      "after": {
+        "nll": 0.8745525975324595,
+        "ece": 0.06295402904512518
+      }
+    },
+    "site": {
+      "temperature": 3.6625171314944636,
+      "n": 239,
+      "before": {
+        "nll": 1.9041175718423893,
+        "ece": 0.33088999731594565
+      },
+      "after": {
+        "nll": 0.9827908214067314,
+        "ece": 0.07849364094770607
+      }
+    },
+    "aux": {
+      "temperature": [
+        3.1530304506631746,
+        1.56730853766308,
+        1.0,
+        1.0
+      ],
+      "n": 953,
+      "before": {
+        "nll": 0.2016940635468622,
+        "ece": 0.03085705352459094
+      },
+      "after": {
+        "nll": 0.11957829045236233,
+        "ece": 0.01765260385797453
+      },
+      "per_label": {
+        "视频异常": {
+          "temperature": 3.1530304506631746,
+          "n": 243,
+          "before": {
+            "nll": 0.6314179469926148,
+            "ece": 0.09003793776192795
+          },
+          "after": {
+            "nll": 0.33036264780544655,
+            "ece": 0.07994982529178367
+          }
+        },
+        "界面分离": {
+          "temperature": 1.56730853766308,
+          "n": 240,
+          "before": {
+            "nll": 0.15819950673968453,
+            "ece": 0.03072819604131367
+          },
+          "after": {
+            "nll": 0.13694994817061576,
+            "ece": 0.012900968940127008
+          }
+        },
+        "未夹紧": {
+          "temperature": 1.0,
+          "n": 240,
+          "before": {
+            "nll": 0.000251208870768979,
+            "ece": 0.0002509339628433226
+          },
+          "after": {
+            "nll": 0.000251208870768979,
+            "ece": 0.0002509339628433226
+          },
+          "skipped_reason": "single_class"
+        },
+        "爆炸性断裂": {
+          "temperature": 1.0,
+          "n": 230,
+          "before": {
+            "nll": 0.0032683030193279864,
+            "ece": 0.002721733330778434
+          },
+          "after": {
+            "nll": 0.0032683030193279864,
+            "ece": 0.002721733330778434
+          },
+          "skipped_reason": "single_class"
+        }
+      }
+    }
+  },
+  "in_sample_calibration": true,
+  "metrics": {
+    "state": {
+      "confusion_matrix": [
+        [
+          102,
+          9,
+          5
+        ],
+        [
+          42,
+          68,
+          4
+        ],
+        [
+          7,
+          4,
+          2
+        ]
+      ],
+      "accuracy": {
+        "correct": 172,
+        "n": 243,
+        "rate": 0.7078189300411523
+      },
+      "per_class_f1": {
+        "未断裂": 0.7640449438202247,
+        "发生断裂": 0.6974358974358974,
+        "无法判断": 0.16666666666666666
+      },
+      "macro_f1": 0.5427158359742629
+    },
+    "video_anomaly": {
+      "n": 243,
+      "positive_sources": 10,
+      "tp": 4,
+      "fp": 4,
+      "fn": 22,
+      "precision": 0.5,
+      "recall": 0.15384615384615385,
+      "f1": 0.23529411764705882
+    },
+    "post_fracture": {
+      "human_conditioned": {
+        "mode": {
+          "micro": {
+            "correct": 56,
+            "n": 114,
+            "rate": 0.49122807017543857
+          },
+          "source_macro": {
+            "n": 23,
+            "rate": 0.5350931677018633
+          },
+          "by_material": {
+            "金属": {
+              "correct": 31,
+              "n": 52,
+              "rate": 0.5961538461538461
+            },
+            "复材": {
+              "correct": 23,
+              "n": 58,
+              "rate": 0.39655172413793105
+            },
+            "高分子": {
+              "correct": 2,
+              "n": 4,
+              "rate": 0.5
+            },
+            "其他(编织结构)": {
+              "correct": 0,
+              "n": 0,
+              "rate": null
+            },
+            "其他(无机非)": {
+              "correct": 0,
+              "n": 0,
+              "rate": null
+            }
+          }
+        },
+        "site": {
+          "micro": {
+            "correct": 47,
+            "n": 114,
+            "rate": 0.41228070175438597
+          },
+          "source_macro": {
+            "n": 23,
+            "rate": 0.5077639751552795
+          },
+          "by_material": {
+            "金属": {
+              "correct": 33,
+              "n": 52,
+              "rate": 0.6346153846153846
+            },
+            "复材": {
+              "correct": 10,
+              "n": 58,
+              "rate": 0.1724137931034483
+            },
+            "高分子": {
+              "correct": 4,
+              "n": 4,
+              "rate": 1.0
+            },
+            "其他(编织结构)": {
+              "correct": 0,
+              "n": 0,
+              "rate": null
+            },
+            "其他(无机非)": {
+              "correct": 0,
+              "n": 0,
+              "rate": null
+            }
+          }
+        },
+        "joint": {
+          "micro": {
+            "correct": 31,
+            "n": 114,
+            "rate": 0.2719298245614035
+          },
+          "source_macro": {
+            "n": 23,
+            "rate": 0.3555900621118013
+          },
+          "by_material": {
+            "金属": {
+              "correct": 26,
+              "n": 52,
+              "rate": 0.5
+            },
+            "复材": {
+              "correct": 3,
+              "n": 58,
+              "rate": 0.05172413793103448
+            },
+            "高分子": {
+              "correct": 2,
+              "n": 4,
+              "rate": 0.5
+            },
+            "其他(编织结构)": {
+              "correct": 0,
+              "n": 0,
+              "rate": null
+            },
+            "其他(无机非)": {
+              "correct": 0,
+              "n": 0,
+              "rate": null
+            }
+          }
+        }
+      },
+      "end_to_end": {
+        "mode": {
+          "micro": {
+            "correct": 50,
+            "n": 127,
+            "rate": 0.3937007874015748
+          },
+          "source_macro": {
+            "n": 26,
+            "rate": 0.39981684981684984
+          },
+          "by_material": {
+            "金属": {
+              "correct": 25,
+              "n": 60,
+              "rate": 0.4166666666666667
+            },
+            "复材": {
+              "correct": 23,
+              "n": 60,
+              "rate": 0.38333333333333336
+            },
+            "高分子": {
+              "correct": 2,
+              "n": 4,
+              "rate": 0.5
+            },
+            "其他(编织结构)": {
+              "correct": 0,
+              "n": 3,
+              "rate": 0.0
+            },
+            "其他(无机非)": {
+              "correct": 0,
+              "n": 0,
+              "rate": null
+            }
+          }
+        },
+        "site": {
+          "micro": {
+            "correct": 42,
+            "n": 127,
+            "rate": 0.33070866141732286
+          },
+          "source_macro": {
+            "n": 26,
+            "rate": 0.38653846153846155
+          },
+          "by_material": {
+            "金属": {
+              "correct": 28,
+              "n": 60,
+              "rate": 0.4666666666666667
+            },
+            "复材": {
+              "correct": 10,
+              "n": 60,
+              "rate": 0.16666666666666666
+            },
+            "高分子": {
+              "correct": 4,
+              "n": 4,
+              "rate": 1.0
+            },
+            "其他(编织结构)": {
+              "correct": 0,
+              "n": 3,
+              "rate": 0.0
+            },
+            "其他(无机非)": {
+              "correct": 0,
+              "n": 0,
+              "rate": null
+            }
+          }
+        },
+        "joint": {
+          "micro": {
+            "correct": 27,
+            "n": 127,
+            "rate": 0.2125984251968504
+          },
+          "source_macro": {
+            "n": 26,
+            "rate": 0.26153846153846155
+          },
+          "by_material": {
+            "金属": {
+              "correct": 22,
+              "n": 60,
+              "rate": 0.36666666666666664
+            },
+            "复材": {
+              "correct": 3,
+              "n": 60,
+              "rate": 0.05
+            },
+            "高分子": {
+              "correct": 2,
+              "n": 4,
+              "rate": 0.5
+            },
+            "其他(编织结构)": {
+              "correct": 0,
+              "n": 3,
+              "rate": 0.0
+            },
+            "其他(无机非)": {
+              "correct": 0,
+              "n": 0,
+              "rate": null
+            }
+          }
+        }
+      }
+    },
+    "pre_fracture": {
+      "warning_accuracy": {
+        "correct": 95,
+        "n": 112,
+        "rate": 0.8482142857142857
+      },
+      "brittle_false_warning_rate": {
+        "correct": 0,
+        "n": 14,
+        "rate": 0.0
+      },
+      "mean_lead_seconds": 6.614285857142856,
+      "warned_ductile_sources": 7,
+      "eligible_ductile_sources": 10
+    },
+    "delamination": {
+      "n": 112,
+      "positive_sources": 4,
+      "tp": 13,
+      "fp": 1,
+      "fn": 10,
+      "precision": 0.9285714285714286,
+      "recall": 0.5652173913043478,
+      "f1": 0.7027027027027027
+    },
+    "delamination_all": {
+      "n": 240,
+      "positive_sources": 4,
+      "tp": 13,
+      "fp": 2,
+      "fn": 10,
+      "precision": 0.8666666666666667,
+      "recall": 0.5652173913043478,
+      "f1": 0.6842105263157895
+    },
+    "delamination_non_composite": {
+      "n": 128,
+      "fp": 1,
+      "fpr": 0.0078125,
+      "fp_sources": 1,
+      "total_sources": 16,
+      "source_fpr": 0.0625
+    },
+    "unclamped": {
+      "n": 240,
+      "positive_sources": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null,
+      "f1": null
+    },
+    "explosive_fracture": {
+      "n": 230,
+      "positive_sources": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null,
+      "f1": null
+    }
+  },
+  "site_diagnostics": {
+    "n": 114,
+    "pred_histogram": [
+      64,
+      4,
+      10,
+      36
+    ],
+    "unique_pred_classes": 4,
+    "correct": 47,
+    "majority_baseline": 0.6491228070175439,
+    "per_class_recall": {
+      "标距内": 0.6351351351351351,
+      "标距外非根部": 0.0,
+      "夹持根部": 0.0,
+      "无法判断": null
+    },
+    "passed": true,
+    "logit_std": [
+      3.458193778991699,
+      1.8788414001464844,
+      2.3052115440368652,
+      3.401789665222168
+    ]
+  },
+  "site_gate_passed": true,
+  "aux_auroc": {
+    "视频异常": 0.6143211627082594,
+    "界面分离": 0.9702002931118711,
+    "界面分离_all": 0.9585253456221198
+  },
+  "uncalibrated_state_macro_f1": 0.5427158359742629,
+  "selection_score": 0.5427158359742629,
+  "best_epoch": 4,
+  "qualified_best_epoch": 4,
+  "epoch_metrics": [
+    {
+      "epoch": 1,
+      "selection_score": 0.21541318477251625,
+      "site_gate_passed": false,
+      "site_diagnostics": {
+        "n": 114,
+        "pred_histogram": [
+          0,
+          0,
+          0,
+          114
+        ],
+        "unique_pred_classes": 1,
+        "correct": 0,
+        "majority_baseline": 0.6491228070175439,
+        "per_class_recall": {
+          "标距内": 0.0,
+          "标距外非根部": 0.0,
+          "夹持根部": 0.0,
+          "无法判断": null
+        },
+        "passed": false,
+        "logit_std": [
+          0.04402995482087135,
+          0.06676574796438217,
+          0.11422799527645111,
+          0.04948973283171654
+        ]
+      },
+      "aux_auroc": {
+        "视频异常": 0.42626728110599077,
+        "界面分离": 0.8075232046897899,
+        "界面分离_all": 0.8621518733720698
+      },
+      "metrics": {
+        "state": {
+          "confusion_matrix": [
+            [
+              116,
+              0,
+              0
+            ],
+            [
+              114,
+              0,
+              0
+            ],
+            [
+              13,
+              0,
+              0
+            ]
+          ],
+          "accuracy": {
+            "correct": 116,
+            "n": 243,
+            "rate": 0.4773662551440329
+          },
+          "per_class_f1": {
+            "未断裂": 0.6462395543175488,
+            "发生断裂": 0.0,
+            "无法判断": 0.0
+          },
+          "macro_f1": 0.21541318477251625
+        },
+        "video_anomaly": {
+          "n": 243,
+          "positive_sources": 10,
+          "tp": 0,
+          "fp": 0,
+          "fn": 26,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "post_fracture": {
+          "human_conditioned": {
+            "mode": {
+              "micro": {
+                "correct": 0,
+                "n": 114,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 58,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 0,
+                "n": 114,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 58,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 0,
+                "n": 114,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 58,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          },
+          "end_to_end": {
+            "mode": {
+              "micro": {
+                "correct": 0,
+                "n": 114,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 58,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 0,
+                "n": 114,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 58,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 0,
+                "n": 114,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 58,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          }
+        },
+        "pre_fracture": {
+          "warning_accuracy": {
+            "correct": 87,
+            "n": 112,
+            "rate": 0.7767857142857143
+          },
+          "brittle_false_warning_rate": {
+            "correct": 0,
+            "n": 14,
+            "rate": 0.0
+          },
+          "mean_lead_seconds": null,
+          "warned_ductile_sources": 0,
+          "eligible_ductile_sources": 10
+        },
+        "delamination": {
+          "n": 112,
+          "positive_sources": 4,
+          "tp": 0,
+          "fp": 0,
+          "fn": 23,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "delamination_all": {
+          "n": 240,
+          "positive_sources": 4,
+          "tp": 0,
+          "fp": 0,
+          "fn": 23,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "delamination_non_composite": {
+          "n": 128,
+          "fp": 0,
+          "fpr": 0.0,
+          "fp_sources": 0,
+          "total_sources": 16,
+          "source_fpr": 0.0
+        },
+        "unclamped": {
+          "n": 240,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "explosive_fracture": {
+          "n": 230,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      }
+    },
+    {
+      "epoch": 2,
+      "selection_score": 0.2998576439337237,
+      "site_gate_passed": true,
+      "site_diagnostics": {
+        "n": 114,
+        "pred_histogram": [
+          12,
+          0,
+          0,
+          102
+        ],
+        "unique_pred_classes": 2,
+        "correct": 12,
+        "majority_baseline": 0.6491228070175439,
+        "per_class_recall": {
+          "标距内": 0.16216216216216217,
+          "标距外非根部": 0.0,
+          "夹持根部": 0.0,
+          "无法判断": null
+        },
+        "passed": true,
+        "logit_std": [
+          0.40431612730026245,
+          0.4368145763874054,
+          0.39205777645111084,
+          0.5638913512229919
+        ]
+      },
+      "aux_auroc": {
+        "视频异常": 0.6063452676355903,
+        "界面分离": 0.8935026868588177,
+        "界面分离_all": 0.8952113804848728
+      },
+      "metrics": {
+        "state": {
+          "confusion_matrix": [
+            [
+              112,
+              4,
+              0
+            ],
+            [
+              98,
+              16,
+              0
+            ],
+            [
+              13,
+              0,
+              0
+            ]
+          ],
+          "accuracy": {
+            "correct": 128,
+            "n": 243,
+            "rate": 0.5267489711934157
+          },
+          "per_class_f1": {
+            "未断裂": 0.6607669616519174,
+            "发生断裂": 0.23880597014925373,
+            "无法判断": 0.0
+          },
+          "macro_f1": 0.2998576439337237
+        },
+        "video_anomaly": {
+          "n": 243,
+          "positive_sources": 10,
+          "tp": 0,
+          "fp": 0,
+          "fn": 26,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "post_fracture": {
+          "human_conditioned": {
+            "mode": {
+              "micro": {
+                "correct": 0,
+                "n": 114,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 58,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 12,
+                "n": 114,
+                "rate": 0.10526315789473684
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.08850931677018634
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 3,
+                  "n": 52,
+                  "rate": 0.057692307692307696
+                },
+                "复材": {
+                  "correct": 9,
+                  "n": 58,
+                  "rate": 0.15517241379310345
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 0,
+                "n": 114,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 58,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          },
+          "end_to_end": {
+            "mode": {
+              "micro": {
+                "correct": 0,
+                "n": 118,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 62,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 10,
+                "n": 118,
+                "rate": 0.0847457627118644
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.05434782608695652
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 1,
+                  "n": 52,
+                  "rate": 0.019230769230769232
+                },
+                "复材": {
+                  "correct": 9,
+                  "n": 62,
+                  "rate": 0.14516129032258066
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 0,
+                "n": 118,
+                "rate": 0.0
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.0
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 0,
+                  "n": 52,
+                  "rate": 0.0
+                },
+                "复材": {
+                  "correct": 0,
+                  "n": 62,
+                  "rate": 0.0
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          }
+        },
+        "pre_fracture": {
+          "warning_accuracy": {
+            "correct": 87,
+            "n": 112,
+            "rate": 0.7767857142857143
+          },
+          "brittle_false_warning_rate": {
+            "correct": 0,
+            "n": 14,
+            "rate": 0.0
+          },
+          "mean_lead_seconds": null,
+          "warned_ductile_sources": 0,
+          "eligible_ductile_sources": 10
+        },
+        "delamination": {
+          "n": 112,
+          "positive_sources": 4,
+          "tp": 0,
+          "fp": 0,
+          "fn": 23,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "delamination_all": {
+          "n": 240,
+          "positive_sources": 4,
+          "tp": 0,
+          "fp": 0,
+          "fn": 23,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "delamination_non_composite": {
+          "n": 128,
+          "fp": 0,
+          "fpr": 0.0,
+          "fp_sources": 0,
+          "total_sources": 16,
+          "source_fpr": 0.0
+        },
+        "unclamped": {
+          "n": 240,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "explosive_fracture": {
+          "n": 230,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      }
+    },
+    {
+      "epoch": 3,
+      "selection_score": 0.45392293845902093,
+      "site_gate_passed": true,
+      "site_diagnostics": {
+        "n": 114,
+        "pred_histogram": [
+          55,
+          2,
+          0,
+          57
+        ],
+        "unique_pred_classes": 3,
+        "correct": 41,
+        "majority_baseline": 0.6491228070175439,
+        "per_class_recall": {
+          "标距内": 0.5540540540540541,
+          "标距外非根部": 0.0,
+          "夹持根部": 0.0,
+          "无法判断": null
+        },
+        "passed": true,
+        "logit_std": [
+          1.9370635747909546,
+          1.0063676834106445,
+          0.9758709669113159,
+          2.017153263092041
+        ]
+      },
+      "aux_auroc": {
+        "视频异常": 0.7250974831619993,
+        "界面分离": 0.9706888128969223,
+        "界面分离_all": 0.9521138048487278
+      },
+      "metrics": {
+        "state": {
+          "confusion_matrix": [
+            [
+              107,
+              9,
+              0
+            ],
+            [
+              57,
+              57,
+              0
+            ],
+            [
+              11,
+              2,
+              0
+            ]
+          ],
+          "accuracy": {
+            "correct": 164,
+            "n": 243,
+            "rate": 0.6748971193415638
+          },
+          "per_class_f1": {
+            "未断裂": 0.7353951890034365,
+            "发生断裂": 0.6263736263736264,
+            "无法判断": 0.0
+          },
+          "macro_f1": 0.45392293845902093
+        },
+        "video_anomaly": {
+          "n": 243,
+          "positive_sources": 10,
+          "tp": 2,
+          "fp": 2,
+          "fn": 24,
+          "precision": 0.5,
+          "recall": 0.07692307692307693,
+          "f1": 0.13333333333333333
+        },
+        "post_fracture": {
+          "human_conditioned": {
+            "mode": {
+              "micro": {
+                "correct": 47,
+                "n": 114,
+                "rate": 0.41228070175438597
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.429296066252588
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 27,
+                  "n": 52,
+                  "rate": 0.5192307692307693
+                },
+                "复材": {
+                  "correct": 20,
+                  "n": 58,
+                  "rate": 0.3448275862068966
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 41,
+                "n": 114,
+                "rate": 0.35964912280701755
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.4197722567287785
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 27,
+                  "n": 52,
+                  "rate": 0.5192307692307693
+                },
+                "复材": {
+                  "correct": 12,
+                  "n": 58,
+                  "rate": 0.20689655172413793
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 30,
+                "n": 114,
+                "rate": 0.2631578947368421
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.296583850931677
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 19,
+                  "n": 52,
+                  "rate": 0.36538461538461536
+                },
+                "复材": {
+                  "correct": 11,
+                  "n": 58,
+                  "rate": 0.1896551724137931
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          },
+          "end_to_end": {
+            "mode": {
+              "micro": {
+                "correct": 43,
+                "n": 125,
+                "rate": 0.344
+              },
+              "source_macro": {
+                "n": 24,
+                "rate": 0.32552910052910056
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 23,
+                  "n": 59,
+                  "rate": 0.3898305084745763
+                },
+                "复材": {
+                  "correct": 20,
+                  "n": 62,
+                  "rate": 0.3225806451612903
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 36,
+                "n": 125,
+                "rate": 0.288
+              },
+              "source_macro": {
+                "n": 24,
+                "rate": 0.3113425925925926
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 22,
+                  "n": 59,
+                  "rate": 0.3728813559322034
+                },
+                "复材": {
+                  "correct": 12,
+                  "n": 62,
+                  "rate": 0.1935483870967742
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 28,
+                "n": 125,
+                "rate": 0.224
+              },
+              "source_macro": {
+                "n": 24,
+                "rate": 0.2175925925925926
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 17,
+                  "n": 59,
+                  "rate": 0.288135593220339
+                },
+                "复材": {
+                  "correct": 11,
+                  "n": 62,
+                  "rate": 0.1774193548387097
+                },
+                "高分子": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          }
+        },
+        "pre_fracture": {
+          "warning_accuracy": {
+            "correct": 93,
+            "n": 112,
+            "rate": 0.8303571428571429
+          },
+          "brittle_false_warning_rate": {
+            "correct": 0,
+            "n": 14,
+            "rate": 0.0
+          },
+          "mean_lead_seconds": 7.1733334,
+          "warned_ductile_sources": 5,
+          "eligible_ductile_sources": 10
+        },
+        "delamination": {
+          "n": 112,
+          "positive_sources": 4,
+          "tp": 20,
+          "fp": 5,
+          "fn": 3,
+          "precision": 0.8,
+          "recall": 0.8695652173913043,
+          "f1": 0.8333333333333334
+        },
+        "delamination_all": {
+          "n": 240,
+          "positive_sources": 4,
+          "tp": 20,
+          "fp": 5,
+          "fn": 3,
+          "precision": 0.8,
+          "recall": 0.8695652173913043,
+          "f1": 0.8333333333333334
+        },
+        "delamination_non_composite": {
+          "n": 128,
+          "fp": 0,
+          "fpr": 0.0,
+          "fp_sources": 0,
+          "total_sources": 16,
+          "source_fpr": 0.0
+        },
+        "unclamped": {
+          "n": 240,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "explosive_fracture": {
+          "n": 230,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      }
+    },
+    {
+      "epoch": 4,
+      "selection_score": 0.5427158359742629,
+      "site_gate_passed": true,
+      "site_diagnostics": {
+        "n": 114,
+        "pred_histogram": [
+          64,
+          4,
+          10,
+          36
+        ],
+        "unique_pred_classes": 4,
+        "correct": 47,
+        "majority_baseline": 0.6491228070175439,
+        "per_class_recall": {
+          "标距内": 0.6351351351351351,
+          "标距外非根部": 0.0,
+          "夹持根部": 0.0,
+          "无法判断": null
+        },
+        "passed": true,
+        "logit_std": [
+          3.458193778991699,
+          1.8788414001464844,
+          2.3052115440368652,
+          3.401789665222168
+        ]
+      },
+      "aux_auroc": {
+        "视频异常": 0.6143211627082594,
+        "界面分离": 0.9702002931118711,
+        "界面分离_all": 0.9585253456221198
+      },
+      "metrics": {
+        "state": {
+          "confusion_matrix": [
+            [
+              102,
+              9,
+              5
+            ],
+            [
+              42,
+              68,
+              4
+            ],
+            [
+              7,
+              4,
+              2
+            ]
+          ],
+          "accuracy": {
+            "correct": 172,
+            "n": 243,
+            "rate": 0.7078189300411523
+          },
+          "per_class_f1": {
+            "未断裂": 0.7640449438202247,
+            "发生断裂": 0.6974358974358974,
+            "无法判断": 0.16666666666666666
+          },
+          "macro_f1": 0.5427158359742629
+        },
+        "video_anomaly": {
+          "n": 243,
+          "positive_sources": 10,
+          "tp": 4,
+          "fp": 4,
+          "fn": 22,
+          "precision": 0.5,
+          "recall": 0.15384615384615385,
+          "f1": 0.23529411764705882
+        },
+        "post_fracture": {
+          "human_conditioned": {
+            "mode": {
+              "micro": {
+                "correct": 56,
+                "n": 114,
+                "rate": 0.49122807017543857
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.5350931677018633
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 31,
+                  "n": 52,
+                  "rate": 0.5961538461538461
+                },
+                "复材": {
+                  "correct": 23,
+                  "n": 58,
+                  "rate": 0.39655172413793105
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 47,
+                "n": 114,
+                "rate": 0.41228070175438597
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.5077639751552795
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 33,
+                  "n": 52,
+                  "rate": 0.6346153846153846
+                },
+                "复材": {
+                  "correct": 10,
+                  "n": 58,
+                  "rate": 0.1724137931034483
+                },
+                "高分子": {
+                  "correct": 4,
+                  "n": 4,
+                  "rate": 1.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 31,
+                "n": 114,
+                "rate": 0.2719298245614035
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.3555900621118013
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 26,
+                  "n": 52,
+                  "rate": 0.5
+                },
+                "复材": {
+                  "correct": 3,
+                  "n": 58,
+                  "rate": 0.05172413793103448
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          },
+          "end_to_end": {
+            "mode": {
+              "micro": {
+                "correct": 50,
+                "n": 127,
+                "rate": 0.3937007874015748
+              },
+              "source_macro": {
+                "n": 26,
+                "rate": 0.39981684981684984
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 25,
+                  "n": 60,
+                  "rate": 0.4166666666666667
+                },
+                "复材": {
+                  "correct": 23,
+                  "n": 60,
+                  "rate": 0.38333333333333336
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 3,
+                  "rate": 0.0
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 42,
+                "n": 127,
+                "rate": 0.33070866141732286
+              },
+              "source_macro": {
+                "n": 26,
+                "rate": 0.38653846153846155
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 28,
+                  "n": 60,
+                  "rate": 0.4666666666666667
+                },
+                "复材": {
+                  "correct": 10,
+                  "n": 60,
+                  "rate": 0.16666666666666666
+                },
+                "高分子": {
+                  "correct": 4,
+                  "n": 4,
+                  "rate": 1.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 3,
+                  "rate": 0.0
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 27,
+                "n": 127,
+                "rate": 0.2125984251968504
+              },
+              "source_macro": {
+                "n": 26,
+                "rate": 0.26153846153846155
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 22,
+                  "n": 60,
+                  "rate": 0.36666666666666664
+                },
+                "复材": {
+                  "correct": 3,
+                  "n": 60,
+                  "rate": 0.05
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 3,
+                  "rate": 0.0
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          }
+        },
+        "pre_fracture": {
+          "warning_accuracy": {
+            "correct": 95,
+            "n": 112,
+            "rate": 0.8482142857142857
+          },
+          "brittle_false_warning_rate": {
+            "correct": 0,
+            "n": 14,
+            "rate": 0.0
+          },
+          "mean_lead_seconds": 6.614285857142856,
+          "warned_ductile_sources": 7,
+          "eligible_ductile_sources": 10
+        },
+        "delamination": {
+          "n": 112,
+          "positive_sources": 4,
+          "tp": 13,
+          "fp": 1,
+          "fn": 10,
+          "precision": 0.9285714285714286,
+          "recall": 0.5652173913043478,
+          "f1": 0.7027027027027027
+        },
+        "delamination_all": {
+          "n": 240,
+          "positive_sources": 4,
+          "tp": 13,
+          "fp": 2,
+          "fn": 10,
+          "precision": 0.8666666666666667,
+          "recall": 0.5652173913043478,
+          "f1": 0.6842105263157895
+        },
+        "delamination_non_composite": {
+          "n": 128,
+          "fp": 1,
+          "fpr": 0.0078125,
+          "fp_sources": 1,
+          "total_sources": 16,
+          "source_fpr": 0.0625
+        },
+        "unclamped": {
+          "n": 240,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "explosive_fracture": {
+          "n": 230,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      }
+    },
+    {
+      "epoch": 5,
+      "selection_score": 0.5391897312474929,
+      "site_gate_passed": true,
+      "site_diagnostics": {
+        "n": 114,
+        "pred_histogram": [
+          63,
+          5,
+          11,
+          35
+        ],
+        "unique_pred_classes": 4,
+        "correct": 51,
+        "majority_baseline": 0.6491228070175439,
+        "per_class_recall": {
+          "标距内": 0.6486486486486487,
+          "标距外非根部": 0.09523809523809523,
+          "夹持根部": 0.05263157894736842,
+          "无法判断": null
+        },
+        "passed": true,
+        "logit_std": [
+          4.8137383460998535,
+          2.640413999557495,
+          2.7634479999542236,
+          4.9326491355896
+        ]
+      },
+      "aux_auroc": {
+        "视频异常": 0.6258419000354484,
+        "界面分离": 0.966780654616512,
+        "界面分离_all": 0.9675415748347025
+      },
+      "metrics": {
+        "state": {
+          "confusion_matrix": [
+            [
+              104,
+              9,
+              3
+            ],
+            [
+              49,
+              63,
+              2
+            ],
+            [
+              8,
+              3,
+              2
+            ]
+          ],
+          "accuracy": {
+            "correct": 169,
+            "n": 243,
+            "rate": 0.6954732510288066
+          },
+          "per_class_f1": {
+            "未断裂": 0.7509025270758123,
+            "发生断裂": 0.6666666666666666,
+            "无法判断": 0.2
+          },
+          "macro_f1": 0.5391897312474929
+        },
+        "video_anomaly": {
+          "n": 243,
+          "positive_sources": 10,
+          "tp": 7,
+          "fp": 3,
+          "fn": 19,
+          "precision": 0.7,
+          "recall": 0.2692307692307692,
+          "f1": 0.3888888888888889
+        },
+        "post_fracture": {
+          "human_conditioned": {
+            "mode": {
+              "micro": {
+                "correct": 58,
+                "n": 114,
+                "rate": 0.5087719298245614
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.5506728778467909
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 33,
+                  "n": 52,
+                  "rate": 0.6346153846153846
+                },
+                "复材": {
+                  "correct": 23,
+                  "n": 58,
+                  "rate": 0.39655172413793105
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 51,
+                "n": 114,
+                "rate": 0.4473684210526316
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.546583850931677
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 35,
+                  "n": 52,
+                  "rate": 0.6730769230769231
+                },
+                "复材": {
+                  "correct": 12,
+                  "n": 58,
+                  "rate": 0.20689655172413793
+                },
+                "高分子": {
+                  "correct": 4,
+                  "n": 4,
+                  "rate": 1.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 33,
+                "n": 114,
+                "rate": 0.2894736842105263
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.3708592132505176
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 26,
+                  "n": 52,
+                  "rate": 0.5
+                },
+                "复材": {
+                  "correct": 5,
+                  "n": 58,
+                  "rate": 0.08620689655172414
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          },
+          "end_to_end": {
+            "mode": {
+              "micro": {
+                "correct": 46,
+                "n": 126,
+                "rate": 0.36507936507936506
+              },
+              "source_macro": {
+                "n": 25,
+                "rate": 0.3882380952380952
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 23,
+                  "n": 59,
+                  "rate": 0.3898305084745763
+                },
+                "复材": {
+                  "correct": 21,
+                  "n": 58,
+                  "rate": 0.3620689655172414
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 5,
+                  "rate": 0.0
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 39,
+                "n": 126,
+                "rate": 0.30952380952380953
+              },
+              "source_macro": {
+                "n": 25,
+                "rate": 0.3848571428571429
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 24,
+                  "n": 59,
+                  "rate": 0.4067796610169492
+                },
+                "复材": {
+                  "correct": 11,
+                  "n": 58,
+                  "rate": 0.1896551724137931
+                },
+                "高分子": {
+                  "correct": 4,
+                  "n": 4,
+                  "rate": 1.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 5,
+                  "rate": 0.0
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 25,
+                "n": 126,
+                "rate": 0.1984126984126984
+              },
+              "source_macro": {
+                "n": 25,
+                "rate": 0.2598571428571429
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 18,
+                  "n": 59,
+                  "rate": 0.3050847457627119
+                },
+                "复材": {
+                  "correct": 5,
+                  "n": 58,
+                  "rate": 0.08620689655172414
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 5,
+                  "rate": 0.0
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          }
+        },
+        "pre_fracture": {
+          "warning_accuracy": {
+            "correct": 91,
+            "n": 112,
+            "rate": 0.8125
+          },
+          "brittle_false_warning_rate": {
+            "correct": 0,
+            "n": 14,
+            "rate": 0.0
+          },
+          "mean_lead_seconds": 7.276190571428571,
+          "warned_ductile_sources": 7,
+          "eligible_ductile_sources": 10
+        },
+        "delamination": {
+          "n": 112,
+          "positive_sources": 4,
+          "tp": 5,
+          "fp": 0,
+          "fn": 18,
+          "precision": 1.0,
+          "recall": 0.21739130434782608,
+          "f1": 0.35714285714285715
+        },
+        "delamination_all": {
+          "n": 240,
+          "positive_sources": 4,
+          "tp": 5,
+          "fp": 0,
+          "fn": 18,
+          "precision": 1.0,
+          "recall": 0.21739130434782608,
+          "f1": 0.35714285714285715
+        },
+        "delamination_non_composite": {
+          "n": 128,
+          "fp": 0,
+          "fpr": 0.0,
+          "fp_sources": 0,
+          "total_sources": 16,
+          "source_fpr": 0.0
+        },
+        "unclamped": {
+          "n": 240,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "explosive_fracture": {
+          "n": 230,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      }
+    },
+    {
+      "epoch": 6,
+      "selection_score": 0.5371565113500597,
+      "site_gate_passed": true,
+      "site_diagnostics": {
+        "n": 114,
+        "pred_histogram": [
+          65,
+          6,
+          10,
+          33
+        ],
+        "unique_pred_classes": 4,
+        "correct": 50,
+        "majority_baseline": 0.6491228070175439,
+        "per_class_recall": {
+          "标距内": 0.6486486486486487,
+          "标距外非根部": 0.09523809523809523,
+          "夹持根部": 0.0,
+          "无法判断": null
+        },
+        "passed": true,
+        "logit_std": [
+          5.1464362144470215,
+          2.970045804977417,
+          3.0032265186309814,
+          5.405513763427734
+        ]
+      },
+      "aux_auroc": {
+        "视频异常": 0.6116625310173698,
+        "界面分离": 0.9443087445041524,
+        "界面分离_all": 0.9465037066720097
+      },
+      "metrics": {
+        "state": {
+          "confusion_matrix": [
+            [
+              102,
+              8,
+              6
+            ],
+            [
+              45,
+              61,
+              8
+            ],
+            [
+              7,
+              3,
+              3
+            ]
+          ],
+          "accuracy": {
+            "correct": 166,
+            "n": 243,
+            "rate": 0.6831275720164609
+          },
+          "per_class_f1": {
+            "未断裂": 0.7555555555555555,
+            "发生断裂": 0.6559139784946236,
+            "无法判断": 0.2
+          },
+          "macro_f1": 0.5371565113500597
+        },
+        "video_anomaly": {
+          "n": 243,
+          "positive_sources": 10,
+          "tp": 7,
+          "fp": 4,
+          "fn": 19,
+          "precision": 0.6363636363636364,
+          "recall": 0.2692307692307692,
+          "f1": 0.3783783783783784
+        },
+        "post_fracture": {
+          "human_conditioned": {
+            "mode": {
+              "micro": {
+                "correct": 62,
+                "n": 114,
+                "rate": 0.543859649122807
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.5829192546583851
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 34,
+                  "n": 52,
+                  "rate": 0.6538461538461539
+                },
+                "复材": {
+                  "correct": 26,
+                  "n": 58,
+                  "rate": 0.4482758620689655
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 50,
+                "n": 114,
+                "rate": 0.43859649122807015
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.5403726708074533
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 35,
+                  "n": 52,
+                  "rate": 0.6730769230769231
+                },
+                "复材": {
+                  "correct": 11,
+                  "n": 58,
+                  "rate": 0.1896551724137931
+                },
+                "高分子": {
+                  "correct": 4,
+                  "n": 4,
+                  "rate": 1.0
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 31,
+                "n": 114,
+                "rate": 0.2719298245614035
+              },
+              "source_macro": {
+                "n": 23,
+                "rate": 0.3592132505175984
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 26,
+                  "n": 52,
+                  "rate": 0.5
+                },
+                "复材": {
+                  "correct": 3,
+                  "n": 58,
+                  "rate": 0.05172413793103448
+                },
+                "高分子": {
+                  "correct": 2,
+                  "n": 4,
+                  "rate": 0.5
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          },
+          "end_to_end": {
+            "mode": {
+              "micro": {
+                "correct": 44,
+                "n": 125,
+                "rate": 0.352
+              },
+              "source_macro": {
+                "n": 26,
+                "rate": 0.35347985347985345
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 21,
+                  "n": 58,
+                  "rate": 0.3620689655172414
+                },
+                "复材": {
+                  "correct": 22,
+                  "n": 59,
+                  "rate": 0.3728813559322034
+                },
+                "高分子": {
+                  "correct": 1,
+                  "n": 4,
+                  "rate": 0.25
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "site": {
+              "micro": {
+                "correct": 35,
+                "n": 125,
+                "rate": 0.28
+              },
+              "source_macro": {
+                "n": 26,
+                "rate": 0.3337912087912087
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 22,
+                  "n": 58,
+                  "rate": 0.3793103448275862
+                },
+                "复材": {
+                  "correct": 10,
+                  "n": 59,
+                  "rate": 0.1694915254237288
+                },
+                "高分子": {
+                  "correct": 3,
+                  "n": 4,
+                  "rate": 0.75
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            },
+            "joint": {
+              "micro": {
+                "correct": 20,
+                "n": 125,
+                "rate": 0.16
+              },
+              "source_macro": {
+                "n": 26,
+                "rate": 0.2087912087912088
+              },
+              "by_material": {
+                "金属": {
+                  "correct": 16,
+                  "n": 58,
+                  "rate": 0.27586206896551724
+                },
+                "复材": {
+                  "correct": 3,
+                  "n": 59,
+                  "rate": 0.05084745762711865
+                },
+                "高分子": {
+                  "correct": 1,
+                  "n": 4,
+                  "rate": 0.25
+                },
+                "其他(编织结构)": {
+                  "correct": 0,
+                  "n": 4,
+                  "rate": 0.0
+                },
+                "其他(无机非)": {
+                  "correct": 0,
+                  "n": 0,
+                  "rate": null
+                }
+              }
+            }
+          }
+        },
+        "pre_fracture": {
+          "warning_accuracy": {
+            "correct": 89,
+            "n": 112,
+            "rate": 0.7946428571428571
+          },
+          "brittle_false_warning_rate": {
+            "correct": 0,
+            "n": 14,
+            "rate": 0.0
+          },
+          "mean_lead_seconds": 6.52916675,
+          "warned_ductile_sources": 8,
+          "eligible_ductile_sources": 10
+        },
+        "delamination": {
+          "n": 112,
+          "positive_sources": 4,
+          "tp": 5,
+          "fp": 1,
+          "fn": 18,
+          "precision": 0.8333333333333334,
+          "recall": 0.21739130434782608,
+          "f1": 0.3448275862068966
+        },
+        "delamination_all": {
+          "n": 240,
+          "positive_sources": 4,
+          "tp": 5,
+          "fp": 1,
+          "fn": 18,
+          "precision": 0.8333333333333334,
+          "recall": 0.21739130434782608,
+          "f1": 0.3448275862068966
+        },
+        "delamination_non_composite": {
+          "n": 128,
+          "fp": 0,
+          "fpr": 0.0,
+          "fp_sources": 0,
+          "total_sources": 16,
+          "source_fpr": 0.0
+        },
+        "unclamped": {
+          "n": 240,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "explosive_fracture": {
+          "n": 230,
+          "positive_sources": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      }
+    }
+  ]
+}
