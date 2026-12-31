@@ -347,6 +347,19 @@ def test_extra_intact_anchors_stride_cap_and_train_only_generate(tmp_path):
     assert all(0.6 <= p["t_end"] <= 139.5 for p in extra)
     assert all(not (40.0 <= p["t_end"] <= 60.0) for p in extra)
     assert {p["end_frame"] for p in base_plan} <= {p["end_frame"] for p in ext_plan}
+    # Actual stride spacing: first extra point is at first + 8.0s = 8.6s
+    assert extra[0]["t_end"] == pytest.approx(8.6)
+    assert extra[1]["t_end"] == pytest.approx(16.6)
+
+    # 2b. cap=1 and single-stride (8..16s) windows must NOT collide with midpoint and add 0
+    cap1_plan, _ = event_anchors(entry_long, pts_long, intact_stride_sec=8.0, max_extra_intact=1)
+    assert len([p for p in cap1_plan if p["stage"] == "intact_extra"]) == 1
+    pts_mid = [round(i * 0.1, 4) for i in range(131)]  # 0..13s, intact limit=11.5s (window=10.9s, 1 stride)
+    entry_mid = dict(entry_long, source_id="video_test_mid", duration_sec=13.0,
+                     t_frac_pre=12.0, t_frac_post=12.1, t_necking_start=None, video_anomaly_spans=[])
+    mid_plan, _ = event_anchors(entry_mid, pts_mid, intact_stride_sec=8.0, max_extra_intact=20)
+    mid_extra = [p for p in mid_plan if p["stage"] == "intact_extra"]
+    assert len(mid_extra) == 1 and mid_extra[0]["t_end"] == pytest.approx(8.6)
 
     # 3. Short video (< stride) gets 0 extra intact anchors
     pts_short = [round(i * 0.1, 4) for i in range(61)]  # 0..6s
