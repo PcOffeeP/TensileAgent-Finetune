@@ -1,0 +1,13 @@
+﻿clock,state,ticks,sources,flipped_sources,flips,token_changes,mean_max_diff,correct
+real,all,317,84,0,0,0,0.0,262
+real,发生断裂,69,69,0,0,0,0.0,41
+real,未断裂,248,84,0,0,0,0.0,221
+shift_plus_60s,all,317,84,26,34,317,1.8973913894149501,260
+shift_plus_60s,发生断裂,69,69,13,13,69,2.234404891729355,46
+shift_plus_60s,未断裂,248,84,19,21,248,1.8036255359484423,214
+equally_spaced_keep_endpoints,all,317,84,22,27,274,1.0588037562894426,262
+equally_spaced_keep_endpoints,发生断裂,69,69,13,13,59,1.5454001638336459,39
+equally_spaced_keep_endpoints,未断裂,248,84,12,14,215,0.923420078383999,223
+synthetic_24fps,all,317,84,37,48,317,2.5128456329051345,244
+synthetic_24fps,发生断裂,69,69,23,23,69,4.041410058979755,24
+synthetic_24fps,未断裂,248,84,24,25,248,2.0875595627472765,220

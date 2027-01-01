@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多取近期帧，能更早识别断裂吗？ · 固定模型开发集回放</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f5;color:#1e303b;margin:0;font:16px/1.82 system-ui,"PingFang SC",sans-serif}
+main{max-width:1060px;margin:auto;background:white;padding:50px clamp(18px,6vw,76px) 80px}
+nav{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:14px;margin:8px 0 24px}
+nav a{font-weight:550;text-decoration:none}nav a:hover{text-decoration:underline}
+nav.sections{background:#f1f5f6;padding:10px 15px;font-size:13px;gap:3px 16px}
+section{position:sticky;top:0;padding:10px 0 1px;background:white;border-bottom:1px solid #d2dddd;z-index:2}
+section nav{margin:0 0 8px}
+h2{scroll-margin-top:84px}p,li{overflow-wrap:anywhere}
+header{display:flex;justify-content:space-between;color:#006b85;font-weight:700;letter-spacing:1.4px;font-size:12px;
+border-bottom:3px solid #006b85;padding-bottom:13px;gap:16px}h1,h2,h3{line-height:1.4}
+h1{font-size:clamp(26px,4vw,36px);margin:.8em 0;text-wrap:balance}h2{font-size:23px;margin:2.1em 0 .75em;padding-top:16px;
+border-top:1px solid #b9cacc}h3{font-size:18px;margin:1.5em 0 .65em}strong{color:#00566e}
+a{color:#006980;text-underline-offset:3px}li{padding-bottom:5px}img{width:100%;max-width:850px;display:block;margin:auto}
+.table{overflow:auto;margin:22px 0}table{width:100%;border-collapse:collapse;font-size:14px;
+font-variant-numeric:tabular-nums;line-height:1.6}th,td{padding:9px 10px;text-align:right;
+border-bottom:1px solid #d6e0e3;min-width:58px}th{color:#124b59;background:#e6f1f1;font-weight:600}
+td:first-child,th:first-child{text-align:left}tbody tr:nth-child(even){background:#f7f9fa}
+body.appendix :is(td,th){text-align:left;vertical-align:top}
+body.appendix :is(td,th):first-child{min-width:110px}
+@media(max-width:700px){td,th{white-space:nowrap}body.appendix :is(td,th){white-space:normal;min-width:160px}
+body.main :is(td,th):first-child{position:sticky;left:0;white-space:normal;min-width:72px;background:#f0f6f6}
+main{padding-top:18px}header{letter-spacing:0!important;font-size:11px!important}nav{gap:3px 10px;font-size:13px}}
+blockquote{margin:20px 0;padding:2px 22px;background:#eff7f7;border-left:4px solid #006b85}
+code{font: .88em/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+pre{padding:15px;background:#f2f6f8;white-space:pre-wrap;overflow-wrap:anywhere}
+@media print{section,nav{display:none}body{font-size:10.5pt;background:#fff}main{padding:0;max-width:none}table{font-size:8.6pt}
+thead{display:table-header-group}tr,blockquote,img,pre{break-inside:avoid}h2,h3{break-after:avoid}
+th,td{padding:4px 5px}.table{overflow:visible}img{width:95%}}
+</style></head><body class="main"><main id="top"><header><span>TENSILE · V3.1</span><span>TA-V31-9-M0-M8-20270101</span></header>
+<section><nav><a href="report.html">验收报告</a><a href="cases.html">逐拍对照</a><a href="fields.html">数据表与字段</a>
+<a href="review.html">独立审查</a><a href="#top">回到页首 ↑</a></nav></section>
+<h1>多取近期帧，能更早识别断裂吗？</h1><nav class="sections"><a href="#section-1">九组结果</a><a href="#section-2">同源配对与分折</a><a href="#section-3">误报、未知与长尾</a><a href="#section-4">覆盖与历史间隔</a><a href="#section-5">时间编码和起拍相位</a><a href="#section-6">预警和其他任务</a><a href="#section-7">逐拍案例</a><a href="#section-8">实验条件与适用范围</a><a href="#section-9">执行与验收</a><a href="#section-10">论文图件</a></nav>
+<p>三折九组固定模型抽帧实验 · 真实 V2 开发集 · 2027 年 1 月 1 日</p>
+<blockquote>
+<p><strong>建议保留 M0，历史 12 帧加最近 2 秒的 4 帧。</strong> 62 个有观察机会的精确事件中，M0 正确识别 32 次相邻状态转移，最终检出 53 次。M7 和 M8 各识别 35 次转移，也减少了误报段，但最终检出下降，复材界面分离损失明显。三项预定主比较都没有给出足以换方案的证据。</p>
+</blockquote>
+<p><strong>若后续只选一个配置做交叉重训，建议选 M7 与 M0 对照。</strong> M7 的转移数分折净变化为 +1、+2、0，每源误报段率三折都下降。代价是最终精确事件检出少 2 个，界面分离正拍检出从 21/63 降到 5/63。M7 属探索性候选，重训仅在希望验证抽帧与训练是否匹配时值得做。应同时保留最终检出、误报和辅助头作为取舍依据。当前证据只来自固定权重回放，不能推断重训会恢复这些损失。本轮未训练或改动任何模型。</p>
+<p><a href="results/summary.csv">九组汇总表</a> · <a href="results/strata.csv">27 个折与配置组合及分层</a> · <a href="results/sources.csv">逐来源明细</a> · <a href="cases.html">65 个精确事件逐拍对照</a> · <a href="fields.html">字段与复核方法</a> · <a href="review.html">审查记录</a></p>
+<h2 id="section-1">九组结果</h2>
+<p>每组 14,545 拍。下表的转移、0.5 秒、剔除延续、1 秒和最终检出共用 62 个有可判断后拍的精确事件。剔除延续指去掉紧邻断前拍已经误报且断后延续的检出。区间事件单列，分母为 7。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>配置</th>
+<th>历史 + 近期</th>
+<th>近期窗</th>
+<th>正确转移</th>
+<th>0.5 秒</th>
+<th>剔除延续</th>
+<th>1 秒</th>
+<th>最终</th>
+<th>区间最终</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>M0</strong></td>
+<td>12+4</td>
+<td>2 秒</td>
+<td><strong>32</strong></td>
+<td>37</td>
+<td>33</td>
+<td>46</td>
+<td><strong>53</strong></td>
+<td><strong>6</strong></td>
+</tr>
+<tr>
+<td>M1</td>
+<td>16+0</td>
+<td>全局均匀</td>
+<td>30</td>
+<td>38</td>
+<td>30</td>
+<td>43</td>
+<td>50</td>
+<td>4</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>10+6</td>
+<td>2 秒</td>
+<td>33</td>
+<td>41</td>
+<td>33</td>
+<td>47</td>
+<td>52</td>
+<td>5</td>
+</tr>
+<tr>
+<td>M3</td>
+<td>8+8</td>
+<td>2 秒</td>
+<td>30</td>
+<td>35</td>
+<td>30</td>
+<td>45</td>
+<td>52</td>
+<td>5</td>
+</tr>
+<tr>
+<td>M4</td>
+<td>4+12</td>
+<td>2 秒</td>
+<td>33</td>
+<td>39</td>
+<td>33</td>
+<td>44</td>
+<td>51</td>
+<td>5</td>
+</tr>
+<tr>
+<td>M5</td>
+<td>12+4</td>
+<td>1 秒</td>
+<td>31</td>
+<td>41</td>
+<td>31</td>
+<td>48</td>
+<td>53</td>
+<td>5</td>
+</tr>
+<tr>
+<td>M6</td>
+<td>12+4</td>
+<td>0.5 秒</td>
+<td>33</td>
+<td><strong>46</strong></td>
+<td>34</td>
+<td><strong>50</strong></td>
+<td>52</td>
+<td>5</td>
+</tr>
+<tr>
+<td>M7</td>
+<td>8+8</td>
+<td>1 秒</td>
+<td><strong>35</strong></td>
+<td>42</td>
+<td>35</td>
+<td>47</td>
+<td>51</td>
+<td>5</td>
+</tr>
+<tr>
+<td>M8</td>
+<td>8+8</td>
+<td>0.5 秒</td>
+<td><strong>35</strong></td>
+<td>40</td>
+<td>35</td>
+<td>43</td>
+<td>48</td>
+<td>5</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>M6 的早检优势对定义很敏感。</strong> 相比 M0，0.5 秒内原始检出多 9 例，配对差 +14.52 个百分点，探索性 95% 区间为 +1.61 至 +27.42。在全部 62 个可评事件中，M6 有 13 例在紧邻断前拍误报，其中 12 例延续到 0.5 秒内检出。M0 有 6 例在紧邻断前拍误报，其中 4 例延续到检出。剔除这些延续后只多 1 例，差值区间变为 −12.90 至 +16.13 个百分点。再要求断前明确报未断，M6 与 M0 各少 1 例。原始早检增量中有相当一部分与提前误报相伴。</p>
+<p><strong>观察机会。</strong> 65 个精确事件中，<a href="cases.html#video_0064">0064</a>、<a href="cases.html#video_0106">0106</a>、<a href="cases.html#video_0109">0109</a> 在原相位均无可判断后拍，单列 3 例，不计入漏检。其余 62 例均在 0.5 秒内有首拍，且前一拍可判未断。另有 7 例区间事件都有可判断后拍，其中 6 例在上界后 0.5 秒和 1 秒内有机会，<code>video_0066</code> 超出这两个窗口。按 M0 到 M8 排列，区间 0.5 秒内检出为 3、1、3、3、3、2、4、4、4，1 秒内为 4、3、4、4、4、4、4、4、4，短窗共同分母均为 6。</p>
+<h2 id="section-2">同源配对与分折</h2>
+<p>主终点要求紧邻两拍预测从未断转为已断。下表为预先确定的三个方向，前一配置减后一配置。新增和丢失按来源成对统计，分折列给出净增加的来源数。Fold 0、1、2 分母依次为 22、21、19。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>主比较</th>
+<th>新增 / 丢失</th>
+<th>折 0 / 1 / 2</th>
+<th>差值及 95% 区间，百分点</th>
+<th>精确 p</th>
+<th>Holm p</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0 − M1</td>
+<td>8 / 6</td>
+<td>−1 / −2 / +5</td>
+<td>+3.23 [−8.06, +14.52]</td>
+<td>0.7905</td>
+<td>1.000</td>
+</tr>
+<tr>
+<td>M3 − M0</td>
+<td>7 / 9</td>
+<td>+1 / 0 / −3</td>
+<td>−3.23 [−14.56, +9.68]</td>
+<td>0.8036</td>
+<td>1.000</td>
+</tr>
+<tr>
+<td>M6 − M0</td>
+<td>13 / 12</td>
+<td>0 / +3 / −2</td>
+<td>+1.61 [−14.52, +17.74]</td>
+<td>1.0000</td>
+<td>1.000</td>
+</tr>
+</tbody>
+</table></div>
+<p>每个区间都跨过 0。来源之间互有得失，不能由净差接近 0 推断方案等效。例如 M6 相比 M0 在 25 个来源上改变了转移成败，合计只多 1 个。完整来源名单见 <a href="results/contrasts.csv">配对表</a> 的 <code>gained</code> 与 <code>lost</code> 列。表中仅这三行给出主检验 p 值。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>每折正确转移</th>
+<th>M0</th>
+<th>M1</th>
+<th>M2</th>
+<th>M3</th>
+<th>M4</th>
+<th>M5</th>
+<th>M6</th>
+<th>M7</th>
+<th>M8</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fold 0，22 例</td>
+<td>13</td>
+<td>14</td>
+<td>14</td>
+<td>14</td>
+<td>13</td>
+<td>15</td>
+<td>13</td>
+<td>14</td>
+<td>13</td>
+</tr>
+<tr>
+<td>Fold 1，21 例</td>
+<td>9</td>
+<td>11</td>
+<td>11</td>
+<td>9</td>
+<td>8</td>
+<td>8</td>
+<td>12</td>
+<td>11</td>
+<td>13</td>
+</tr>
+<tr>
+<td>Fold 2，19 例</td>
+<td>10</td>
+<td>5</td>
+<td>8</td>
+<td>7</td>
+<td>12</td>
+<td>8</td>
+<td>8</td>
+<td>10</td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<p>探索性比较中，M7 相对 M0 新增 14 例、丢失 11 例，净差 +4.84 个百分点，95% 区间 [−11.29, +20.97]。M8 新增 12 例、丢失 9 例，净差也为 +4.84 个百分点，区间 [−9.68, +19.35]。M8 的净增集中在 Fold 1，另两折为持平和少 1 例。M7 的最终检出新增 3 例、丢失 5 例，M8 新增 3 例、丢失 8 例。</p>
+<p><img src="figures/01_paired_zh.png" alt="同源配对的转移率和误报段率差异" /></p>
+<p><strong>图 1</strong>　圆点为三个预定配置对，菱形为其余探索性配置对。a 为 62 个来源的转移率差，正值表示正确转移更多。b 为 84 个来源的宏平均误报段率差，负值表示误报段更少。线段为按折分层的来源级配对 bootstrap 95% 区间，虚线为 0。只有 a 的前三行作主检验。</p>
+<h2 id="section-3">误报、未知与长尾</h2>
+<p>可判未断共 13,160 拍，按每拍 0.5 秒折合 109.67 分钟。表中微、宏平均单位均为段/分钟。真值不可判共 971 拍，“未判时报断”仅作行为记录，未计入误报。“模型未判”覆盖全部 14,545 拍。反跳按连续可判断后拍计，允许跨越遮挡时本次各组计数相同。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>配置</th>
+<th>误报拍</th>
+<th>误报段</th>
+<th>微平均</th>
+<th>来源宏平均</th>
+<th>反跳</th>
+<th>未判时报断</th>
+<th>模型未判</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0</td>
+<td>885</td>
+<td>417</td>
+<td>3.80</td>
+<td>5.07</td>
+<td>25</td>
+<td>104</td>
+<td>434</td>
+</tr>
+<tr>
+<td>M1</td>
+<td>869</td>
+<td>346</td>
+<td>3.16</td>
+<td>4.66</td>
+<td>25</td>
+<td>121</td>
+<td>575</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>914</td>
+<td>387</td>
+<td>3.53</td>
+<td>4.37</td>
+<td>20</td>
+<td>110</td>
+<td>395</td>
+</tr>
+<tr>
+<td>M3</td>
+<td>781</td>
+<td>325</td>
+<td>2.96</td>
+<td>3.89</td>
+<td>28</td>
+<td>95</td>
+<td>394</td>
+</tr>
+<tr>
+<td>M4</td>
+<td>589</td>
+<td>300</td>
+<td>2.74</td>
+<td>3.85</td>
+<td>42</td>
+<td>70</td>
+<td>329</td>
+</tr>
+<tr>
+<td>M5</td>
+<td>1,107</td>
+<td>454</td>
+<td>4.14</td>
+<td>4.88</td>
+<td>18</td>
+<td>114</td>
+<td>450</td>
+</tr>
+<tr>
+<td>M6</td>
+<td>1,149</td>
+<td>443</td>
+<td>4.04</td>
+<td>4.48</td>
+<td>22</td>
+<td>93</td>
+<td>761</td>
+</tr>
+<tr>
+<td>M7</td>
+<td>711</td>
+<td>318</td>
+<td>2.90</td>
+<td>3.85</td>
+<td>30</td>
+<td>75</td>
+<td>479</td>
+</tr>
+<tr>
+<td>M8</td>
+<td>592</td>
+<td>279</td>
+<td>2.54</td>
+<td>3.02</td>
+<td>39</td>
+<td>65</td>
+<td>280</td>
+</tr>
+</tbody>
+</table></div>
+<p>M7、M8 相对 M0 的来源宏平均分别减少 1.23 段/分钟（95% 区间为 −2.21 至 −0.28）和 2.05 段/分钟（−3.18 至 −1.01）。M6 的微平均上升、宏平均下降，说明按负暴露时长和按来源等权衡量会得到不同结论。M4 的误报拍最少，反跳却最多。M2 保留了较多辅助头表现并减少 30 个误报段，但误报拍增加 29 拍，正确转移只多 1 例。</p>
+<p>12 个结局无法判断的来源中，仍有 1,189 个可判未断拍，M0 在其中误报 30 拍、16 段。另 3 个未断来源有 336 个可判未断拍，误报 6 拍、5 段。<code>video_0036</code>、<code>video_0049</code>、<code>video_0056</code> 全程没有可判未断拍，不进入宏平均。全片还有 414 个可判断后拍，三种真值拍数合计 14,545。</p>
+<h3>材料与视频时长</h3>
+<p>以 M0 和优先候选 M7 对照。转移及最终的分母取该组有机会的精确来源。微平均仅用可判未断拍。材料与时长是不同分组维度，不能相加。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>分层</th>
+<th>来源</th>
+<th>可评精确</th>
+<th>转移 M0 / M7</th>
+<th>最终 M0 / M7</th>
+<th>误报微平均 M0 / M7</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>复材</td>
+<td>33</td>
+<td>21</td>
+<td>13 / 15</td>
+<td>20 / 17</td>
+<td>2.14 / 1.73</td>
+</tr>
+<tr>
+<td>金属</td>
+<td>40</td>
+<td>31</td>
+<td>16 / 13</td>
+<td>26 / 26</td>
+<td>6.78 / 5.13</td>
+</tr>
+<tr>
+<td>高分子</td>
+<td>12</td>
+<td>10</td>
+<td>3 / 7</td>
+<td>7 / 8</td>
+<td>7.26 / 4.74</td>
+</tr>
+<tr>
+<td>其他，无机非</td>
+<td>1</td>
+<td>0</td>
+<td>—</td>
+<td>—</td>
+<td>7.87 / 9.84</td>
+</tr>
+<tr>
+<td>其他，编织结构</td>
+<td>1</td>
+<td>0</td>
+<td>—</td>
+<td>—</td>
+<td>16.55 / 0.00</td>
+</tr>
+<tr>
+<td>少于 180 秒</td>
+<td>70</td>
+<td>48</td>
+<td>23 / 23</td>
+<td>39 / 38</td>
+<td>4.20 / 3.12</td>
+</tr>
+<tr>
+<td>至少 180 秒</td>
+<td>17</td>
+<td>14</td>
+<td>9 / 12</td>
+<td>14 / 13</td>
+<td>3.38 / 2.66</td>
+</tr>
+</tbody>
+</table></div>
+<p>M7 的净增并不均匀。高分子多 4 例、复材多 2 例，金属少 3 例。按时长看，净增 3 例都来自至少 180 秒的一组。其 17 个来源贡献 6,396 个未断拍。M0、M6、M7、M8 在这些长视频的误报分别为 434、582、374、337 拍。少量来源可以主导绝对计数，材料或时长的分层差异不能直接解释机制。</p>
+<p><strong>长尾个例。</strong> M0 在 <a href="cases.html#video_0028">0028</a> 的 291 个未断拍中误报 124 拍、23 段。M6 的误报增至 142 拍，段数却降到 10。区间事件 <code>video_0069</code> 在 M0 下误报 105 拍、29 段。另一端，<a href="cases.html#video_0026">0026</a> 只有 20 个未断拍，4 段误报按分钟折算已达 24 段。应结合暴露时长、误报拍和段数共同阅读。</p>
+<h3>哪些阶段更容易误报</h3>
+<p>下表全是<strong>真值可判未断时 H1 报断的拍数</strong>。预警、距事件时间、已观察时长和异常各自分组。同一拍可同时属于四种维度。计数与起段数见 <a href="results/negative_bands.csv">分时段表</a>。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>负暴露分组</th>
+<th>未断拍</th>
+<th>M0</th>
+<th>M6</th>
+<th>M7</th>
+<th>M8</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>有预警</td>
+<td>898</td>
+<td>280</td>
+<td>333</td>
+<td>274</td>
+<td>236</td>
+</tr>
+<tr>
+<td>明确无预警</td>
+<td>11,876</td>
+<td>594</td>
+<td>808</td>
+<td>431</td>
+<td>353</td>
+</tr>
+<tr>
+<td>预警未知</td>
+<td>386</td>
+<td>11</td>
+<td>8</td>
+<td>6</td>
+<td>3</td>
+</tr>
+<tr>
+<td>距事件时刻或上界 ≤1 秒</td>
+<td>137</td>
+<td>23</td>
+<td>35</td>
+<td>24</td>
+<td>19</td>
+</tr>
+<tr>
+<td>超过 1 至 5 秒</td>
+<td>544</td>
+<td>111</td>
+<td>134</td>
+<td>89</td>
+<td>68</td>
+</tr>
+<tr>
+<td>超过 5 秒</td>
+<td>10,954</td>
+<td>715</td>
+<td>907</td>
+<td>564</td>
+<td>475</td>
+</tr>
+<tr>
+<td>无事件上界</td>
+<td>1,525</td>
+<td>36</td>
+<td>73</td>
+<td>34</td>
+<td>30</td>
+</tr>
+<tr>
+<td>决策时刻 &lt;10 秒</td>
+<td>1,435</td>
+<td>60</td>
+<td>57</td>
+<td>52</td>
+<td>27</td>
+</tr>
+<tr>
+<td>10 至不足 60 秒</td>
+<td>4,795</td>
+<td>252</td>
+<td>324</td>
+<td>190</td>
+<td>164</td>
+</tr>
+<tr>
+<td>至少 60 秒</td>
+<td>6,930</td>
+<td>573</td>
+<td>768</td>
+<td>469</td>
+<td>401</td>
+</tr>
+<tr>
+<td>当前视频异常</td>
+<td>1,054</td>
+<td>112</td>
+<td>118</td>
+<td>56</td>
+<td>49</td>
+</tr>
+<tr>
+<td>当前视频无异常</td>
+<td>12,106</td>
+<td>773</td>
+<td>1,031</td>
+<td>655</td>
+<td>543</td>
+</tr>
+</tbody>
+</table></div>
+<p>M0 在有预警的未断拍上有 31.2% 提前报断，明确无预警时为 5.0%。有视频异常时为 10.6%，无异常时为 6.4%。同时，715/885 个误报拍距事件超过 5 秒，单靠临近断点的歧义无法解释大多数误报。</p>
+<h2 id="section-4">覆盖与历史间隔</h2>
+<p><img src="figures/02_coverage_zh.png" alt="各配置的断后首拍覆盖和实测识别" /></p>
+<p><strong>图 2</strong>　空心方块为首个可判断后拍含至少 2 张断后帧的来源数，三角为 0.5 秒内检出，圆点为正确转移。三项都以 62 个来源为分母。覆盖直接由真实 PTS 和抽帧决定，后两项需要实际模型输出。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>配置</th>
+<th>首拍至少 2 张</th>
+<th>至少 3 张</th>
+<th>历史平均间隔，秒</th>
+<th>与全局均匀同图的拍数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0</td>
+<td>4</td>
+<td>2</td>
+<td>3.756</td>
+<td>1,497</td>
+</tr>
+<tr>
+<td>M1</td>
+<td>4</td>
+<td>2</td>
+<td>2.810</td>
+<td>14,545</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>18</td>
+<td>2</td>
+<td>4.579</td>
+<td>945</td>
+</tr>
+<tr>
+<td>M3</td>
+<td>32</td>
+<td>2</td>
+<td>5.879</td>
+<td>607</td>
+</tr>
+<tr>
+<td>M4</td>
+<td>46</td>
+<td>24</td>
+<td>13.704</td>
+<td>348</td>
+</tr>
+<tr>
+<td>M5</td>
+<td>29</td>
+<td>2</td>
+<td>3.767</td>
+<td>777</td>
+</tr>
+<tr>
+<td>M6</td>
+<td>46</td>
+<td>29</td>
+<td>3.784</td>
+<td>348</td>
+</tr>
+<tr>
+<td>M7</td>
+<td>50</td>
+<td>32</td>
+<td>5.915</td>
+<td>261</td>
+</tr>
+<tr>
+<td>M8</td>
+<td>56</td>
+<td>50</td>
+<td>5.945</td>
+<td>87</td>
+</tr>
+</tbody>
+</table></div>
+<p>历史间隔取实际近期窗外至少 2 张历史帧的拍，先算帧间差均值，再按拍、按来源依次平均。M1 使用整个前缀中的 16 张帧。全局同图数也包括恰好采到同一组索引的情形。M4 和 M6 有相同的 46 例两帧覆盖和 33 例正确转移，历史平均间隔却相差近 10 秒，反跳分别为 42 次和 22 次。M8 将两帧覆盖从 4 例增到 56 例，转移净增仅 3 例。</p>
+<p><strong>六格交互。</strong> 下表按近期帧预算和窗口列出正确转移数。每格分母 62。固定总预算意味着近期帧增多会同时减少历史帧。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>近期预算</th>
+<th>2 秒</th>
+<th>1 秒</th>
+<th>0.5 秒</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4 帧</td>
+<td>M0 · 32</td>
+<td>M5 · 31</td>
+<td>M6 · 33</td>
+</tr>
+<tr>
+<td>8 帧</td>
+<td>M3 · 30</td>
+<td>M7 · 35</td>
+<td>M8 · 35</td>
+</tr>
+<tr>
+<td>8 帧减 4 帧</td>
+<td>−2</td>
+<td>+4</td>
+<td>+2</td>
+</tr>
+</tbody>
+</table></div>
+<p>相对 2 秒窗口，1 秒时的配对差中差为 +9.68 个百分点，95% 区间 [−8.06, +27.42]。0.5 秒时为 +6.45 个百分点，区间 [−11.29, +24.19]。两个区间均跨 0，当前样本不足以确认交互方向。详见 <a href="results/interaction.csv">来源配对交互表</a>。</p>
+<h2 id="section-5">时间编码和起拍相位</h2>
+<h3>P1 · 画面不变，只换时间编码</h3>
+<p>推理前对各来源选可判未断拍序列的首拍、中间拍（下标 n 整除 2）和末拍，再取有事件上界的首个可判断后拍，按来源和拍时去重。固定 <a href="manifest.json">317 拍清单</a> 共 84 个来源，含 248 个未断拍和 69 个断后拍。逐拍比对四种编码下的帧号、处理器像素张量摘要和事件参考。仅改变输入时间编码，评分仍用真实时钟。表中变化都以同拍真实编码为对照。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>编码</th>
+<th>token 改变拍</th>
+<th>H1 翻转拍</th>
+<th>翻转来源</th>
+<th>最大绝对差均值</th>
+<th>未断正确 / 248</th>
+<th>断后正确 / 69</th>
+<th>总正确 / 317</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>真实 PTS</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0.000</td>
+<td>221</td>
+<td>41</td>
+<td>262</td>
+</tr>
+<tr>
+<td>所有时刻加 60 秒</td>
+<td>317</td>
+<td>34</td>
+<td>26</td>
+<td>1.897</td>
+<td>214</td>
+<td>46</td>
+<td>260</td>
+</tr>
+<tr>
+<td>首末不变，中间等距</td>
+<td>274</td>
+<td>27</td>
+<td>22</td>
+<td>1.059</td>
+<td>223</td>
+<td>39</td>
+<td>262</td>
+</tr>
+<tr>
+<td>从零开始伪 24 fps</td>
+<td>317</td>
+<td>48</td>
+<td>37</td>
+<td>2.513</td>
+<td>220</td>
+<td>24</td>
+<td>244</td>
+</tr>
+</tbody>
+</table></div>
+<p>每拍先取 H1 三个原始分值差的绝对值最大项，再对 317 拍取均值。平移保持帧间时间差，仍有 34 拍类别改变，说明输出对绝对时间编码敏感。等距化后总正确数不变，但 27 拍改变了类别。伪 24 fps 同时改变起点和时间跨度，断后正确从 41 降至 24，不能用它单独判断绝对或相对时间的贡献。定点抽样偏向事件附近，不能据此估计全片准确率或断言模型理解了物理时间。见 <a href="results/P1.csv">P1 汇总</a> 与 <a href="results/P1_detail.csv">逐拍诊断</a>。</p>
+<h3>P2 · 起拍后移 0.25 秒</h3>
+<p>在精确事件前 1 秒至后 1.5 秒闭区间回放。每组原相位 306 拍，偏移相位 301 拍。原相位从主实验取子集。四组各相位的可评价集合完全由观察时钟和真值决定。</p>
+<ul>
+<li>0.5 秒检出在两相位各有 62/65 例可判，各缺 3 例，交集为 61。原相位无机会的 0064 在偏移后有机会，0012 则失去机会。0106 和 0109 两相位均无机会。</li>
+<li>转移还需要前一拍真值可判未断。原相位有 62 例，偏移后有 61 例，分别缺 3、4 例。偏移后 0065 有检出机会但缺合格的前拍，交集为 60。分母随时钟和终点变化，因此全体成功数与共同来源上的成功数需分开读。</li>
+</ul>
+<div class="table"><table>
+<thead>
+<tr>
+<th>配置与终点</th>
+<th>全体成功 原→偏</th>
+<th>共同成功 原→偏</th>
+<th>共同两帧覆盖 原→偏</th>
+<th>新增 / 丢失</th>
+<th>偏移减原相位，百分点及 95% 区间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0 检出</td>
+<td>37→39</td>
+<td>37→38</td>
+<td>4→2</td>
+<td>7 / 6</td>
+<td>+1.64 [−9.84, +13.11]</td>
+</tr>
+<tr>
+<td>M6 检出</td>
+<td>46→46</td>
+<td>46→45</td>
+<td>46→38</td>
+<td>3 / 4</td>
+<td>−1.64 [−9.84, +6.56]</td>
+</tr>
+<tr>
+<td>M7 检出</td>
+<td>42→41</td>
+<td>41→40</td>
+<td>50→44</td>
+<td>2 / 3</td>
+<td>−1.64 [−8.20, +4.92]</td>
+</tr>
+<tr>
+<td>M8 检出</td>
+<td>40→43</td>
+<td>39→42</td>
+<td>55→55</td>
+<td>5 / 2</td>
+<td>+4.92 [−3.28, +13.11]</td>
+</tr>
+<tr>
+<td>M0 转移</td>
+<td>32→26</td>
+<td>31→26</td>
+<td>3→1</td>
+<td>7 / 12</td>
+<td>−8.33 [−21.67, +5.00]</td>
+</tr>
+<tr>
+<td>M6 转移</td>
+<td>33→31</td>
+<td>32→31</td>
+<td>45→37</td>
+<td>7 / 8</td>
+<td>−1.67 [−15.00, +11.67]</td>
+</tr>
+<tr>
+<td>M7 转移</td>
+<td>35→30</td>
+<td>33→30</td>
+<td>49→43</td>
+<td>2 / 5</td>
+<td>−5.00 [−13.33, +3.33]</td>
+</tr>
+<tr>
+<td>M8 转移</td>
+<td>35→37</td>
+<td>33→36</td>
+<td>54→54</td>
+<td>5 / 2</td>
+<td>+5.00 [−3.33, +13.33]</td>
+</tr>
+</tbody>
+</table></div>
+<p><img src="figures/03_phase_zh.png" alt="相位后移四分之一秒的来源配对变化" /></p>
+<p><strong>图 3</strong>　共同可评价来源中的 0.5 秒检出率和正确转移率变化。三角形为检出，圆点为转移。区间均跨 0。M8 的共同转移样本中两帧覆盖总数不变，仍有 5 个来源新增成功、2 个丢失。单次相位变化不能证明配置稳定。局部窗口不估算全片误报率。绝对覆盖和全部来源记录见 <a href="results/P2.csv">P2 汇总</a> 与 <a href="results/P2_detail.csv">P2 分相位明细</a>。</p>
+<h2 id="section-6">预警和其他任务</h2>
+<p><strong>预警预测</strong>要求 H1 预测未断且 H2 或 H3 至少给出一个具体类别。预警误报只在明确无预警的未断拍上计数。下表的模式和位置分开计算，真值无法判断或被忽略的标签不进分母，模型预测无法判断不算正确。这里不额外要求 H1 同时正确。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>配置</th>
+<th>预警命中 / 898</th>
+<th>预警误报拍 / 11,876</th>
+<th>误报段</th>
+<th>预警模式 / 898</th>
+<th>预警位置 / 871</th>
+<th>断后模式 / 405</th>
+<th>断后位置 / 409</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0</td>
+<td>349</td>
+<td>426</td>
+<td>198</td>
+<td>597</td>
+<td>404</td>
+<td>199</td>
+<td>164</td>
+</tr>
+<tr>
+<td>M1</td>
+<td>349</td>
+<td>399</td>
+<td>164</td>
+<td>528</td>
+<td>349</td>
+<td>173</td>
+<td>137</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>356</td>
+<td>428</td>
+<td>191</td>
+<td>635</td>
+<td>448</td>
+<td>198</td>
+<td>179</td>
+</tr>
+<tr>
+<td>M3</td>
+<td>376</td>
+<td>419</td>
+<td>176</td>
+<td>631</td>
+<td>432</td>
+<td>171</td>
+<td>158</td>
+</tr>
+<tr>
+<td>M4</td>
+<td>363</td>
+<td>398</td>
+<td>165</td>
+<td>571</td>
+<td>431</td>
+<td>138</td>
+<td>141</td>
+</tr>
+<tr>
+<td>M5</td>
+<td>331</td>
+<td>406</td>
+<td>193</td>
+<td>639</td>
+<td>448</td>
+<td>196</td>
+<td>176</td>
+</tr>
+<tr>
+<td>M6</td>
+<td>324</td>
+<td>401</td>
+<td>191</td>
+<td>632</td>
+<td>432</td>
+<td>195</td>
+<td>174</td>
+</tr>
+<tr>
+<td>M7</td>
+<td>360</td>
+<td>409</td>
+<td>173</td>
+<td>624</td>
+<td>433</td>
+<td>163</td>
+<td>151</td>
+</tr>
+<tr>
+<td>M8</td>
+<td>361</td>
+<td>366</td>
+<td>136</td>
+<td>584</td>
+<td>407</td>
+<td>149</td>
+<td>147</td>
+</tr>
+</tbody>
+</table></div>
+<p>M7 相对 M0 多命中 11 个预警拍，但断后模式少判对 36 拍、位置少判对 13 拍。同期 H2 的无法判断由 136 增至 171 拍，H3 由 149 增至 181 拍。预警阶段与断后阶段变化不同，合并汇总会掩盖代价。</p>
+<p><strong>H4 辅助任务。</strong> 视频异常按 14,545 个有效拍计，其中正拍 1,404。复材界面分离有 9,433 个有效拍，其中正拍 63，分布在 9 个来源中。下表命中与误报均以拍计，来源检出指至少命中该来源 1 个正拍。非复材的 4,854 个有效拍单列，不在预测时加材料门控。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>配置</th>
+<th>异常命中 / 误报</th>
+<th>异常 F1</th>
+<th>界面命中 / 误报</th>
+<th>界面 F1</th>
+<th>界面来源 / 9</th>
+<th>非复材误报</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0</td>
+<td>189 / 265</td>
+<td>0.203</td>
+<td>21 / 37</td>
+<td>0.347</td>
+<td>5</td>
+<td>4</td>
+</tr>
+<tr>
+<td>M1</td>
+<td>193 / 481</td>
+<td>0.186</td>
+<td>20 / 39</td>
+<td>0.328</td>
+<td>5</td>
+<td>5</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>208 / 241</td>
+<td>0.225</td>
+<td>17 / 32</td>
+<td>0.304</td>
+<td>5</td>
+<td>2</td>
+</tr>
+<tr>
+<td>M3</td>
+<td>196 / 187</td>
+<td>0.219</td>
+<td>8 / 25</td>
+<td>0.167</td>
+<td>4</td>
+<td>6</td>
+</tr>
+<tr>
+<td>M4</td>
+<td>182 / 169</td>
+<td>0.207</td>
+<td>4 / 15</td>
+<td>0.098</td>
+<td>3</td>
+<td>6</td>
+</tr>
+<tr>
+<td>M5</td>
+<td>195 / 232</td>
+<td>0.213</td>
+<td>20 / 40</td>
+<td>0.325</td>
+<td>5</td>
+<td>3</td>
+</tr>
+<tr>
+<td>M6</td>
+<td>205 / 250</td>
+<td>0.221</td>
+<td>21 / 43</td>
+<td>0.331</td>
+<td>5</td>
+<td>4</td>
+</tr>
+<tr>
+<td>M7</td>
+<td>180 / 175</td>
+<td>0.205</td>
+<td>5 / 25</td>
+<td>0.108</td>
+<td>4</td>
+<td>3</td>
+</tr>
+<tr>
+<td>M8</td>
+<td>160 / 121</td>
+<td>0.190</td>
+<td>1 / 28</td>
+<td>0.022</td>
+<td>1</td>
+<td>3</td>
+</tr>
+</tbody>
+</table></div>
+<p><img src="figures/04_heads_zh.png" alt="断后模式、位置和辅助头的变化" /></p>
+<p><strong>图 4</strong>　a 为 H2、H3 在断后有效拍上的正确率，b 为视频异常与复材界面分离的正类 F1。两图采用不同量纲。M8 在未断误报段率上表现最好，界面分离却只检出 1/9 个阳性来源。另两项稀少类别未夹紧和爆炸性断裂分别只有 13、4 个正拍，九组均未命中。仅 M2 和 M3 各有 1 个未夹紧误报拍。稀少类别无法支撑配置优劣判断。</p>
+<h2 id="section-7">逐拍案例</h2>
+<p>可在 <a href="cases.html">离线对照页</a> 切换来源、配置和决策拍。每格显示预测及断后帧数，点击可看 16 个实际帧号、H1 三类原始分值和全片检出情况。以下按成功、丢失和误报延续选取，属于事后说明。事件时间和帧数依据记录核对，不代表人工重新判片。</p>
+<ul>
+<li><strong>新增成功</strong>　<a href="cases.html#video_0035">0035，Fold 1，金属</a> 在 49.967 秒断裂，49.6 秒四种配置 M0、M6、M7、M8 均报未断。50.1 秒的 M0 只有 1 张断后帧，仍报未断，此后无检出。M7 有 2 张、M8 有 3 张，都报断。M6 也只有 1 张断后帧，却同样报断。</li>
+<li><strong>丢失成功</strong>　<a href="cases.html#video_0029">0029，Fold 0，复材</a> 在 172.667 秒断裂。M0 从 172.6 秒未断转到 173.1 秒已断，首拍只有 1 张断后帧。M6、M7、M8 分别有 3、4、7 张，三组首拍全报未断，到片尾仍未检出。</li>
+<li><strong>断前误报延续</strong>　<a href="cases.html#video_0022">0022，Fold 0，金属</a> 在 57.133 秒断裂。M6 在 57.1 秒尚无断后帧时已报断，57.6 秒仍报断。这一例计入原始 0.5 秒检出，排除延续后不计，也不计为正确转移。M0 直到断后约 1.47 秒才检出。</li>
+<li><strong>窗口缩短的反例</strong>　<a href="cases.html#video_0097">0097，Fold 2，高分子</a> 在 33.233 秒断裂。33.6 秒，M7 的 3 张断后帧对应正确转移。M8 有 6 张却仍报未断，最终漏检。M0 最终检出延迟约 1.87 秒，超过对照页的局部时窗。</li>
+</ul>
+<p>原始对照详见 <a href="results/event_windows.csv">2,754 行事件窗口</a> 及 <a href="results/sources.csv">783 行完整来源结果</a>。</p>
+<h2 id="section-8">实验条件与适用范围</h2>
+<h3>折、模型和时钟</h3>
+<p>只使用真实 V2 的 87 个有效开发来源。每折用其余 58 个来源微调过的 V3.1 va_pos2.0 检查点预测本折 29 个验证来源，每个来源只进入一折的验证结果。Fold 0、1、2 选用的轮次依次为 6、5、4。三折都用过验证结果选轮和校准，以下区间仅描述这批开发来源上的差异。21 个固定测试来源与 2 个排除来源继续封存。</p>
+<p>三折各加载完整 Qwen3-VL-8B-Instruct、相应 LoRA、任务查询槽位、归一化参数和四个头，核验后冻结。每拍单独前向，不输入材料、历史回答或未来帧，不做防抖、Agent 调度、配置专属校准或新训练。H1 取三类原始 logits 最大项。H2、H3 同样按类别最大项判定。H4 沿用各折正温度和 0.5 阈值，等价于单项原始分值大于等于 0。</p>
+<p>每拍最多用到决策时刻之前或当时已经观察到的帧。起拍取 0.6 秒与第二帧 PTS 的较大值，之后每隔 0.5 秒决策。固定 16 帧，配比按照历史帧数加近期帧数书写，近期窗口截止于实际末帧 PTS。历史或近期帧不足时遵循原采样器的回退规则。每折每组拍数为 4,730、5,010、4,805。只对同一来源、同一决策拍、同一相位与时钟、帧号和真实及编码时间都相同的输入共用前向结果，保留逐配置记录。</p>
+<h3>统一真值与遗留标签</h3>
+<p>计分以实际观察的末帧重新计算共同的 <code>reference_event</code>。每个输入仍按原来末四帧的规则生成 <code>targets</code>，二者分别保存。Fold 0 的旧归档有 <strong>756 拍</strong>界面分离参考值由未标记变为 0，另外两折为 0 拍。全组统一重算，原始时间轴、监督和历史评分归档保持原样。</p>
+<p><a href="video_0070_warning.csv">video_0070 的 7 条训练或验证记录</a> 涉及 3 个不同决策时刻。136.6 秒和 144.6 秒的两条绿筐人工预警修正在 Fold 1 训练集中，也出现在 Fold 0 训练集中。另发现 150.7 秒的黄筐样本在 Fold 0、1 训练中及 Fold 2 验证全审中也有预警差异。源时间轴记录无可见颈缩，导出为无预警、模式与位置无法判断。人工复核样本给出预警、韧性断裂和标距内。三处 H1 都标为未断裂。本次一律沿用共同时间轴评分，不把这 7 行当成 7 个独立事件，也不将非固定拍点的训练记录直接插入回放。若以后重训，应先回看对应视频核查预警与模式、位置标签。</p>
+<h3>评价单位</h3>
+<ul>
+<li><strong>正确转移</strong>要求断后 0.5 秒内首个真值可判已断的决策拍与其紧邻前一拍，真值为未断到已断，H1 预测也必须恰好是未断到已断。检出延迟按首次正确报断的决策时刻减事件时刻计，未计硬件执行耗时。</li>
+<li>原始 0.5 秒检出允许前拍已经误报。排除紧邻断前误报延续后，前拍预测无法判断仍可计入检出。1 秒内与最终检出均要求在可判断后拍报断。区间事件按上界另计，不能视作已知精确断点。</li>
+<li>可判未断拍每拍贡献 0.5 秒负暴露。相邻误报合并为段，遮挡或不可判会中断。微平均按总暴露算，宏平均对有负暴露的 84 个来源等权。反跳统计两个连续可判断后拍从报断变成未断或无法判断的次数。同一来源可有多次。</li>
+<li>配对差按同一来源取前者减后者。95% 区间按折分层，在各折内有放回地重采配对来源 10,000 次，随机种子 20270101，取 2.5 和 97.5 百分位。三项主比较只检验正确转移，双侧精确 McNemar 检验对这三项使用 Holm 校正。各区间未作同时覆盖校正。其他比较、其他头与两项诊断均属探索性，逐拍计数不假设各拍独立。</li>
+</ul>
+<h2 id="section-9">执行与验收</h2>
+<ol>
+<li><strong>输入与小批。</strong> 两份只读交接文件的 SHA-256 均与交接记录一致。九个计划的逐帧摘要、各折来源、ROI 摘要和 PTS 通过复核。历史归档用于比对，因旧执行身份凭证不足，本次对 M0 也做了全量新推理。预先固定的 12 个 M0 小批拍四头最大绝对差均为 0。小批独立留存，不计入正式汇总。</li>
+<li><strong>双卡接续。</strong> 按本次追加授权，原 GPU 0 进程完成 0001、0004、0007、0009 共 8,597 行后，在下一来源前退出。交接校验通过后，GPU 0 新增 41 源、62,226 行，GPU 1 完成 42 源、62,237 行。四个原分片摘要不变，分配集合互斥，合计 87 源。两卡均已退出，训练机记录 <code>SCORE_OK</code> 与 <code>DUAL_OK</code>。</li>
+<li><strong>行与前向。</strong> 9 × 14,545 = 130,905 个主实验输入，按同拍相同输入合并为 126,035 次前向。P1 复用真实时间原行，另外写入 951 行。P2 复用原相位，偏移相位另写 1,204 行。共 133,060 行，正式前向共 128,175 次，含诊断去重。无缺行填补。每行可追溯帧号、时间、时钟、原始 logits 和复用来源。</li>
+<li><strong>基线和复算。</strong> M0 全部 14,545 拍的帧索引、真实时间和四头原始分值与三折旧归档一致，分类变化为 0。预置基准逐项通过。训练机从逐拍文件独立复算了 27 个折与配置组合、783 个来源与配置组合的主要 H1 计数、三项主检验、P1 同图与预测变化，以及 P2 的 520 个来源、配置与相位组合。87 个来源的实际文件摘要与 11 张结果表摘要通过核验。<a href="crosscheck.json">复算回执</a> · <a href="review.html">独立只读审查及测试</a></li>
+<li><strong>完整逐拍文件。</strong> 位于下列 cub20 独立目录，每个来源一个分片。位置与 SHA-256 对照见 <a href="results/receipt.json">预测及结果清单</a> 和 <a href="dual/devices.json">设备记录</a>。<a href="fields.html">字段说明</a> 含版本、模型和处理器摘要以及只读复核命令。</li>
+</ol>
+<pre><code class="language-text">cub20:/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs/TA-V31-9-M0-M8-20270101/
+  predictions/&lt;source_id&gt;/predictions.jsonl
+  results/receipt.json
+  dual/devices.json
+</code></pre>
+<p><strong>失效条件。</strong> 本报告仅覆盖 TA-V31-9-M0-M8-20270101 的冻结权重与当前开发集。改变划分、标签、视频 ROI、处理器、模型、抽帧、时钟、解码或评分口径后，需重新核验相关结论。此处的验收指程序检查、结果核对和审查记录，不代替用户人工签收。</p>
+<h2 id="section-10">论文图件</h2>
+<p>四组图均提供中英文版。PDF 用于排版，SVG 保留可编辑文本，PNG 为 600 dpi。建议保留图注中的分母、配对方向和开发集限定。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>图</th>
+<th>中文</th>
+<th>English</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 · 同源配对差</td>
+<td><a href="figures/01_paired_zh.pdf">PDF</a> · <a href="figures/01_paired_zh.svg">SVG</a> · <a href="figures/01_paired_zh.png">PNG</a></td>
+<td><a href="figures/01_paired_en.pdf">PDF</a> · <a href="figures/01_paired_en.svg">SVG</a> · <a href="figures/01_paired_en.png">PNG</a></td>
+</tr>
+<tr>
+<td>2 · 覆盖与识别</td>
+<td><a href="figures/02_coverage_zh.pdf">PDF</a> · <a href="figures/02_coverage_zh.svg">SVG</a> · <a href="figures/02_coverage_zh.png">PNG</a></td>
+<td><a href="figures/02_coverage_en.pdf">PDF</a> · <a href="figures/02_coverage_en.svg">SVG</a> · <a href="figures/02_coverage_en.png">PNG</a></td>
+</tr>
+<tr>
+<td>3 · 起拍相位</td>
+<td><a href="figures/03_phase_zh.pdf">PDF</a> · <a href="figures/03_phase_zh.svg">SVG</a> · <a href="figures/03_phase_zh.png">PNG</a></td>
+<td><a href="figures/03_phase_en.pdf">PDF</a> · <a href="figures/03_phase_en.svg">SVG</a> · <a href="figures/03_phase_en.png">PNG</a></td>
+</tr>
+<tr>
+<td>4 · 模式、位置与辅助头</td>
+<td><a href="figures/04_heads_zh.pdf">PDF</a> · <a href="figures/04_heads_zh.svg">SVG</a> · <a href="figures/04_heads_zh.png">PNG</a></td>
+<td><a href="figures/04_heads_en.pdf">PDF</a> · <a href="figures/04_heads_en.svg">SVG</a> · <a href="figures/04_heads_en.png">PNG</a></td>
+</tr>
+</tbody>
+</table></div>
+</main></body></html>

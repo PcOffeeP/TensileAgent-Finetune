@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三折九组实验独立审查记录 · 固定模型开发集回放</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f5;color:#1e303b;margin:0;font:16px/1.82 system-ui,"PingFang SC",sans-serif}
+main{max-width:1060px;margin:auto;background:white;padding:50px clamp(18px,6vw,76px) 80px}
+nav{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:14px;margin:8px 0 24px}
+nav a{font-weight:550;text-decoration:none}nav a:hover{text-decoration:underline}
+nav.sections{background:#f1f5f6;padding:10px 15px;font-size:13px;gap:3px 16px}
+section{position:sticky;top:0;padding:10px 0 1px;background:white;border-bottom:1px solid #d2dddd;z-index:2}
+section nav{margin:0 0 8px}
+h2{scroll-margin-top:84px}p,li{overflow-wrap:anywhere}
+header{display:flex;justify-content:space-between;color:#006b85;font-weight:700;letter-spacing:1.4px;font-size:12px;
+border-bottom:3px solid #006b85;padding-bottom:13px;gap:16px}h1,h2,h3{line-height:1.4}
+h1{font-size:clamp(26px,4vw,36px);margin:.8em 0;text-wrap:balance}h2{font-size:23px;margin:2.1em 0 .75em;padding-top:16px;
+border-top:1px solid #b9cacc}h3{font-size:18px;margin:1.5em 0 .65em}strong{color:#00566e}
+a{color:#006980;text-underline-offset:3px}li{padding-bottom:5px}img{width:100%;max-width:850px;display:block;margin:auto}
+.table{overflow:auto;margin:22px 0}table{width:100%;border-collapse:collapse;font-size:14px;
+font-variant-numeric:tabular-nums;line-height:1.6}th,td{padding:9px 10px;text-align:right;
+border-bottom:1px solid #d6e0e3;min-width:58px}th{color:#124b59;background:#e6f1f1;font-weight:600}
+td:first-child,th:first-child{text-align:left}tbody tr:nth-child(even){background:#f7f9fa}
+body.appendix :is(td,th){text-align:left;vertical-align:top}
+body.appendix :is(td,th):first-child{min-width:110px}
+@media(max-width:700px){td,th{white-space:nowrap}body.appendix :is(td,th){white-space:normal;min-width:160px}
+body.main :is(td,th):first-child{position:sticky;left:0;white-space:normal;min-width:72px;background:#f0f6f6}
+main{padding-top:18px}header{letter-spacing:0!important;font-size:11px!important}nav{gap:3px 10px;font-size:13px}}
+blockquote{margin:20px 0;padding:2px 22px;background:#eff7f7;border-left:4px solid #006b85}
+code{font: .88em/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+pre{padding:15px;background:#f2f6f8;white-space:pre-wrap;overflow-wrap:anywhere}
+@media print{section,nav{display:none}body{font-size:10.5pt;background:#fff}main{padding:0;max-width:none}table{font-size:8.6pt}
+thead{display:table-header-group}tr,blockquote,img,pre{break-inside:avoid}h2,h3{break-after:avoid}
+th,td{padding:4px 5px}.table{overflow:visible}img{width:95%}}
+</style></head><body class="appendix"><main id="top"><header><span>TENSILE · V3.1</span><span>TA-V31-9-M0-M8-20270101</span></header>
+<section><nav><a href="report.html">验收报告</a><a href="cases.html">逐拍对照</a><a href="fields.html">数据表与字段</a>
+<a href="review.html">独立审查</a><a href="#top">回到页首 ↑</a></nav></section>
+<h1>三折九组实验独立审查记录</h1><nav class="sections"><a href="#section-1">双卡变更的追加审查</a><a href="#section-2">交付前核验</a><a href="#section-3">交付材料独立盲审</a></nav>
+<p>适用于实验 TA-V31-9-M0-M8-20270101 的方案与本地提交 <code>7d5b97c7290118493e4cf6db8cd394f64966458a</code>。方案、程序、评测对象或运行条件变化后本记录失效。以下为独立只读审查回执的摘要，运行验证由实验执行方另行记录。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>范围</th>
+<th>首审发现</th>
+<th>处理及复审结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方案</td>
+<td>H1 汇总无法保证其余头可复现，P2 核验只打印</td>
+<td>固定三折 12 拍、各头绝对误差上限 0.00001 和解码一致条件。P2 四项计数加入硬断言。复审 APPROVE</td>
+</tr>
+<tr>
+<td>实现</td>
+<td>误带排除文件时递归哈希可能读取内容，首次运行缺原版和环境锁，区间事件缺短时统计，历史帧间隔沿用名义配额</td>
+<td>改为先检查清单、拒绝软链及清单外文件，锁定训练提交 20 个依赖文件及运行版本。按区间上界计时，实际历史帧少于两帧时跳过间隔。复审 APPROVE</td>
+</tr>
+</tbody>
+</table></div>
+<p>两次首审均为独立盲审，修复复审各一次。实现复审另提示，在部署目录中写入 Python 字节码会触发文件白名单拒绝。启动使用 <code>python -B</code> 和 <code>PYTHONDONTWRITEBYTECODE=1</code>，保持代码目录干净，额外文件按设计拒绝。审查未运行远端 GPU 实验，结论不涵盖实验结果和人工验收。</p>
+<p>本机全仓回归通过 1,400 项，跳过 3 项。两项为本机没有 PyTorch 的模型模块，一项为工作树旁无 BlenderTensileVideo 契约。另有一条 Starlette 测试客户端弃用警告。事实基线 243 条全部通过。独立工作树缺省没有媒体，原标注工具两项路径检查首次失败，创建空的 <code>data/videos</code> 目录后全量复测通过。未向目录复制任何媒体。新增实验测试 21 项，覆盖小批仅 H2 超限、漏拍、错配、断点损坏、封存保护、原版依赖、区间和历史间隔等。</p>
+<h2 id="section-1">双卡变更的追加审查</h2>
+<p>双卡程序版本为 <code>55a86f83cda6c14317fc8ba4ffb946fedeb4d219</code>。本次针对 GPU 1 的授权仅适用于该实验。双卡变更或授权失效后，本节结论不再适用。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>范围</th>
+<th>首审发现</th>
+<th>处理及复审结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分工方案</td>
+<td>单卡程序没有并发领取协议。第二卡预留目录可能使原进程意外中断，设备检查也只适配 0 号卡</td>
+<td>用户明确批准来源边界切换。改为在下个来源前计划退出，校验已完成清单后将剩余来源一次分配给两个独立进程。复审 APPROVE</td>
+</tr>
+<tr>
+<td>双卡代码</td>
+<td>异常重启可能重算未封存的拍，同卡其他进程检查不完整，结果表缺失可能被忽略</td>
+<td>新增领取日志、分片、逐源回执和暂存文件核验。每个新来源前检查物理卡上的全部计算进程。逐表核对 11 张 CSV、分片与小批回执摘要。复审 APPROVE</td>
+</tr>
+</tbody>
+</table></div>
+<p>本轮全部 29 项专项测试通过。全仓回归更新为 1,408 项通过、3 项跳过，事实基线 243 项通过。复审后仅清理双卡代码及测试的末尾空行，专项测试再次通过。模拟停滞、断点中断和文件损坏测试仅验证故障保护。原任务在第四个来源写完后触发预期的缺文件退出，下一来源尚未开始，不涉及删除已完成预测或终止他人作业。</p>
+<h2 id="section-2">交付前核验</h2>
+<h3>运行与数据</h3>
+<ul>
+<li>原单卡交接保留的 4 个来源共 8,597 行，分片摘要与分配表一致。双卡余下 41 和 42 个来源各自核对新算的前四拍，共 332 拍，四头与历史归档的最大绝对差为 0。双卡程序核对完成日志、实际设备和逐行计划后发布结果。训练机最终记录为 <code>SCORE_OK 133060</code> 和 <code>DUAL_OK Counter({0: 45, 1: 42})</code>。</li>
+<li><a href="crosscheck.json">训练机复算</a> 由实验执行方在冻结环境中只读运行，未调用主计分器。全量 M0 对照四头最大绝对差为 0。另从主实验 130,905 行的共同末帧参考、来源标签和四头原始输出核对预警、模式位置及辅助任务，783 个来源配置组合与九组汇总相符。</li>
+<li>另在训练机从来源表和 P2 明细按折抽取来源下标，重新计算了 48 项配置对指标、8 项相位指标及 2 项交互的配对差和重采样区间。58 个区间均与封存表相符。</li>
+<li>在内存中分别模拟缺少来源计划、交接归属改变、遗漏诊断明细、结果表摘要不符、缺少设备记录、具体设备错配和复算回执摘要错误。交付核验器拒绝了全部 7 种错误，未改动任何封存文件。</li>
+<li><a href="verify_delivery.py">交付检查</a> 已在本地与 cub20 运行，均通过。前者核验版本、清单、11 份表格和复算回执，后者额外校验 87 个实际分片的文件摘要及目录集合。结果回执文件的 SHA-256 为 <code>721adb0b788fa51470caa198ffc122be86e1657b5cbb14b2e51715a6cbc63083</code>。设备记录的 SHA-256 为 <code>2f4a4b7449dd7e0bc50b518e40b8b2c835852e22205d4ee06ea4c8fa81604ecd</code>。</li>
+<li>本轮新增 10 个复算回归用例，涵盖相位交集所需的机会条件、同窗多拍、已误报的前拍、前拍无法判断及遮挡中断。专项测试合计 39 项通过。全仓测试 1,418 项通过、3 项跳过、1 条警告，跳过及警告原因同上。事实基线全部 243 项通过。回归用例的合成输入只用于程序自测，报告数字均取自开发集回放。</li>
+</ul>
+<h3>报告和图件</h3>
+<ul>
+<li>逐行比对报告 12 张统计表的 85 行数据与封存 CSV。用离线浏览器在 1280 及 390 像素宽度检查本地导航、图像、表格、来源切换、拍选择、直接定位及返回。两种宽度均遍历 65 个来源并核对 2,754 个事件窗口单元格的数量，验证每个来源有九组，抽查点击后给出 16 个帧号和三个 H1 原始分值。窄屏宽表可水平滚动。</li>
+<li>绘图采用独立 Python 配置，未更改共享默认值。四幅图宽度依次为 180、155、146、180 毫米。8 份 PDF 的字号和碰撞检查均通过，最小有效字号依次为 8、7.2、8、7.7 磅。图 1 和图 4 的面板对齐通过，单面板图 2、3 不适用。检查了渲染后的中英文图、SVG 可编辑文本和 PNG 分辨率。检查原始记录在 <code>qa/</code> 下。绘图静态检查提示未另交 TIFF，本次提供 PDF、SVG 和 600 dpi PNG。</li>
+</ul>
+<h2 id="section-3">交付材料独立盲审</h2>
+<p>首审确认当前表格摘要、来源汇总、统计区间与主检验、诊断、案例和中英文 SVG 数据坐标相符。审查通过内存反例发现三个验收漏洞，均位于新增的交付复核流程。未修改训练机预测或封存表。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>首审问题</th>
+<th>修改与复核</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主比较缺失时可被重复行替代，改动分母也可能通过</td>
+<td>校验完整有序的比较矩阵，按来源复算三项主比较的分母、分折人数和方向、得失名单、配对区间、精确检验及 Holm</td>
+</tr>
+<tr>
+<td>P1 汇总漏行、分层正确计数或分值差异错配可能被忽略</td>
+<td>逐项连接 317 拍清单、4 种编码、1,268 行明细、12 个分组，核对实际帧、真实参考、像素、编码、逐拍输出及分组统计</td>
+</tr>
+<tr>
+<td>复算回执未约束全部四头差异、诊断及来源组合数</td>
+<td>固定评分和设备回执摘要，复核三折四头零差异及完整复算回执的字段和值，缺失、多余或数据不符均拒绝</td>
+</tr>
+</tbody>
+</table></div>
+<p>另按首审建议，将 62 例中断前一拍已误报的总数与延续至早检的数目分别核验。M0 为 6 例中延续 4 例，M6 为 13 例中延续 12 例。<a href="../../../../tests/test_jev_sampling_delivery.py">复算测试</a> 新增 26 个用例后，本轮专项累计 65 项通过。最终全仓回归 1,444 项通过、3 项跳过、1 条警告，事实基线 243 项通过。再次对封存的 133,060 行按只读方式复算，原始分片与 11 张表的摘要未变化。复算回执的 SHA-256 为 <code>edb34e719d381177f2048adf50769f08bb904c6e48dc18bdd427488b431016a5</code>。</p>
+<p><strong>复审结论为 APPROVE，已收到完整结束回执。</strong> 三项首审问题均已修复，无新增阻塞。复审逐项核对三项主检验、P1 明细及分组、封存摘要、三折归档回执和误报口径。新增回归用例核验通过，另行注入的 251 个内存故障全部被拒绝。独立审查方使用本地材料，未访问 GPFS 或进行模型推理。训练机原始分片的全量复算由本实验执行方单独完成。此记录不代替人工验收。</p>
+<p>可在本报告目录执行 <code>shasum -a 256 -c SHA256SUMS</code> 核对本地报告、图表、脚本、回执与结果表。清单仅覆盖本目录本次交付的文件，清单自身除外。封存预测的逐源摘要见 <a href="results/receipt.json">结果回执</a>。</p>
+</main></body></html>
