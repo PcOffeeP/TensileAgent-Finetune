@@ -1,0 +1,40 @@
+{
+  "dependencies": {
+    "data/splits/dev-exclusions.json": "52d9b04af7924cab58c95451dd48eb1e597a61582e5bd47fc7f603c7844b0758",
+    "data/splits/three-fold/fold_0_train.json": "9145833a4bc4722598ee133623f5dc96b8a0c9e83d1e53107d88afcd3495d529",
+    "data/splits/three-fold/fold_0_val.json": "15341b97c0d26302644f7b17b39e1a9c8616f9e0b391c87a17c9165e6dd18206",
+    "data/splits/three-fold/fold_1_train.json": "daf6116c2beb6a1e7aa9e41144197b6f7736c13956f3557780db0386526ed338",
+    "data/splits/three-fold/fold_1_val.json": "77e278e6c419bf24d6dea3d4432b1d2c8ee926776dce64736f2ab15bd04f5a27",
+    "data/splits/three-fold/fold_2_train.json": "47bbe6680e5e2ed4fe5f2b9c96cbb745f76e54fbcf3231e32740f12c47cb6491",
+    "data/splits/three-fold/fold_2_val.json": "77cf740c93cc9848b6c48e9dfa93f2f430ff636a9502f05780c859464836f9fb",
+    "data/streaming-timeline/dev-timeline-v2.json": "c54a24eb9390ef3e0af4ad9da624c2f53a8a47e22acd0107b4be94688eb16ea1",
+    "script/checks/output_guard.py": "b07022e39b228159d603b18fdc008c6a0a443abe5bfbbde6c313e150e7c03559",
+    "script/data_split/__init__.py": "2628a74c3a16edc7e357501430911cc1e421f5a971dbb561c4135098b2d11ac4",
+    "script/data_split/exclusions.py": "8138fd22b650ece624a7751379fdc4470daf2a285231aefa804bbcd90af71dc8",
+    "script/jev_cls/eval_metrics.py": "d69ca10fed05d3bcca867ee05767e78079ad4c7d72b97df51ab2fea527948bbb",
+    "script/jev_cls/model.py": "747f38e5e05c90cd193c29dfd40491daf0e3e19050a2a19e2b0fad7a67fadbf5",
+    "script/jev_cls/runtime.py": "657570081cbf0f08ad5af3e3508ac23953c0e1acbe19461fe5e257f70c84fee6",
+    "script/jev_cls/schema.py": "d87af9e6cac6adc452a2647516a101a363917a21a0df61efc19bbbacd38240ed",
+    "script/streaming_data/__init__.py": "661def3ce4b28ee2b3e09fe2adba3b167cb747eaba0210076227ae40409172b6",
+    "script/streaming_data/anchors.py": "0cd0455bba872bdcc2e1462f519a25fc84bf78a8ed50925dddfce171b9fd355a",
+    "script/streaming_data/derive_labels.py": "88d85783f66ab0c25b63afd6754ad5fd1b9fd85ad19aa1b149aef5bcbcb8e1e7",
+    "script/streaming_data/sampler.py": "0f0c3a280121b00db34496e5ab2edb90b294f2548f231c04e4825ac6cf831c35",
+    "script/streaming_data/timeline.py": "e9664e0ba1543e4669023933aaea04e3c57c9f2d0652c724b89b5a9498bdf3e9"
+  },
+  "runtime": {
+    "ffmpeg": "ffmpeg version 6.1.2 Copyright (c) 2000-2024 the FFmpeg developers",
+    "ffprobe": "ffprobe version 6.1.2 Copyright (c) 2007-2024 the FFmpeg developers",
+    "gpu": "GPU-aa4a5b62-9422-8855-160e-e3a2e8e35812, NVIDIA A40, 550.107.02",
+    "packages": {
+      "Pillow": "12.3.0",
+      "numpy": "2.4.6",
+      "peft": "0.18.1",
+      "safetensors": "0.8.0",
+      "tokenizers": "0.22.2",
+      "torch": "2.5.1",
+      "torchvision": "0.20.1",
+      "transformers": "4.57.6"
+    },
+    "python": "3.11.18 (main, Oct 26 2026, 11:35:17) [GCC 15.3.0]"
+  }
+}

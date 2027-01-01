@@ -1,0 +1,258 @@
+{
+  "protocol": "TA-V31-9-M0-M8-20270101",
+  "status": "preflight_only",
+  "source": "TensileAgent-Finetune",
+  "local_snapshot": "1f3d026a24b1cf4a1d701ac6710399d2e61741a8",
+  "training_archive_snapshot": "58722199c2bdd4ca834b420b30806ceadf8a95cd",
+  "timeline_sha256": "c54a24eb9390ef3e0af4ad9da624c2f53a8a47e22acd0107b4be94688eb16ea1",
+  "dev_source_count": 87,
+  "checkpoints": [
+    {
+      "fold": 0,
+      "epoch": 6,
+      "training_commit": "30dcbfc31541d1dd339cc33d1b5a34b5c9937c31",
+      "paths_sha256": {
+        "jev-fold0-r4-real-v3.1-va-pos2.0/train_meta.json": "adc80f9275cb754b781c1f2cdab78cbb0ffaa06bf9a4ba42cb6981428213e902",
+        "jev-fold0-r4-real-v3.1-va-pos2.0/jev_heads.pt": "264c5c9adde281c2fe6c5a52ea18bf4ca4cdc24408fa06ed0c57548e5d36abb3",
+        "jev-fold0-r4-real-v3.1-va-pos2.0/adapter/adapter_config.json": "2fad72b30451c17afc8d8f5275e8722bb48c47e01447bf349b27bd9df022a681",
+        "jev-fold0-r4-real-v3.1-va-pos2.0-replay/scored.jsonl": "c1140682cd2d23a83a888f0333321ea6301a7081b2e5569bd58381b6bd6bcd70",
+        "jev-fold0-r4-real-v3.1-va-pos2.0-replay/replay_metrics.json": "2d6bbb4e023f83b5b38a6a95a185525b7a563f604eb39065060692eb9829e905",
+        "phase2-dataset-fold0-r4-intact-s8c20/replay.jsonl": "cb47415758229c62840f76c2385bd8ff12c70e3c59adb9052ea4d3a85057f927"
+      }
+    },
+    {
+      "fold": 1,
+      "epoch": 5,
+      "training_commit": "30dcbfc31541d1dd339cc33d1b5a34b5c9937c31",
+      "paths_sha256": {
+        "jev-fold1-r4-real-v3.1-va-pos2.0/train_meta.json": "118c7d7a9d8e4bd67a8389cebfea831f5853fea18e83c50a224254c7fca9a9f6",
+        "jev-fold1-r4-real-v3.1-va-pos2.0/jev_heads.pt": "de736cbbba59ee2d20b305770192c9fe718ffb195ca39589c4ca05aabb6a255c",
+        "jev-fold1-r4-real-v3.1-va-pos2.0/adapter/adapter_config.json": "92b3d1cfb172b9b478619d7e7256319f9869f6b4efc097d2516727511c7383ef",
+        "jev-fold1-r4-real-v3.1-va-pos2.0-replay/scored.jsonl": "73d976f938813798ab98d7bd4336f2fe8a43812424ebffb264daf8f4b42c27da",
+        "jev-fold1-r4-real-v3.1-va-pos2.0-replay/replay_metrics.json": "9f29031767f4121f2d6ca12ac0991e4a926e68d10f7b1d154f96e2638a18d41a",
+        "phase2-dataset-fold1-r4-intact-s8c20/replay.jsonl": "caf8c20e3cc5572cd3c7d8bbf4d692627c7877dfce349f679bfca2240f6119bb"
+      }
+    },
+    {
+      "fold": 2,
+      "epoch": 4,
+      "training_commit": "30dcbfc31541d1dd339cc33d1b5a34b5c9937c31",
+      "paths_sha256": {
+        "jev-fold2-r4-real-v3.1-va-pos2.0/train_meta.json": "cc276208d4a3abae865e0b808bf6cfdcabdd406ea8e4cb2f57eabadcd3e5f88d",
+        "jev-fold2-r4-real-v3.1-va-pos2.0/jev_heads.pt": "f3d31036ba3d18b40cbbfd4d29f00d1d1b26be0b0b19e81bec0c6a072185acba",
+        "jev-fold2-r4-real-v3.1-va-pos2.0/adapter/adapter_config.json": "b2ffe9d2446386f7b7e46457443785ba1b5520414f85ac77b0f13c84a7312114",
+        "jev-fold2-r4-real-v3.1-va-pos2.0-replay/scored.jsonl": "0ad9e6111a7a024ab22c88b6ae4cd62935e1fd7e59370b3c029edf01ffdb7a49",
+        "jev-fold2-r4-real-v3.1-va-pos2.0-replay/replay_metrics.json": "d0a61476e24594e60037896bf9a9414e6f44cd40f4d9819e437a62a7f1f164a4",
+        "phase2-dataset-fold2-r4-intact-s8c20/replay.jsonl": "41c584c59e96706b29f5d5a28fb9976d30135e007d5ba42a35eb3296cb02f330"
+      }
+    }
+  ],
+  "constraints": {
+    "model": "V3.1-va-pos2.0",
+    "dataset": "real V2",
+    "backbone": "Qwen3-VL-8B-Instruct",
+    "query_heads": "Jev 4-head",
+    "adapter": "use matching LoRA",
+    "train": false,
+    "material_prior": false,
+    "decoding": "raw state argmax, independent calls",
+    "past_only": true,
+    "step_s": 0.5,
+    "start_s": "max(0.6, PTS[1])",
+    "window_origin": "last observed PTS",
+    "frame_budget": 16,
+    "use_only_assigned_validation_sources": true,
+    "keep_holdout_sealed": true,
+    "reference": "current reference_event for last observed frame, never input-dependent targets"
+  },
+  "configs": [
+    {
+      "id": "M0",
+      "history_k": 12,
+      "recent_k": 4,
+      "recent_window_sec": 2,
+      "sampling": "split_with_repository_fallback",
+      "first_ge2": 4,
+      "first_ge3": 2,
+      "sampling_plan_sha256": "54c300cbf23f2091f3560e6fa158fa946643658552b5b78bd507192c2ce2c7eb"
+    },
+    {
+      "id": "M1",
+      "history_k": 16,
+      "recent_k": 0,
+      "recent_window_sec": 2,
+      "sampling": "global_uniform",
+      "first_ge2": 4,
+      "first_ge3": 2,
+      "sampling_plan_sha256": "bdb62bda0140077dac75fe5c472981791b01b1991753602fe63c55b7ca5c69f2"
+    },
+    {
+      "id": "M2",
+      "history_k": 10,
+      "recent_k": 6,
+      "recent_window_sec": 2,
+      "sampling": "split_with_repository_fallback",
+      "first_ge2": 18,
+      "first_ge3": 2,
+      "sampling_plan_sha256": "5f309797a310efd652182a9d0041fd8866a3f00f5829c80f790136c0ef15d701"
+    },
+    {
+      "id": "M3",
+      "history_k": 8,
+      "recent_k": 8,
+      "recent_window_sec": 2,
+      "sampling": "split_with_repository_fallback",
+      "first_ge2": 32,
+      "first_ge3": 2,
+      "sampling_plan_sha256": "97265c1a06684a0dd17099d874f2cf2e54cf6af41894432ccf88363996314b38"
+    },
+    {
+      "id": "M4",
+      "history_k": 4,
+      "recent_k": 12,
+      "recent_window_sec": 2,
+      "sampling": "split_with_repository_fallback",
+      "first_ge2": 46,
+      "first_ge3": 24,
+      "sampling_plan_sha256": "7a26779cdca1d583d52c488c88076e8f6c488681fb168124fbab542bcbf48b10"
+    },
+    {
+      "id": "M5",
+      "history_k": 12,
+      "recent_k": 4,
+      "recent_window_sec": 1,
+      "sampling": "split_with_repository_fallback",
+      "first_ge2": 29,
+      "first_ge3": 2,
+      "sampling_plan_sha256": "97098df54fc6d7a803391eb75fc7ca7a52d18d7112a08d878a4a6e48235f9cca"
+    },
+    {
+      "id": "M6",
+      "history_k": 12,
+      "recent_k": 4,
+      "recent_window_sec": 0.5,
+      "sampling": "split_with_repository_fallback",
+      "first_ge2": 46,
+      "first_ge3": 29,
+      "sampling_plan_sha256": "6a92f435a7b1b543db0fa2bd3e1171960bca6e90914726d93493ef1a3bb2361f"
+    },
+    {
+      "id": "M7",
+      "history_k": 8,
+      "recent_k": 8,
+      "recent_window_sec": 1,
+      "sampling": "split_with_repository_fallback",
+      "first_ge2": 50,
+      "first_ge3": 32,
+      "sampling_plan_sha256": "3b7c002776d2b280cfb9825e2f8b5dc421cdce449bd54c754730235a24c239a1"
+    },
+    {
+      "id": "M8",
+      "history_k": 8,
+      "recent_k": 8,
+      "recent_window_sec": 0.5,
+      "sampling": "split_with_repository_fallback",
+      "first_ge2": 56,
+      "first_ge3": 50,
+      "sampling_plan_sha256": "9c4f6d6661c5987b141fa416f0bbdc8c20e49776ac3992c6c1733a55ba66f370"
+    }
+  ],
+  "primary_comparisons": [
+    [
+      "M0",
+      "M1"
+    ],
+    [
+      "M3",
+      "M0"
+    ],
+    [
+      "M6",
+      "M0"
+    ]
+  ],
+  "primary_test": "transition at last valid intact and immediately following first evaluable fracture tick within 0.5s, paired exact McNemar with Holm across the 3 comparisons",
+  "secondary": "separate 0.5s and 1s and final recall, preceding false positive persistence, micro and source-macro FP episodes/min, reversals, uncertainty, per head and material strata, paired source bootstrap within folds",
+  "diagnostics": {
+    "P1": {
+      "input": "M0 identical pixels",
+      "encoded_times": [
+        "real",
+        "shift_plus_60s",
+        "equally_spaced_keep_endpoints",
+        "synthetic_24fps"
+      ],
+      "scoring_clock": "unchanged true time"
+    },
+    "P2": {
+      "settings": [
+        "M0",
+        "M6",
+        "M7",
+        "M8"
+      ],
+      "phase_offset_s": 0.25,
+      "event_span_s": [
+        -1,
+        1.5
+      ],
+      "evaluation": "paired common sources; also show absolute opportunity and no-observation counts; no whole-video FP/min from these clips"
+    }
+  },
+  "known_issues": [
+    "Fold 0 delamination reference differs on 756 ticks. Recompute common reference before evaluation.",
+    "Fold 1 green audit flagged two corrected warning samples for video_0070. Preserve current supervision; review before retraining.",
+    "Checkpoints selected on validation; estimates are development results. Do not recalibrate on each configuration."
+  ],
+  "sampling_plan_digest_format": "lexicographically sorted source IDs, ascending t_end; sha256 over JSON lines [fold,source_id,t_end,indices,times_us] with separators comma and colon, newlines LF, t_end decimal from replay_anchors",
+  "baseline_M0": {
+    "fp_ticks": 885,
+    "exact": 62,
+    "transitions": 32,
+    "exact_detected": 53,
+    "det_05": 37,
+    "det_05_no_prior_tick_fp": 33,
+    "det_1": 46,
+    "reversals_adjacent": 25,
+    "fp_episodes": 417,
+    "negative_ticks": 13160,
+    "range": 7,
+    "range_detected": 6,
+    "negative_sources": 84,
+    "fp_min_source_macro": 5.074286165009203,
+    "fp_min_micro": 3.802431610942249,
+    "exact_all": 65,
+    "no_post_opportunity": 3
+  },
+  "checks_by_fold": {
+    "0": {
+      "reference_updated": 756,
+      "ticks": 4730,
+      "sources": 29
+    },
+    "1": {
+      "reference_updated": 0,
+      "ticks": 5010,
+      "sources": 29
+    },
+    "2": {
+      "reference_updated": 0,
+      "ticks": 4805,
+      "sources": 29
+    }
+  },
+  "description": "三折九组实验配置与输入预检。仅 M0 含既有模型结果。M1–M8 的 first_ge2 与 first_ge3 是 62 个有观察机会的精确事件在断后首拍的帧覆盖数，不是预测结果。",
+  "invalid_if": "模型、处理器、ROI、时间轴、折划分、评分规则、抽帧器或回放时钟改变时重新核验。",
+  "simulation_limits": "预检仅用本机开发源 ROI 的真实 PTS 和训练机冻结回放。正式推理前验证训练机 ROI 哈希、完整权重身份与运行环境。",
+  "hardware_note": "运行前复核共享 GPU 使用权限及占用。禁止中断已有任务。",
+  "input_manifest_check": "For K_recent=0 the window field is ignored. The digest uses JSON number t_end and integer arrays indices, times_us (round(pts*1e6)).",
+  "preflight_utc": "2027-01-01T07:34:52Z",
+  "experiment_output_root": "cub20:/gpfs/ipfs/LLM_files/xxt_models/liuyang_workspace/outputs",
+  "nominal_inputs": 130905,
+  "nominal_new_if_baseline_reusable": 116360,
+  "sampling_only_unique_at_fixed_source_tick": 126035,
+  "expected_metrics": {
+    "endpoints": "correct adjacent transition, 0.5s and cleaned 0.5s recall, per-minute false alarm episodes, final exact recall, reversals",
+    "definitions": "cleaned 0.5s excludes preceding adjacent pre-break false positive, unknown preceding prediction allowed. Use common reference at observed last frame. Do not count masked ticks as negative exposure. Exact and range separately."
+  }
+}
