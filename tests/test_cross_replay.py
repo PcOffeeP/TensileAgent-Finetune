@@ -1,6 +1,7 @@
 """CPU-only TA-36 replay contracts. No model imports or real media required."""
 from contextlib import nullcontext
 import csv
+import json
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -92,16 +93,17 @@ def pilot(tmp_path, monkeypatch):
             logits["state"][int(hit)] = 1.
             yield dict(r, logits=logits, run_id=rid, origin=origin, token_sha256="token")
 
-    monkeypatch.setattr(cr, "load_checkpoint", lambda root: (Model(), root.name))
+    monkeypatch.setattr(cr, "load_checkpoint", lambda root: (Model(), root.parent.name))
     monkeypatch.setattr(cr, "predict", predict)
     args = ["--configs", CONFIGS, "--timeline", str(TIMELINE)]
 
-    def infer(train, fold=0):
-        root = tmp_path / "models" / train
+    def infer(train, fold=0, *, checkpoint=None):
+        root = checkpoint or (tmp_path / "models" / train / f"fold_{fold}")
         if not root.exists():
             (root / "adapter").mkdir(parents=True)
-            (root / "jev_heads.pt").write_bytes(train.encode())
-            (root / "adapter/adapter_model.safetensors").write_bytes(b"adapter")
+            (root / "train_meta.json").write_text(json.dumps({"fold": fold}), encoding="utf-8")
+            (root / "jev_heads.pt").write_bytes(f"{train}-fold-{fold}".encode())
+            (root / "adapter/adapter_model.safetensors").write_bytes(f"adapter-{train}-{fold}".encode())
         return cr.main(["infer", *args, "--train-id", train, "--fold", str(fold), "--checkpoint-dir", str(root),
                         "--roi-dir", str(tmp_path), "--label-window-sec", "2", "--output-dir", str(tmp_path / train)])
     return infer, args
@@ -119,9 +121,33 @@ def test_resume_binds_plan_model_and_roi(tmp_path, pilot, monkeypatch):
     (tmp_path / "video_0001.mp4").write_bytes(b"wrong")
     with pytest.raises(ValueError, match="ROI drift"):
         infer("M0_auto")
-    (tmp_path / "models/M0_auto/jev_heads.pt").write_bytes(b"changed")
+    (tmp_path / "models/M0_auto/fold_0/jev_heads.pt").write_bytes(b"changed")
     with pytest.raises(ValueError, match="identity mismatch"):
         infer("M0_auto")
+
+
+def test_checkpoint_fold_and_cross_fold_weight_guards(tmp_path, pilot):
+    infer, args = pilot
+    missing_meta = tmp_path / "models/bad_missing"
+    (missing_meta / "adapter").mkdir(parents=True)
+    (missing_meta / "jev_heads.pt").write_bytes(b"h")
+    (missing_meta / "adapter/adapter_model.safetensors").write_bytes(b"a")
+    with pytest.raises(ValueError, match="missing train_meta"):
+        infer("M0_auto", 0, checkpoint=missing_meta)
+    (missing_meta / "train_meta.json").write_text(json.dumps({"fold": 1}), encoding="utf-8")
+    with pytest.raises(ValueError, match="fold mismatch"):
+        infer("M0_auto", 0, checkpoint=missing_meta)
+    # Reusing the exact same (heads, adapter) weights across folds must be rejected by score().
+    for f in range(3):
+        root = tmp_path / "models/dup" / f"fold_{f}"
+        (root / "adapter").mkdir(parents=True)
+        (root / "train_meta.json").write_text(json.dumps({"fold": f}), encoding="utf-8")
+        (root / "jev_heads.pt").write_bytes(b"same-heads")
+        (root / "adapter/adapter_model.safetensors").write_bytes(b"same-adapter")
+        infer("M0_auto", f, checkpoint=root)
+    with pytest.raises(ValueError, match="duplicate fold checkpoint"):
+        cr.main(["score", *args, "--output-dir", str(tmp_path / "dup_out"),
+                 "--run", f"M0_auto={tmp_path / 'M0_auto/predictions'}"])
 
 
 def table(folder, name):
@@ -153,8 +179,29 @@ def test_score_all_cells_and_paired_contrasts(tmp_path, pilot):
     assert all(float(first[k]) == 1 for k in ("delta", "lo", "hi", "fold0_delta", "fold1_delta", "fold2_delta"))
     assert float(first["p"]) == .25 and float(first["holm"]) == 1.
     assert "M7_auto@M7" in (out / "report.md").read_text()
+    # Feeding auto sources.csv directly as manual reference must fail closed.
+    auto_ref = tmp_path / "auto_ref.csv"
+    auto_ref.write_bytes(b"".join((out / "sources.csv").read_bytes().splitlines(keepends=True)[:10]))
+    with pytest.raises(ValueError, match="conflicting reference train_id"):
+        cr.main([*score[:score.index(str(out))], str(tmp_path / "bad_ref"), *score[score.index(str(out)) + 1:],
+                 "--reference-sources-csv", str(auto_ref)])
+    # An unverified CSV without train_id column must also fail closed.
+    no_tid = tmp_path / "no_tid.csv"
+    rows_src = table(out, "sources")[:9]
+    fields_no_tid = [k for k in rows_src[0] if k != "train_id"]
+    with no_tid.open("w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(fh, fields_no_tid)
+        w.writeheader()
+        w.writerows([{k: r[k] for k in fields_no_tid} for r in rows_src])
+    with pytest.raises(ValueError, match="unverified manual reference csv"):
+        cr.main([*score[:score.index(str(out))], str(tmp_path / "bad_ref2"), *score[score.index(str(out)) + 1:],
+                 "--reference-sources-csv", str(no_tid)])
+    # Explicit M0_manual train_id rows are accepted.
     ref = tmp_path / "manual.csv"
-    ref.write_bytes(b"".join((out / "sources.csv").read_bytes().splitlines(keepends=True)[:10]))
+    with ref.open("w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(fh, list(rows_src[0].keys()))
+        w.writeheader()
+        w.writerows([dict(r, train_id="M0_manual") for r in rows_src])
     more = tmp_path / "with_reference"
     score[score.index(str(out))] = str(more)
     cr.main([*score, "--reference-sources-csv", str(ref)])
@@ -213,3 +260,19 @@ def test_custom_cadence_and_window_normalize_false_alarms():
     data, _ = cr.source_metrics(seq, e, configs=cfg, step=.4)
     expected = 60 / (.4 * data["negative_ticks"])
     assert data["fp_min"] == cr.aggregate([data], step=.4)["fp_min_micro"] == expected
+
+
+def test_large_step_retains_prior_tick_for_p2_transitions():
+    cfg = cr.parse_configs("M0:4:2.0")
+    e = dict(entry("video_0001"), duration_sec=30., t_frac_pre=26.366667, t_frac_post=26.4)
+    pts = [round(i / 30, 6) for i in range(901)]
+    rows = list(cr.plan(0, e, pts, cfg, step=2., phase_offset=.25))
+    lo, hi = cr.p2_window(e["t_frac_post"], e["duration_sec"], 2.)
+    for phase in (0., .25):
+        clip = [r for r in rows if r["phase"] == phase and lo <= r["t_end"] <= hi]
+        for r in clip:
+            logits = {k: [-1.] * len(v["labels"]) for k, v in HEAD_SPECS.items()}
+            logits["state"][int(r["t_end"] >= e["t_frac_post"])] = 1.
+            r["logits"] = logits
+        ep = cr.endpoint(clip, e["t_frac_post"])
+        assert ep["opportunity_05"] == 1 and ep["eligible_pair"] == 1 and ep["transitions"] == 1

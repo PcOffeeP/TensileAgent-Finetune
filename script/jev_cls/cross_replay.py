@@ -48,16 +48,21 @@ def dev_sources(timeline, fold=None, selected=None):
     return sources
 
 
+def p2_window(tf, duration, step):
+    return tf - max(1., step) - 1e-9, min(duration, tf + 1.5 + 1e-9)
+
+
 def plan(fold, entry, pts, configs, *, step=.5, phase_offset=.25, label_window_sec=None):
     tf, duration = entry["t_frac_post"], entry["duration_sec"]
     check(isfinite(phase_offset) and 0 < phase_offset < step, "require 0 < phase offset < step")
     for phase in (0., phase_offset):
         if phase and tf is None:
             continue
+        lo, hi = p2_window(tf, duration, step) if phase else (None, None)
         buf, pos = StreamingFrameBuffer(), 0
         for point in replay_anchors(pts, duration, step):
             t = round(point["t_end"] + phase, 9)
-            if phase and not tf - 1 <= t <= min(duration, tf + 1.5):
+            if phase and not lo <= t <= hi:
                 continue
             end = bisect_right(pts, t) - 1
             while pos <= end:
@@ -100,8 +105,8 @@ def infer(args):
     sources = dev_sources(args.timeline, args.fold, args.source_id)
     root = args.checkpoint_dir
     meta = root / "train_meta.json"
-    if meta.exists():
-        check(load(meta)["fold"] == args.fold, "checkpoint fold mismatch")
+    check(meta.is_file(), "missing train_meta.json")
+    check(load(meta)["fold"] == args.fold, "checkpoint fold mismatch")
     settings = dict(step=args.step, phase_offset=args.phase_offset, label_window_sec=args.label_window_sec)
     run = dict(train_id=args.train_id, fold=args.fold, configs=args.configs, settings=settings,
                timeline=digest(args.timeline), heads=digest(root / "jev_heads.pt"),
@@ -165,7 +170,14 @@ def references(path, configs, sources):
 
     groups = defaultdict(dict)
     with path.open(encoding="utf-8-sig", newline="") as stream:
-        for row in csv.DictReader(stream):
+        reader = csv.DictReader(stream)
+        fields = set(reader.fieldnames or ())
+        if "train_id" not in fields:
+            receipt = load(ROOT / "docs/sft/runs/20270101-jev-v31-sampling/results/receipt.json")
+            check(digest(path) == receipt["table_sha256"]["sources.csv"], "unverified manual reference csv")
+        for row in reader:
+            if "train_id" in fields:
+                check(row.get("train_id") == "M0_manual", "conflicting reference train_id")
             name, sid = row["config"], row["source_id"]
             if name not in configs:
                 continue
@@ -211,6 +223,8 @@ def score(args):
         check({p.name for p in pred.iterdir()} == sources.keys() | {f"fold_{f}.json" for f in folds},
               "incomplete or unexpected shard set")
         runs = {f: load(pred / f"fold_{f}.json") for f in folds}
+        check(len({(r["heads"], r["adapter"]) for r in runs.values()}) == len(runs),
+              "duplicate fold checkpoint weights")
         for fold, run in runs.items():
             settings = settings or run["settings"]
             check(run["fold"] == fold and run["train_id"] == train and run["timeline"] == timeline
@@ -227,9 +241,10 @@ def score(args):
                 data["duration_class"] = ">=180s" if entry["duration_sec"] >= 180 else "<180s"
                 groups[name][sid] = data
                 if tf is not None:
+                    lo, hi = p2_window(tf, entry["duration_sec"], step)
                     for phase in (0., offset):
                         clip = [r for r in rows if r["config"] == name and r["phase"] == phase
-                                and tf-1 <= r["t_end"] <= tf+1.5]
+                                and lo <= r["t_end"] <= hi]
                         phases[name, phase][sid] = dict(fold=fold, **endpoint(clip, tf))
         for name, group in groups.items():
             key = f"{train}@{name}"
