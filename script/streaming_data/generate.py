@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -43,7 +44,7 @@ def _entries(path, fold, selected):
         yield entry, role, media[sid], base[sid]
 
 
-def replay_rows(entry, pts, step, recent_k):
+def replay_rows(entry, pts, step, recent_k, *, recent_window_sec=2.0, label_window_sec=None):
     buffer = StreamingFrameBuffer()
     pos = 0
     for point in replay_anchors(pts, entry["duration_sec"], step):
@@ -51,15 +52,17 @@ def replay_rows(entry, pts, step, recent_k):
         while pos <= end:
             buffer.push(pts[pos], pos)
             pos += 1
-        times, indices = zip(*buffer.sample(recent_k=recent_k))
-        yield dict(**point, source_id=entry["source_id"], step=step, reference=reference_event(entry, pts, end),
+        times, indices = zip(*buffer.sample(recent_k=recent_k, recent_window_sec=recent_window_sec))
+        row = dict(**point, source_id=entry["source_id"], step=step, reference=reference_event(entry, pts, end),
                    frame_indices=indices, frame_timestamps=times,
-                   targets=derive_streaming_target(entry, point["t_end"], times))
+                   recent_window_sec=float(recent_window_sec),
+                   targets=derive_streaming_target(entry, point["t_end"], times, label_window_sec=label_window_sec))
+        if label_window_sec is not None:
+            row["label_window_sec"] = float(label_window_sec)
+        yield row
 
 
 def materialize(entry, role, media, plan, args, folder, original):
-    from PIL import Image
-
     sid = entry["source_id"]
     video = args.roi_dir / f"{sid}.mp4"
     if verify_video_identity(video, source_id=sid) != media["roi_sha256"]:
@@ -70,20 +73,26 @@ def materialize(entry, role, media, plan, args, folder, original):
     output = folder / f"{role}.jsonl"
     for point in plan:
         end = point["t_end"]
-        indices, times = sample_causal_prefix(pts, end, recent_k=args.recent_k)
+        indices, times = sample_causal_prefix(pts, end, recent_k=args.recent_k,
+                                              recent_window_sec=args.recent_window_sec)
         stem = f"{sid}_{indices[-1]:06d}"
         paths = extract_frames_png(video, indices, folder / "frames" / stem)
         sample = build_training_row(entry, fold=args.fold, split=role, t_end=end, frame_indices=indices,
-                                    frame_timestamps=times, frame_paths=paths, output_jsonl=output, original=original)
-        sample.update(stage=point["stage"], reference=point["reference"], recent_k=args.recent_k)
+                                    frame_timestamps=times, frame_paths=paths, output_jsonl=output, original=original,
+                                    label_window_sec=args.label_window_sec)
+        sample.update(stage=point["stage"], reference=point["reference"], recent_k=args.recent_k,
+                      recent_window_sec=args.recent_window_sec)
         sample["qa_bin"] = classify_sample_bin(sample, entry)
-        sheets = folder / sample["qa_bin"]
-        sheets.mkdir(exist_ok=True)
-        images = []
-        for path in paths:
-            with Image.open(path) as image:
-                images.append(image.convert("RGB"))
-        render_4x4_contact_sheet(images, sheets / f"{stem}.png", f"{sid}   {end:.6f} s")
+        if not args.no_contact_sheets:
+            from PIL import Image
+
+            sheets = folder / sample["qa_bin"]
+            sheets.mkdir(exist_ok=True)
+            images = []
+            for path in paths:
+                with Image.open(path) as image:
+                    images.append(image.convert("RGB"))
+            render_4x4_contact_sheet(images, sheets / f"{stem}.png", f"{sid}   {end:.6f} s")
         with output.open("a", encoding="utf-8") as file:
             file.write(_line(sample))
 
@@ -94,7 +103,10 @@ def main(argv=None):
     parser.add_argument("--fold", type=int, required=True, choices=range(3))
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--source-id", action="append", help="repeat for an explicitly partial pilot")
-    parser.add_argument("--recent-k", type=int, default=4, choices=(0, 2, 4, 6, 8))
+    parser.add_argument("--recent-k", type=int, default=4, choices=(0, 2, 4, 6, 8, 10, 12))
+    parser.add_argument("--recent-window-sec", type=float, default=2.0)
+    parser.add_argument("--label-window-sec", type=float)
+    parser.add_argument("--no-contact-sheets", action="store_true")
     parser.add_argument("--step", type=float, default=0.5, help="validation replay cadence in seconds")
     parser.add_argument("--roi-dir", type=Path, help="also export PNGs, blind sheets and training rows")
     parser.add_argument("--train-intact-stride", type=float, default=None,
@@ -102,6 +114,12 @@ def main(argv=None):
     parser.add_argument("--train-intact-cap", type=int, default=0,
                         help="max extra intact anchors per train source (requires --train-intact-stride)")
     args = parser.parse_args(argv)
+    windows = dict(recent_window_sec=args.recent_window_sec)
+    if args.label_window_sec is not None:
+        windows["label_window_sec"] = args.label_window_sec
+    for key, value in windows.items():
+        if not isfinite(value) or value < 0:
+            parser.error(f"--{key.replace('_', '-')} must be finite and nonnegative")
     if (args.train_intact_stride is None) != (args.train_intact_cap == 0):
         parser.error("--train-intact-stride and --train-intact-cap must both be set or both omitted")
     if args.train_intact_stride is not None and (args.train_intact_stride <= 0 or args.train_intact_cap <= 0):
@@ -127,11 +145,12 @@ def main(argv=None):
                                      timeline_sha256=hashlib.sha256(_line(entry).encode()).hexdigest(),
                                      roi_sha256=media["roi_sha256"], events=plan, skipped=skips))
                 if role == "val":
-                    for row in replay_rows(entry, pts, args.step, args.recent_k):
+                    for row in replay_rows(entry, pts, args.step, args.recent_k, **windows):
                         replay.write(_line(dict(row, fold=args.fold, recent_k=args.recent_k)))
                 if args.roi_dir:
                     materialize(entry, role, media, plan, args, folder, original)
-        frozen = dict(version=2, fold=args.fold, pilot=bool(args.source_id), step=args.step, sources=schedule)
+        frozen = dict(version=2, fold=args.fold, pilot=bool(args.source_id), step=args.step,
+                      recent_k=args.recent_k, sources=schedule, **windows)
         if args.train_intact_stride is not None:
             frozen.update(train_intact_stride=args.train_intact_stride, train_intact_cap=args.train_intact_cap)
         (folder / "schedule.json").write_text(_line(frozen), encoding="utf-8")

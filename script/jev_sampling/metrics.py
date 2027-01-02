@@ -39,16 +39,16 @@ def key(r):
     return r["fold"], r["source_id"], r["config"], r["phase"], r["clock"]
 
 
-def check_series(seq):
+def check_series(seq, *, configs=CONFIGS, step=.5):
     check(seq and len({key(r) for r in seq}) == 1, "mixed sequence")
-    c = CONFIGS[seq[0]["config"]]
+    c = configs[seq[0]["config"]]
     check(all(r["recent_k"] == c["recent_k"] and r["recent_window_sec"] == c["recent_window_sec"]
-              and r["step"] == .5 and r["clock"] == "real" for r in seq), "wrong clock or window")
-    check(all(abs(b["t_end"]-a["t_end"]-.5) < 1e-8 for a, b in zip(seq, seq[1:])), "gap")
+              and r["step"] == step and r["clock"] == "real" for r in seq), "wrong clock or window")
+    check(all(abs(b["t_end"]-a["t_end"]-step) < 1e-8 for a, b in zip(seq, seq[1:])), "gap")
 
 
-def source_metrics(seq, e):
-    check_series(seq)
+def source_metrics(seq, e, *, configs=CONFIGS, step=.5):
+    check_series(seq, configs=configs, step=step)
     r0 = seq[0]
     check(r0["phase"] == 0 and r0["source_id"] == e["source_id"], "not main")
     high = r0["reference"]["first_separated"]
@@ -67,7 +67,7 @@ def source_metrics(seq, e):
     data = dict(config=r0["config"], fold=r0["fold"], source_id=e["source_id"], material=e["material_type"],
                 duration=e["duration_sec"], event="exact" if exact else "range" if bounded else e["source_state"],
                 event_time=high, ticks=len(seq), negative_ticks=n, fp_ticks=sum(alarms),
-                fp_episodes=episodes(alarms), fp_min=rate(120*episodes(alarms), n),
+                fp_episodes=episodes(alarms), fp_min=rate(60*episodes(alarms), n*step),
                 exact_all=int(exact), exact=int(exact and bool(post)), no_post_opportunity=int(exact and not post),
                 range_all=int(bounded), range=int(bounded and bool(post)), range_detected=int(bounded and bool(delays)),
                 range_no_post=int(bounded and not post), range_opportunity_05=interval["opportunity_05"],
@@ -137,7 +137,7 @@ def source_metrics(seq, e):
     return data, bands
 
 
-def aggregate(rows):
+def aggregate(rows, *, step=.5):
     out = Counter()
     for r in rows:
         out.update({k: v for k, v in r.items() if type(v) is int and k not in ("fold", "post_frames")})
@@ -150,7 +150,7 @@ def aggregate(rows):
         out[k+"_f1"] = rate(2*tp, 2*tp+fp+fn)
     return dict(out, sources=len(rows), negative_sources=len(mins),
                 fp_min_source_macro=statistics.mean(mins) if mins else None,
-                fp_min_micro=rate(out["fp_episodes"]*120, out["negative_ticks"]),
+                fp_min_micro=rate(out["fp_episodes"]*60, out["negative_ticks"]*step),
                 median_delay=statistics.median(ds) if ds else None,
                 range_median_delay=statistics.median(ranges) if ranges else None,
                 gap_macro=statistics.mean(gaps) if gaps else None, gap_sources=len(gaps),
@@ -221,19 +221,21 @@ def interactions(by_config):
                    **paired(contrast(eight,four), contrast("M3","M0"), "diff"))
 
 
-def phase_tables(by_phase):
-    for name in P2:
+def phase_tables(by_phase, *, configs=None, phase_offset=.25):
+    # Only the original TA-V31-9 experiment has pinned phase denominators.
+    for name in (P2 if configs is None else configs):
         for m, flag, expected in (("det_05","opportunity_05",61), ("transitions","eligible_pair",60)):
-            groups = [by_phase[name,p] for p in (0.,.25)]
-            check(groups[0].keys() == groups[1].keys() and len(groups[0]) == 65, "phase pool")
+            groups = [by_phase[name,p] for p in (0., phase_offset)]
+            size = len(groups[0])
+            check(groups[0].keys() == groups[1].keys() and (configs is not None or size == 65), "phase pool")
             valid = [{s: r for s,r in group.items() if r[flag]} for group in groups]
             common = valid[0].keys() & valid[1].keys()
-            check(len(common) == expected, "common denominator")
+            check(configs is not None or len(common) == expected, "common denominator")
             x,y = [{s:d[s] for s in common} for d in valid]
-            stats = paired(y, x, m)
+            stats = paired(y, x, m) if common else dict(metric=m, n=0)
             for i, d in enumerate(valid):
                 stats.update({k+str(i):v for k,v in dict(
-                    eligible=len(d), no_opportunity=65-len(d), hits=sum(r[m] for r in d.values()),
+                    eligible=len(d), no_opportunity=size-len(d), hits=sum(r[m] for r in d.values()),
                     common_hits=sum(d[s][m] for s in common),
                     ge2=sum(r["post_frames"]>=2 for r in d.values()),
                     common_ge2=sum(d[s]["post_frames"]>=2 for s in common)).items()})

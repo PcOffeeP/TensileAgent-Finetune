@@ -1,6 +1,7 @@
 """Four streaming heads. Class indices follow the tuple order; unknown is a trained class."""
 
-from math import isfinite
+from bisect import bisect_left
+from math import isfinite, ulp
 
 from .timeline import bounds, fields_of
 
@@ -23,12 +24,28 @@ def _state(entry, observed, visible):
     return UNKNOWN
 
 
-def recent_visible_times(times, hidden):
-    return [t for t in times[-4:] if not any(a <= t < b for a, b in hidden)]
+def _recent_slice(times, label_window_sec):
+    if label_window_sec is None:
+        return slice(-4, None)
+    if isinstance(label_window_sec, bool) or not isfinite(label_window_sec) or label_window_sec < 0:
+        raise ValueError("label_window_sec must be finite and nonnegative")
+    if not times:
+        return slice(0, None)
+    observed = times[-1]
+    tol = max(1e-9, 8.0 * ulp(max(abs(observed), abs(label_window_sec), 1.0)))
+    return slice(bisect_left(times, observed - label_window_sec - tol), None)
 
 
-def derive_streaming_target(entry, t_end, frame_timestamps):
-    """Derive from an observed prefix. Anomaly fires at >=50% hits or any last-four hit."""
+def _visible(times, hidden):
+    return [t for t in times if not any(a <= t < b for a, b in hidden)]
+
+
+def recent_visible_times(times, hidden, *, label_window_sec: float | None = None):
+    return _visible(times[_recent_slice(times, label_window_sec)], hidden)
+
+
+def derive_streaming_target(entry, t_end, frame_timestamps, *, label_window_sec: float | None = None):
+    """Derive from an observed prefix. Anomaly fires at >=50% hits or any recent hit."""
     entry = fields_of(entry)
     times = list(frame_timestamps)
     if not isfinite(t_end) or t_end < 0 or not times:
@@ -38,16 +55,17 @@ def derive_streaming_target(entry, t_end, frame_timestamps):
     observed = times[-1]
     spans = entry.get("video_anomaly_spans", ())
     hidden = entry.get("state_unjudgeable_spans", ())
-    recent_visible = recent_visible_times(times, hidden)
+    recent = _recent_slice(times, label_window_sec)
+    recent_visible = _visible(times[recent], hidden)
     hits = [any(start <= t < stop for start, stop in spans) for t in times]
-    anomaly = any(hits[-4:]) or 2 * sum(hits) >= len(times)
+    anomaly = any(hits[recent]) or 2 * sum(hits) >= len(times)
     unknown_spans = entry.get("video_anomaly_unknown_spans", ())
     unknown_hits = [any(start <= t < stop for start, stop in unknown_spans) for t in times]
     possible_hits = [h or u for h, u in zip(hits, unknown_hits)]
     anomaly_possible = (
         bool(entry.get("source_video_anomaly_unknown"))
         or bool(entry.get("source_video_anomaly_unlocalized"))
-        or any(possible_hits[-4:])
+        or any(possible_hits[recent])
         or 2 * sum(possible_hits) >= len(times)
     )
     anomaly_bit = int(anomaly)

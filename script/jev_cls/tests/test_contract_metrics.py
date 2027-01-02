@@ -381,3 +381,16 @@ def test_replay_metrics_tracks_delamination_and_video_anomaly():
         replay_metrics(scored, frozen, timeline={"sources": [timeline["sources"][0]]})
     with pytest.raises(ValueError, match="missing valid material_type"):
         replay_metrics(scored, frozen, timeline={"sources": [{"source_id": "M1"}, timeline["sources"][1]]})
+
+
+def test_replay_rejects_mixed_recent_windows():
+    from script.jev_cls.eval_metrics import replay_metrics
+
+    frozen = [dict(source_id="X", fold=0, recent_k=4, step=.5, stage="replay", t_end=t,
+                   recent_window_sec=w) for t, w in ((.6, 2.), (1.1, 1.))]
+    for legacy in (False, True):
+        if legacy:
+            del frozen[0]["recent_window_sec"]
+        scored = [dict(r, prediction={"stage": "uncertain"}) for r in frozen]
+        with pytest.raises(ValueError, match="sampling budget"):
+            replay_metrics(scored, frozen)

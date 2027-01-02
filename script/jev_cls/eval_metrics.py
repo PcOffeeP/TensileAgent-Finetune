@@ -333,7 +333,7 @@ def replay_metrics(rows, frozen, *, timeline=None):
     for row in verified_replay(rows, frozen):
         if row.get("stage") != "replay":
             raise ValueError("expected replay rows with a decoded prediction")
-        runs.add((row["fold"], row["recent_k"], row["step"]))
+        runs.add((row["fold"], row["recent_k"], row.get("recent_window_sec", 2.0), row["step"]))
         sources[row["source_id"]].append(row)
     if len(runs) != 1:
         raise ValueError("score one nonempty fold, cadence and sampling budget at a time")

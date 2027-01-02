@@ -392,6 +392,7 @@ def build_training_row(
     output_jsonl: Path,
     test_split_path: Path = DEFAULT_TEST_SPLIT,
     original: dict | None = None,
+    label_window_sec: float | None = None,
 ) -> dict:
     """Build one JSONL record compatible with script.jev_cls.train.load_rows()."""
     if len(frame_paths) != len(frame_indices):
@@ -401,7 +402,7 @@ def build_training_row(
     _validate_training_entry(entry, fold=fold, split=split, test_split_path=test_split_path)
     check_authority(entry, orig)
     check_prefix(entry, t_end, frame_indices, frame_timestamps)
-    targets = derive_streaming_target(entry, t_end, frame_timestamps)
+    targets = derive_streaming_target(entry, t_end, frame_timestamps, label_window_sec=label_window_sec)
     base_dir = Path(output_jsonl).resolve().parent
     rel_frames = [Path(os.path.relpath(p.resolve(), base_dir)).as_posix() for p in frame_paths]
     return {
@@ -416,6 +417,7 @@ def build_training_row(
         "frame_timestamps": frame_timestamps,
         "frames": rel_frames,
         "targets": targets,
+        **({"label_window_sec": float(label_window_sec)} if label_window_sec is not None else {}),
         "authoritative_mode": entry.get("authoritative_mode"),
         "t_frac_post": entry.get("t_frac_post"),
     }
@@ -451,6 +453,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--total-k", type=int, default=16)
     parser.add_argument("--recent-k", type=int, default=4)
     parser.add_argument("--recent-window-sec", type=float, default=2.0)
+    parser.add_argument("--label-window-sec", type=float)
     parser.add_argument("--roi-jitter", type=float, default=0.0, help="Optional 3:4 training ROI jitter in [0, 0.25]")
     parser.add_argument("--seed", type=int, default=None, help="Deterministic RNG seed for ROI jitter")
     parser.add_argument("--manifest-json", type=Path, default=DEFAULT_SUBVIDEO_MANIFEST,
@@ -484,6 +487,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     if not isfinite(args.t_end) or args.t_end < 0:
         raise ValueError(f"t_end must be finite and nonnegative, got {args.t_end!r}")
+    if args.label_window_sec is not None and (not isfinite(args.label_window_sec) or args.label_window_sec < 0):
+        parser.error("--label-window-sec must be finite and nonnegative")
     if not isfinite(args.roi_jitter) or not 0.0 <= args.roi_jitter <= 0.25:
         raise ValueError(f"roi_jitter must be in [0.0, 0.25], got {args.roi_jitter!r}")
 
@@ -550,6 +555,7 @@ def main(argv: list[str] | None = None) -> int:
             frame_paths=frame_paths,
             output_jsonl=out_jsonl,
             original=original,
+            label_window_sec=args.label_window_sec,
         )
         out_jsonl.parent.mkdir(parents=True, exist_ok=True)
         mode = "a" if args.append else "w"

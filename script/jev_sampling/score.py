@@ -23,11 +23,11 @@ def csv_file(folder, name, rows):
         w.writerows(rows)
 
 
-def group_results(rows):
+def group_results(rows, *, step=.5):
     for field in ("fold", "material", "event", "duration_class"):
         for value in sorted({r[field] for r in rows}):
             group = [r for r in rows if r[field] == value]
-            yield dict(config=rows[0]["config"], group=field, value=value, **aggregate(group))
+            yield dict(config=rows[0]["config"], group=field, value=value, **aggregate(group, step=step))
 
 
 def p1_details(rows):
