@@ -116,12 +116,15 @@ EXPERIMENT_FILES = {f"script/jev_sampling/{name}" for name in (
     "protocol.md", "model.sha256", "roi.json", "runtime.json", MANIFEST.name)}
 
 
-def deployment(root, runtime):
+RUNTIME_LOCK_SHA256 = "df2a2a639a9e066f08834f9b9183621fb7dfbf72aaf31637151098192d2ff6d6"
+
+
+def deployment(root, runtime, *, expected_lock_sha256: str = RUNTIME_LOCK_SHA256):
     # Metadata enumeration only. Never hash unlisted media, even when accidentally deployed.
     path = root/"script/jev_sampling/runtime.json"
     for p in root.rglob("*"):
         check(not p.is_symlink(), f"unexpected symlink {p}")
-    check(digest(path) == "df2a2a639a9e066f08834f9b9183621fb7dfbf72aaf31637151098192d2ff6d6", "runtime lock")
+    check(digest(path) == expected_lock_sha256, "runtime lock")
     lock = load(path)
     expected = EXPERIMENT_FILES | lock["dependencies"].keys()
     actual = {str(p.relative_to(root)) for p in root.rglob("*") if not p.is_dir()}

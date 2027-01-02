@@ -63,18 +63,22 @@ def frozen(f):
 
 
 def decode(s, video, rows):
-    from PIL import Image
     file = ROI / f"{s}.mp4"
     check(digest(file) == load(HERE/"roi.json")[s], f"ROI drift {s}")
-    w, h = video["width"], video["height"]
+    return decode_rgb(file, video["width"], video["height"], len(video["pts"]), rows)
+
+
+def decode_rgb(file, w, h, count, rows):
+    from PIL import Image
+
     needed = {i for r in rows for i in r["frame_indices"]}
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", "4", "-i", str(file),
            "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
     frames = {}
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as p:
-        for i in range(len(video["pts"])):
+        for i in range(count):
             raw = p.stdout.read(w*h*3)
-            check(len(raw) == w*h*3, f"short decode {s}")
+            check(len(raw) == w*h*3, f"short decode {file}")
             if i in needed:
                 frames[i] = Image.frombytes("RGB", (w, h), raw)
         check(not p.stdout.read(1) and p.wait() == 0 and frames.keys() == needed, "decode mismatch")
@@ -105,6 +109,8 @@ def predict(model, processor, rows, frames, run_id):
                     check(pixels == pixel_hash, "P1 pixels")
                     result["pixels"] = pixels
                 raw = model(**batch.to("cuda"))
+                check(raw.keys() == HEAD_SPECS.keys() and all(
+                    v.shape == (1, len(HEAD_SPECS[k]["labels"])) for k, v in raw.items()), "logit shape")
                 result["logits"] = {k: v[0].float().cpu().tolist() for k, v in raw.items()}
                 validate_logits(result["logits"])
                 cache[key] = result

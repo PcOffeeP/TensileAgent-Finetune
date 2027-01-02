@@ -164,18 +164,21 @@ def test_statistics():
 
 def isolated_deployment(tmp_path):
     from script.jev_sampling.audit import EXPERIMENT_FILES
-    from script.jev_sampling.plan import HERE, ROOT, load
+    from script.jev_sampling.plan import HERE, ROOT, compact, digest, load
     spec = load(HERE/"runtime.json")
     for rel in EXPERIMENT_FILES | spec["dependencies"].keys():
         (tmp_path/rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path/rel).write_bytes((ROOT/rel).read_bytes())
-    return spec["runtime"]
+    spec["dependencies"] = {rel: digest(tmp_path/rel) for rel in spec["dependencies"]}
+    lock = tmp_path/"script/jev_sampling/runtime.json"
+    lock.write_text(compact(spec), encoding="utf-8")
+    return spec["runtime"], digest(lock)
 
 
 def test_forbidden_extra_never_opened(tmp_path, monkeypatch):
     from pathlib import Path
     from script.jev_sampling.audit import deployment
-    runtime = isolated_deployment(tmp_path)
+    runtime, lock = isolated_deployment(tmp_path)
     forbidden = tmp_path/"data/roi/videos/video_0006.mp4"
     forbidden.parent.mkdir(parents=True)
     forbidden.touch()
@@ -185,19 +188,21 @@ def test_forbidden_extra_never_opened(tmp_path, monkeypatch):
         return original(p, *a, **kw)
     monkeypatch.setattr(Path, "open", guarded)
     with pytest.raises(ValueError, match="deployment file set"):
-        deployment(tmp_path, runtime)
+        deployment(tmp_path, runtime, expected_lock_sha256=lock)
 
 
 def test_pinned_runtime_before_pilot(tmp_path):
     from script.jev_sampling.audit import deployment
-    runtime = isolated_deployment(tmp_path)
-    deployment(tmp_path, runtime)
+    runtime, lock = isolated_deployment(tmp_path)
+    deployment(tmp_path, runtime, expected_lock_sha256=lock)
     with pytest.raises(ValueError, match="runtime drift"):
-        deployment(tmp_path, dict(runtime,python="other"))
-    path = tmp_path/"script/jev_cls/runtime.py"
-    path.write_text(path.read_text().replace("indices = 24,", "indices = 30,"))
-    with pytest.raises(ValueError, match="dependency drift"):
+        deployment(tmp_path, dict(runtime, python="other"), expected_lock_sha256=lock)
+    with pytest.raises(ValueError, match="runtime lock"):
         deployment(tmp_path, runtime)
+    path = tmp_path/"script/jev_cls/runtime.py"
+    path.write_bytes(path.read_bytes() + b"# tampered")
+    with pytest.raises(ValueError, match="dependency drift"):
+        deployment(tmp_path, runtime, expected_lock_sha256=lock)
 
 
 def test_range_upper_separate_from_exact():
