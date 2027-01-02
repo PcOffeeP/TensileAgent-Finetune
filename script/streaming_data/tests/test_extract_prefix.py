@@ -157,7 +157,7 @@ def test_probe_sample_extract_and_handoff_to_train_and_serve(tmp_path: Path) -> 
         "--frames-dir", str(frames_dir),
         "--prefix", "v3_roi_t175",
         "--total-k", "16",
-        "--recent-k", "4",
+        "--recent-k", "4", "--label-window-sec", "2",
         "--timeline-json", str(timeline_path),
         "--source-id", "video_0003",
         "--fold", "0",
@@ -166,6 +166,7 @@ def test_probe_sample_extract_and_handoff_to_train_and_serve(tmp_path: Path) -> 
         "--predict-payload-json", str(out_payload), "--no-material-prior",
     ])
     assert rc == 0
+    assert json.loads(out_jsonl.read_text())["label_window_sec"] == 2.0
 
     # Formal rows require the annotated ROI clock and at least two observed frames.
     for video, cutoff, reason in [(src_v3, "1.75", "ROI"), (roi_v3, "0.05", "2–16")]:

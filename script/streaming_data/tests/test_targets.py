@@ -2,7 +2,7 @@ import pytest
 
 from script.streaming_data.derive_labels import (
     AUX_LABELS, DISABLED_SLOTS, MODE_LABELS, SITE_LABELS, STATE_LABELS,
-    apply_inference_gate, derive_streaming_target,
+    apply_inference_gate, derive_streaming_target, recent_visible_times,
 )
 
 
@@ -196,3 +196,37 @@ def test_non_composite_conflict_and_visibility(conflict):
     assert derive_streaming_target(entry, 5, [1, 2, 3, 4, 5])["aux_mask"][1] == 1
     with pytest.raises(ValueError, match="non-composite"):
         derive_streaming_target(dict(entry, **conflict), 4, [1, 2, 3, 4])
+
+
+def test_m7_dense_window_controls_visibility_anomaly_and_delam():
+    times = [8 + i / 7 for i in range(8)]
+    entry = dict(ENTRY, state_unjudgeable_spans=[(8.5, 10)], video_anomaly_spans=[(8, 8.1)])
+    legacy = derive_streaming_target(entry, 9, times)
+    assert legacy == derive_streaming_target(entry, 9, times, label_window_sec=None)
+    assert recent_visible_times(times, []) == times[-4:]
+    assert recent_visible_times(times, [], label_window_sec=2) == times
+    fixed = derive_streaming_target(entry, 9, times, label_window_sec=2)
+    assert (legacy["head_state"], legacy["head_aux"][0], legacy["aux_mask"][1]) == ("无法判断", 0, 0)
+    assert (fixed["head_state"], fixed["head_aux"][0], fixed["aux_mask"][1]) == ("未断裂", 1, 1)
+    entry["video_anomaly_unknown_spans"] = entry.pop("video_anomaly_spans")
+    assert derive_streaming_target(entry, 9, times)["aux_mask"][0] == 1
+    assert derive_streaming_target(entry, 9, times, label_window_sec=2)["aux_mask"][0] == 0
+
+
+def test_window_uses_observed_boundary_and_preserves_majority():
+    times = [0, 1-2e-9, 1-5e-10, 1, 2, 3]
+    assert recent_visible_times(times, [], label_window_sec=2) == times[2:]
+    assert recent_visible_times(times, [], label_window_sec=0) == [3]
+    entry = dict(ENTRY, video_anomaly_spans=[(1-5e-10, 1)])
+    assert derive_streaming_target(entry, 4, times, label_window_sec=2)["head_aux"][0] == 1
+    assert derive_streaming_target(entry, 4, times, label_window_sec=0)["head_aux"][0] == 0
+    entry["video_anomaly_spans"] = [(0, 1)]
+    assert derive_streaming_target(entry, 4, times, label_window_sec=0)["head_aux"][0] == 1
+
+
+@pytest.mark.parametrize("window", [-.1, float("nan"), float("inf"), True])
+def test_invalid_label_windows(window):
+    with pytest.raises(ValueError, match="label_window_sec"):
+        recent_visible_times([1], [], label_window_sec=window)
+    with pytest.raises(ValueError, match="label_window_sec"):
+        derive_streaming_target(ENTRY, 1, [1], label_window_sec=window)
